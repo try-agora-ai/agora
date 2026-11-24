@@ -1,5 +1,5 @@
 {
-  "id": "da68b806-3146-4dd0-83e2-2e3f8f50707d",
+  "id": "e7c19c6d-9cae-44e9-a8c4-cd1c094b0ac9",
   "prevId": "66168003-d3cc-4bc6-a437-51085eb2e32f",
   "version": "7",
   "dialect": "postgresql",
@@ -988,8 +988,8 @@
       },
       "isRLSEnabled": false
     },
-    "public.workspace_plan": {
-      "name": "workspace_plan",
+    "public.usage_event": {
+      "name": "usage_event",
       "schema": "",
       "columns": {
         "id": {
@@ -1004,26 +1004,110 @@
           "primaryKey": false,
           "notNull": true
         },
-        "plan": {
-          "name": "plan",
+        "source": {
+          "name": "source",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "status": {
-          "name": "status",
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "agent_id": {
+          "name": "agent_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "room_id": {
+          "name": "room_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "requested_by": {
+          "name": "requested_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "model": {
+          "name": "model",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "cycle_started_at": {
-          "name": "cycle_started_at",
-          "type": "timestamp with time zone",
+        "input_tokens": {
+          "name": "input_tokens",
+          "type": "bigint",
           "primaryKey": false,
           "notNull": true
         },
-        "cycle_ends_at": {
-          "name": "cycle_ends_at",
+        "cache_read_tokens": {
+          "name": "cache_read_tokens",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cache_write_tokens": {
+          "name": "cache_write_tokens",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "output_tokens": {
+          "name": "output_tokens",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reasoning_tokens": {
+          "name": "reasoning_tokens",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cost_micro_usd": {
+          "name": "cost_micro_usd",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "price_version": {
+          "name": "price_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "multiplier": {
+          "name": "multiplier",
+          "type": "numeric(4, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "billing_path": {
+          "name": "billing_path",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "usage_known": {
+          "name": "usage_known",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "occurred_at": {
+          "name": "occurred_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
@@ -1034,19 +1118,25 @@
           "primaryKey": false,
           "notNull": true
         },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
+        "call_index": {
+          "name": "call_index",
+          "type": "integer",
           "primaryKey": false,
           "notNull": true
         }
       },
       "indexes": {
-        "workspace_plan_workspace_id_key": {
-          "name": "workspace_plan_workspace_id_key",
+        "usage_event_workspace_id_idempotency_key_key": {
+          "name": "usage_event_workspace_id_idempotency_key_key",
           "columns": [
             {
               "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "idempotency_key",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1056,104 +1146,9 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        }
-      },
-      "foreignKeys": {
-        "workspace_plan_workspace_id_workspace_id_fk": {
-          "name": "workspace_plan_workspace_id_workspace_id_fk",
-          "tableFrom": "workspace_plan",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "workspace_plan_plan_check": {
-          "name": "workspace_plan_plan_check",
-          "value": "\"workspace_plan\".\"plan\" in ('trial', 'starter', 'growth', 'scale', 'enterprise', 'internal')"
         },
-        "workspace_plan_status_check": {
-          "name": "workspace_plan_status_check",
-          "value": "\"workspace_plan\".\"status\" in ('trial', 'active', 'past_due', 'held', 'canceled')"
-        },
-        "workspace_plan_cycle_check": {
-          "name": "workspace_plan_cycle_check",
-          "value": "\"workspace_plan\".\"cycle_ends_at\" > \"workspace_plan\".\"cycle_started_at\""
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.workspace_plan_change": {
-      "name": "workspace_plan_change",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "previous_plan": {
-          "name": "previous_plan",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "plan": {
-          "name": "plan",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cycle_started_at": {
-          "name": "cycle_started_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cycle_ends_at": {
-          "name": "cycle_ends_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "changed_by": {
-          "name": "changed_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "workspace_plan_change_workspace_id_created_at_idx": {
-          "name": "workspace_plan_change_workspace_id_created_at_idx",
+        "usage_event_workspace_id_run_id_idx": {
+          "name": "usage_event_workspace_id_run_id_idx",
           "columns": [
             {
               "expression": "workspace_id",
@@ -1162,7 +1157,28 @@
               "nulls": "last"
             },
             {
-              "expression": "created_at",
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "usage_event_workspace_id_occurred_at_idx": {
+          "name": "usage_event_workspace_id_occurred_at_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "occurred_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1175,15 +1191,47 @@
         }
       },
       "foreignKeys": {
-        "workspace_plan_change_workspace_id_workspace_id_fk": {
-          "name": "workspace_plan_change_workspace_id_workspace_id_fk",
-          "tableFrom": "workspace_plan_change",
-          "tableTo": "workspace",
+        "usage_event_room_fk": {
+          "name": "usage_event_room_fk",
+          "tableFrom": "usage_event",
+          "tableTo": "room",
           "columnsFrom": [
-            "workspace_id"
+            "workspace_id",
+            "room_id"
           ],
           "columnsTo": [
+            "workspace_id",
             "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "usage_event_agent_fk": {
+          "name": "usage_event_agent_fk",
+          "tableFrom": "usage_event",
+          "tableTo": "agent",
+          "columnsFrom": [
+            "workspace_id",
+            "agent_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "usage_event_requested_by_fk": {
+          "name": "usage_event_requested_by_fk",
+          "tableFrom": "usage_event",
+          "tableTo": "workspace_member",
+          "columnsFrom": [
+            "workspace_id",
+            "requested_by"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "user_id"
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
@@ -1193,13 +1241,17 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "workspace_plan_change_plan_check": {
-          "name": "workspace_plan_change_plan_check",
-          "value": "\"workspace_plan_change\".\"plan\" in ('trial', 'starter', 'growth', 'scale', 'enterprise', 'internal')"
+        "usage_event_source_check": {
+          "name": "usage_event_source_check",
+          "value": "\"usage_event\".\"source\" in ('run')"
         },
-        "workspace_plan_change_status_check": {
-          "name": "workspace_plan_change_status_check",
-          "value": "\"workspace_plan_change\".\"status\" in ('trial', 'active', 'past_due', 'held', 'canceled')"
+        "usage_event_billing_path_check": {
+          "name": "usage_event_billing_path_check",
+          "value": "\"usage_event\".\"billing_path\" in ('api', 'subscription')"
+        },
+        "usage_event_counts_check": {
+          "name": "usage_event_counts_check",
+          "value": "\"usage_event\".\"input_tokens\" >= 0 and \"usage_event\".\"cache_read_tokens\" >= 0 and \"usage_event\".\"cache_write_tokens\" >= 0 and \"usage_event\".\"output_tokens\" >= 0 and \"usage_event\".\"reasoning_tokens\" >= 0 and \"usage_event\".\"cost_micro_usd\" >= 0 and \"usage_event\".\"call_index\" >= 1"
         }
       },
       "isRLSEnabled": false

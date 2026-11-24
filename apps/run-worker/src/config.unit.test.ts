@@ -95,6 +95,7 @@ it("with only the required variables, a run uses the starting values of #18, #20
       roomScheduleCheckMs: 60_000,
       runWait: { pollMs: 2_000, maxMs: 600_000 },
       dailyCostAlertMicroUsd: 20_000_000,
+      billingMultiplier: 3,
     },
   });
 });

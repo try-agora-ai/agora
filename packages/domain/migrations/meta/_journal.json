@@ -726,8 +726,15 @@
     {
       "idx": 103,
       "version": "7",
-      "when": 1795493403298,
-      "tag": "0103_workspace_plan",
+      "when": 1795493134600,
+      "tag": "0103_usage_event",
+      "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1795496504907,
+      "tag": "0104_workspace_plan",
       "breakpoints": true
     }
   ]

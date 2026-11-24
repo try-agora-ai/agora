@@ -516,3 +516,11 @@ export const ATTR_AGORA_CALL_VOICE_DELEGATION_OUTCOME = "agora.call.voice.delega
 /** ADR-0146: the credit ledger's entries written, by kind only; never the workspace nor an amount. */
 export const METRIC_CREDIT_ENTRY_COUNT = "agora.credit.entry.count";
 export const ATTR_AGORA_CREDIT_ENTRY_KIND = "agora.credit.entry.kind";
+
+/**
+ * #1321 (ADR-0148): the usage events recorded, by what used (`run`, today) and whether the usage is known. Two closed
+ * values; never a workspace, a Run or a count of tokens.
+ */
+export const METRIC_BILLING_USAGE_EVENTS = "agora.billing.usage_events";
+export const ATTR_AGORA_USAGE_SOURCE = "agora.usage.source";
+export const ATTR_AGORA_USAGE_KNOWN = "agora.usage.known";

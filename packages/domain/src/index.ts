@@ -62,8 +62,10 @@ export {
   findWorkspacePlan,
   grantCredits,
   isPlanId,
+  listRunUsageEvents,
   PLAN_CATALOG,
   PLANS,
+  runUsageProfile,
   setWorkspacePlan,
 } from "./modules/billing/index.ts";
 export {
@@ -388,6 +390,7 @@ export {
   listWaitingOnYou,
   listWorkspaceRuns,
   type PendingAction,
+  pendingCallsOf,
   postMessageAndRequestRuns,
   postRunReply,
   proposeCreation,
@@ -401,6 +404,7 @@ export {
   readAgentReplyRatings,
   readPersonalRunReply,
   readRunStart,
+  recordLostRunCalls,
   relaunchQueuedRuns,
   reportFinishedRun,
   reportStuckRuns,

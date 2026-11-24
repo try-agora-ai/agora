@@ -1,0 +1,100 @@
+import { sql } from "drizzle-orm";
+import {
+  bigint,
+  boolean,
+  check,
+  foreignKey,
+  index,
+  integer,
+  numeric,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { agent } from "../agents/index.ts";
+import { workspaceMember } from "../identity/index.ts";
+import { room } from "../rooms/index.ts";
+
+/**
+ * #1321 (ADR-0148): one use that costs, as it happened: today each call to the model of a Run. Only inserted: a trigger
+ * refuses any update or delete, as on `audit_entry`; a correction is another row of the credit ledger (ADR-0146), never
+ * this one changed. Ids, counts and prices only: never a word of the conversation (ADR-0014).
+ *
+ * `run_id` has no foreign key: billing reads no table of the runs module, and the module of Runs is the one that writes
+ * here (`runs` imports `billing`, never the other way round). The Run is never deleted (ADR-0024).
+ */
+export const usageEvent = pgTable(
+  "usage_event",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    /** What used: `run`, a call to the model of a Run. The uses outside a Run come with their own slice (#1317). */
+    source: text("source").notNull(),
+    runId: uuid("run_id").notNull(),
+    agentId: uuid("agent_id").notNull(),
+    roomId: uuid("room_id").notNull(),
+    requestedBy: uuid("requested_by").notNull(),
+    model: text("model").notNull(),
+    /** The tokens the provider charged at the input price, the cached ones not included. */
+    inputTokens: bigint("input_tokens", { mode: "number" }).notNull(),
+    cacheReadTokens: bigint("cache_read_tokens", { mode: "number" }).notNull(),
+    cacheWriteTokens: bigint("cache_write_tokens", { mode: "number" }).notNull(),
+    /** The reasoning tokens included, as the provider charges them. */
+    outputTokens: bigint("output_tokens", { mode: "number" }).notNull(),
+    reasoningTokens: bigint("reasoning_tokens", { mode: "number" }).notNull(),
+    /**
+     * Whole millionths of a dollar (ADR-0036), by Agora's price table (ADR-0145). Zero for a use whose usage never
+     * arrived: what it is billed is the debit's decision, from the input it sent.
+     */
+    costMicroUsd: bigint("cost_micro_usd", { mode: "number" }).notNull(),
+    /** The version of the price table that priced the call; empty when the usage never arrived. */
+    priceVersion: text("price_version"),
+    /** The billing multiplier in force when the use happened (ADR-0145): changing it counts only for the uses after. */
+    multiplier: numeric("multiplier", { precision: 4, scale: 2, mode: "number" }).notNull(),
+    /** How the call reached the model (ADR-0145); empty when the usage never arrived. */
+    billingPath: text("billing_path"),
+    /**
+     * False for a call aborted, or open when its worker died (ADR-0037): `input_tokens` is then what it sent, as an
+     * estimate, and the rest zero.
+     */
+    usageKnown: boolean("usage_known").notNull(),
+    /**
+     * `run_<id>:attempt:<attempt>:call:<n>`: the same call written twice, by a retried write or by two readers of a dead
+     * worker's heartbeat, is one row. The database guarantees it.
+     */
+    idempotencyKey: text("idempotency_key").notNull(),
+    /** Set from deps.clock, as the rest of the domain. */
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    /** #1321: the position of the call in its attempt, from 1. */
+    callIndex: integer("call_index").notNull(),
+  },
+  (table) => [
+    uniqueIndex("usage_event_workspace_id_idempotency_key_key").on(table.workspaceId, table.idempotencyKey),
+    index("usage_event_workspace_id_run_id_idx").on(table.workspaceId, table.runId),
+    index("usage_event_workspace_id_occurred_at_idx").on(table.workspaceId, table.occurredAt),
+    foreignKey({
+      name: "usage_event_room_fk",
+      columns: [table.workspaceId, table.roomId],
+      foreignColumns: [room.workspaceId, room.id],
+    }),
+    foreignKey({
+      name: "usage_event_agent_fk",
+      columns: [table.workspaceId, table.agentId],
+      foreignColumns: [agent.workspaceId, agent.id],
+    }),
+    foreignKey({
+      name: "usage_event_requested_by_fk",
+      columns: [table.workspaceId, table.requestedBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    check("usage_event_source_check", sql`${table.source} in ('run')`),
+    check("usage_event_billing_path_check", sql`${table.billingPath} in ('api', 'subscription')`),
+    check(
+      "usage_event_counts_check",
+      sql`${table.inputTokens} >= 0 and ${table.cacheReadTokens} >= 0 and ${table.cacheWriteTokens} >= 0 and ${table.outputTokens} >= 0 and ${table.reasoningTokens} >= 0 and ${table.costMicroUsd} >= 0 and ${table.callIndex} >= 1`,
+    ),
+  ],
+);
