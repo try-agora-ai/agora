@@ -36,6 +36,8 @@ export type WorkspacePlanView = {
   cycleEndsAt: Date | null;
   /** ADR-0152: when a failed payment made the plan past due; `null` unless it is `past_due` or `held`. */
   pastDueSince: Date | null;
+  /** ADR-0152: when a paid plan change moved the plan within the cycle; `null` on the plan the cycle started on. */
+  planChangedAt: Date | null;
 };
 
 /** Who changed a plan, for the counter of plan transitions: never the operator's handle. */
@@ -80,7 +82,7 @@ export async function applyPlanFact(
       } else {
         await updateWorkspacePlan(tx, scope, next, now);
       }
-      const { pastDueSince: _, ...history } = next;
+      const { pastDueSince: _, planChangedAt: __, ...history } = next;
       await insertPlanChange(tx, scope, {
         ...history,
         previousPlan: current?.plan ?? null,
@@ -219,6 +221,7 @@ const noPlan: WorkspacePlanView = {
   cycleStartedAt: null,
   cycleEndsAt: null,
   pastDueSince: null,
+  planChangedAt: null,
 };
 
 /**

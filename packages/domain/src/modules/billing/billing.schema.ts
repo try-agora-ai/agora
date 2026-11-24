@@ -156,6 +156,11 @@ export const workspacePlan = pgTable(
      * is `past_due` or `held`.
      */
     pastDueSince: timestamp("past_due_since", { withTimezone: true }),
+    /**
+     * ADR-0152: when a paid plan change moved the plan within the cycle; `null` while the plan is the one the cycle
+     * started on. An older change, told late, does not move the plan back.
+     */
+    planChangedAt: timestamp("plan_changed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
   },

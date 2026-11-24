@@ -6,6 +6,7 @@ import { nextPlanState, type PlanFact, type PlanState } from "./plan-transitions
 
 const JAN10 = new Date("2027-01-10T00:00:00.000Z");
 const JAN25 = new Date("2027-01-25T12:00:00.000Z");
+const JAN26 = new Date("2027-01-26T00:00:00.000Z");
 const FEB10 = new Date("2027-02-10T00:00:00.000Z");
 const FEB12 = new Date("2027-02-12T00:00:00.000Z");
 const FEB17 = new Date("2027-02-17T00:00:00.000Z");
@@ -18,7 +19,10 @@ const starterJan: PlanState = {
   cycleStartedAt: JAN10,
   cycleEndsAt: FEB10,
   pastDueSince: null,
+  planChangedAt: null,
 };
+/** Starter to Growth on Jan 25 at noon, paid by the proration `in_up`. */
+const upgrade = { plan: "growth", fromPlan: "starter", changedAt: JAN25, invoiceId: "in_up" } as const;
 const pastDue: PlanState = { ...starterJan, status: "past_due", pastDueSince: FEB10 };
 
 const iso = (state: PlanState | null) =>
@@ -27,6 +31,7 @@ const iso = (state: PlanState | null) =>
     cycleStartedAt: state.cycleStartedAt.toISOString(),
     cycleEndsAt: state.cycleEndsAt.toISOString(),
     pastDueSince: state.pastDueSince?.toISOString() ?? null,
+    planChangedAt: state.planChangedAt?.toISOString() ?? null,
   };
 
 function decide(state: PlanState | null, fact: PlanFact) {
@@ -50,6 +55,7 @@ it("a first paid invoice starts the plan and grants its cycle under the cycle ke
       cycleStartedAt: "2027-01-10T00:00:00.000Z",
       cycleEndsAt: "2027-02-10T00:00:00.000Z",
       pastDueSince: null,
+      planChangedAt: null,
     },
     tooEarly: false,
     grant: {
@@ -74,6 +80,7 @@ it.each<{ plan: "starter" | "growth" }>([{ plan: "starter" }, { plan: "growth" }
       cycleStartedAt: "2027-02-10T00:00:00.000Z",
       cycleEndsAt: "2027-03-10T00:00:00.000Z",
       pastDueSince: null,
+      planChangedAt: null,
     });
     expect(result.grant?.idempotencyKey).toBe(`plan_cycle:${plan}:2027-02-10T00:00:00.000Z`);
   },
@@ -95,17 +102,47 @@ it("a repeated or older paid invoice changes nothing, and grants only while its 
 // plans' credits for the part of the cycle left (rounded down to the millicredit)
 it("an upgrade paid mid-cycle moves the plan now and grants the difference for what is left of the cycle", () => {
   // Jan 25 12:00 to Feb 10 is 15.5 of the cycle's 31 days: half the cycle.
-  expect(decide(starterJan, { kind: "plan_change_paid", plan: "growth", changedAt: JAN25, at: JAN25 })).toEqual({
-    next: { ...iso(starterJan), plan: "growth" },
+  expect(decide(starterJan, { kind: "plan_change_paid", ...upgrade, at: JAN25 })).toEqual({
+    next: { ...iso(starterJan), plan: "growth", planChangedAt: "2027-01-25T12:00:00.000Z" },
     tooEarly: false,
     grant: {
       plan: "growth",
       kind: "plan_monthly",
-      idempotencyKey: "plan_upgrade:starter:growth:2027-01-10T00:00:00.000Z",
+      idempotencyKey: "plan_upgrade:in_up",
       millicredits: 15_000_000,
       expiresAt: "2027-02-10T00:00:00.000Z",
     },
   });
+});
+
+// fails if: a proration told again after its plan change was written, but before its grant was (a ledger failure
+// after the commit), grants nothing; or an older change told after a newer one moves the plan back (review of #1335)
+it.each<{ name: string; state: PlanState }>([
+  {
+    name: "after the plan moved",
+    state: { ...starterJan, plan: "growth", planChangedAt: JAN25 },
+  },
+  {
+    name: "after a newer change to Scale",
+    state: { ...starterJan, plan: "scale", planChangedAt: new Date("2027-01-28T00:00:00.000Z") },
+  },
+])("a proration told $name keeps the plan and still asks for its own grant", ({ state }) => {
+  expect(decide(state, { kind: "plan_change_paid", ...upgrade, at: JAN26 })).toEqual({
+    next: null,
+    tooEarly: false,
+    grant: {
+      plan: "growth",
+      kind: "plan_monthly",
+      idempotencyKey: "plan_upgrade:in_up",
+      millicredits: 15_000_000,
+      expiresAt: "2027-02-10T00:00:00.000Z",
+    },
+  });
+});
+
+// fails if: a proration that credited no plan of ours is taken for a change from nothing, granting the whole difference
+it("a proration that credited none of our plans changes the plan but grants nothing", () => {
+  expect(decide(starterJan, { kind: "plan_change_paid", ...upgrade, fromPlan: null, at: JAN25 }).grant).toBe(null);
 });
 
 // fails if: a plan change of a cycle the workspace has not reached is applied to the old cycle, or one of a cycle
@@ -114,17 +151,26 @@ it.each<{ name: string; changedAt: Date; tooEarly: boolean }>([
   { name: "of a cycle not opened yet waits", changedAt: FEB12, tooEarly: true },
   { name: "of a cycle already gone is stale", changedAt: new Date("2027-01-05T00:00:00.000Z"), tooEarly: false },
 ])("a plan change $name", ({ changedAt, tooEarly }) => {
-  expect(decide(starterJan, { kind: "plan_change_paid", plan: "growth", changedAt, at: FEB12 })).toEqual({
+  expect(decide(starterJan, { kind: "plan_change_paid", ...upgrade, changedAt, at: FEB12 })).toEqual({
     next: null,
     tooEarly,
     grant: null,
   });
-  expect(decide(null, { kind: "plan_change_paid", plan: "growth", changedAt, at: FEB12 }).tooEarly).toBe(true);
+  expect(decide(null, { kind: "plan_change_paid", ...upgrade, changedAt, at: FEB12 }).tooEarly).toBe(true);
 });
 
 // fails if: a plan change to the plan the workspace is already on grants again
 it("a plan change to the current plan changes and grants nothing", () => {
-  expect(decide(starterJan, { kind: "plan_change_paid", plan: "starter", changedAt: JAN25, at: JAN25 })).toEqual({
+  expect(
+    decide(starterJan, {
+      kind: "plan_change_paid",
+      plan: "starter",
+      fromPlan: "starter",
+      changedAt: JAN25,
+      invoiceId: "in_same",
+      at: JAN25,
+    }),
+  ).toEqual({
     next: null,
     tooEarly: false,
     grant: null,
@@ -171,6 +217,7 @@ it.each<PlanState["status"]>(["past_due", "held"])("a paid renewal brings a %s p
     cycleStartedAt: "2027-02-10T00:00:00.000Z",
     cycleEndsAt: "2027-03-10T00:00:00.000Z",
     pastDueSince: null,
+    planChangedAt: null,
   });
 });
 
@@ -199,6 +246,7 @@ it("the operator starts a cycle on a new plan, keeps it on the same one, and lif
       cycleStartedAt: "2027-01-10T00:00:00.000Z",
       cycleEndsAt: "2027-02-09T00:00:00.000Z",
       pastDueSince: null,
+      planChangedAt: null,
     },
     tooEarly: false,
     grant: {
@@ -215,4 +263,15 @@ it("the operator starts a cycle on a new plan, keeps it on the same one, and lif
     iso(starterJan),
   );
   expect(decide(null, { kind: "operator_set", plan: "internal", at: JAN10 }).grant).toBe(null);
+});
+
+// fails if: the operator setting the plan a paid change moved the cycle to grants that plan's whole cycle on top of
+// the base and the proration (review of #1335)
+it("the operator setting the plan a paid change moved to within the cycle grants nothing more", () => {
+  const upgraded = { ...starterJan, plan: "growth" as const, planChangedAt: JAN25 };
+  expect(decide(upgraded, { kind: "operator_set", plan: "growth", at: JAN26 })).toEqual({
+    next: null,
+    tooEarly: false,
+    grant: null,
+  });
 });

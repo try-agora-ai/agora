@@ -53,6 +53,7 @@ function paid({ payments }: Setup, customerId: string, invoiceId: string) {
     customerId,
     paid: true,
     reason: "cycle",
+    fromPlan: null,
     plan: "starter",
     periodStart: new Date("2027-01-10T08:59:00.000Z"),
     periodEnd: new Date("2027-02-10T08:59:00.000Z"),
@@ -264,6 +265,7 @@ it("a failed payment puts the plan past due, and an event ahead of its cycle is 
     paid: true,
     reason: "plan_change",
     plan: "growth",
+    fromPlan: "starter",
     // Half of the cycle left: half the difference between Growth and Starter.
     periodStart: new Date("2027-01-25T20:59:00.000Z"),
     periodEnd: new Date("2027-02-10T08:59:00.000Z"),
@@ -280,6 +282,7 @@ it("a failed payment puts the plan past due, and an event ahead of its cycle is 
     customerId: "cus_fake_1",
     paid: false,
     reason: "cycle",
+    fromPlan: null,
     plan: "growth",
     periodStart: new Date("2027-02-10T08:59:00.000Z"),
     periodEnd: new Date("2027-03-10T08:59:00.000Z"),

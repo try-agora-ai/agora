@@ -12,6 +12,11 @@ export type PlanState = {
   cycleEndsAt: Date;
   /** When the first payment that failed made the plan past due; `null` unless it is `past_due` or `held`. */
   pastDueSince: Date | null;
+  /**
+   * When a paid plan change moved the plan within the cycle; `null` when the plan is the one the cycle started on. A
+   * change older than this one, told late or again, does not move the plan back.
+   */
+  planChangedAt: Date | null;
 };
 
 /** What happened, each with `at`, the moment it is decided on. */
@@ -20,8 +25,12 @@ export type PlanFact =
   | { kind: "operator_set"; plan: PlanId; at: Date }
   /** A subscription invoice for a period of the plan was paid: the first one, a renewal, or one late. */
   | { kind: "cycle_paid"; plan: PlanId; periodStart: Date; periodEnd: Date; invoiceId?: string; at: Date }
-  /** The proration of an upgrade was paid: the plan changes at `changedAt`, within the cycle it falls in. */
-  | { kind: "plan_change_paid"; plan: PlanId; changedAt: Date; invoiceId?: string; at: Date }
+  /**
+   * The proration of a plan change from `fromPlan` to `plan` was paid, by the invoice `invoiceId`: the plan changes at
+   * `changedAt`, within the cycle it falls in. `fromPlan` is the plan the proration credited; `null` when it credited
+   * none of ours.
+   */
+  | { kind: "plan_change_paid"; plan: PlanId; fromPlan: PlanId | null; changedAt: Date; invoiceId: string; at: Date }
   /** A subscription invoice for the period starting at `periodStart` failed to be paid, and is still unpaid. */
   | { kind: "payment_failed"; periodStart: Date; at: Date }
   /** The grace sweep: a plan past due for `graceMs` or longer is held. */
@@ -83,8 +92,14 @@ export function nextPlanState(state: PlanState | null, fact: PlanFact): PlanTran
             cycleStartedAt: fact.at,
             cycleEndsAt: terms.cycleEnd(fact.at),
             pastDueSince: null,
+            planChangedAt: null,
           };
-      const grant = cycleGrant(next.plan, next.cycleStartedAt, next.cycleEndsAt, fact.at);
+      // A cycle whose plan changed midway was granted on the plan it started on and the proration since: the same plan
+      // set again in it grants nothing more.
+      const grant =
+        sameCycle && state.planChangedAt !== null
+          ? null
+          : cycleGrant(next.plan, next.cycleStartedAt, next.cycleEndsAt, fact.at);
       // The same plan within its cycle changes nothing, unless it lifts a hold, a delay or a cancellation.
       return { next: sameCycle && state.status === terms.startsAs ? null : next, tooEarly: false, grant };
     }
@@ -99,18 +114,25 @@ export function nextPlanState(state: PlanState | null, fact: PlanFact): PlanTran
         cycleStartedAt: fact.periodStart,
         cycleEndsAt: fact.periodEnd,
         pastDueSince: null,
+        planChangedAt: null,
       };
       return { next, tooEarly: false, grant };
     }
     case "plan_change_paid": {
       // The proration of a cycle the workspace has not reached waits for that cycle's renewal to arrive first.
       if (state === null || fact.changedAt >= state.cycleEndsAt) return { ...unchanged, tooEarly: true };
-      if (fact.changedAt < state.cycleStartedAt || state.plan === fact.plan || state.status === "canceled") {
-        return unchanged;
-      }
-      const next: PlanState = { ...state, plan: fact.plan };
+      if (fact.changedAt < state.cycleStartedAt || state.status === "canceled") return unchanged;
+      // Only a change later than the last one moves the plan: an older one, told late or again, leaves it.
+      const since = state.planChangedAt ?? state.cycleStartedAt;
+      const next =
+        fact.changedAt > since && state.plan !== fact.plan
+          ? { ...state, plan: fact.plan, planChangedAt: fact.changedAt }
+          : null;
+      // The grant is the invoice's own, from the plan it credited to the plan it charged, for the part of the cycle
+      // left at its change, keyed by the invoice: whatever order the changes arrive in, and when told again after a
+      // grant that failed, each paid proration grants once.
       const terms = PLAN_CATALOG[fact.plan].cycleGrant;
-      const more = creditsOf(fact.plan) - creditsOf(state.plan);
+      const more = fact.fromPlan === null ? 0 : creditsOf(fact.plan) - creditsOf(fact.fromPlan);
       if (!terms || more <= 0 || state.cycleEndsAt <= fact.at) return { next, tooEarly: false, grant: null };
       const cycleMs = state.cycleEndsAt.getTime() - state.cycleStartedAt.getTime();
       const leftMs = state.cycleEndsAt.getTime() - fact.changedAt.getTime();
@@ -120,8 +142,7 @@ export function nextPlanState(state: PlanState | null, fact: PlanFact): PlanTran
         grant: {
           plan: fact.plan,
           kind: terms.kind,
-          // One upgrade between two plans per cycle; the cycle's own grant keeps its key.
-          idempotencyKey: `plan_upgrade:${state.plan}:${fact.plan}:${state.cycleStartedAt.toISOString()}`,
+          idempotencyKey: `plan_upgrade:${fact.invoiceId}`,
           millicredits: Math.floor((more * MILLICREDITS_PER_CREDIT * leftMs) / cycleMs),
           expiresAt: state.cycleEndsAt,
         },

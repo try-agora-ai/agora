@@ -129,6 +129,7 @@ export async function receivePaymentEvent(
             ? {
                 kind: "plan_change_paid",
                 plan: invoice.plan,
+                fromPlan: invoice.fromPlan,
                 changedAt: invoice.periodStart,
                 invoiceId: invoice.invoiceId,
               }

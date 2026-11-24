@@ -125,21 +125,21 @@ function readInvoice(prices: Record<PaidPlan, string>, invoice: unknown): Paymen
   const customerId = text(invoice.customer);
   const reason = invoice.billing_reason === "subscription_update" ? "plan_change" : "cycle";
   const lines = isObject(invoice.lines) && Array.isArray(invoice.lines.data) ? invoice.lines.data : [];
-  const ours = lines
-    .filter(isObject)
-    .map((line) => {
-      const details = isObject(line.pricing) && isObject(line.pricing.price_details) ? line.pricing.price_details : {};
-      const period = isObject(line.period) ? line.period : {};
-      return {
-        plan: planOfPrice(prices, text(details.price)),
-        start: seconds(period.start),
-        end: seconds(period.end),
-        charged: typeof line.amount !== "number" || line.amount > 0,
-      };
-    })
-    .find(
-      (line) => line.plan !== null && line.start !== null && line.end !== null && (reason === "cycle" || line.charged),
-    );
+  const read = lines.filter(isObject).map((line) => {
+    const details = isObject(line.pricing) && isObject(line.pricing.price_details) ? line.pricing.price_details : {};
+    const period = isObject(line.period) ? line.period : {};
+    return {
+      plan: planOfPrice(prices, text(details.price)),
+      start: seconds(period.start),
+      end: seconds(period.end),
+      charged: typeof line.amount !== "number" || line.amount > 0,
+    };
+  });
+  const ours = read.find(
+    (line) => line.plan !== null && line.start !== null && line.end !== null && (reason === "cycle" || line.charged),
+  );
+  // The credited line of a proration: the plan changed from.
+  const credited = reason === "plan_change" ? read.find((line) => line.plan !== null && !line.charged) : undefined;
   const periodStart = ours?.start ?? seconds(invoice.period_start);
   const periodEnd = ours?.end ?? seconds(invoice.period_end);
   if (invoiceId === null || customerId === null || periodStart === null || periodEnd === null) return null;
@@ -149,6 +149,7 @@ function readInvoice(prices: Record<PaidPlan, string>, invoice: unknown): Paymen
     paid: invoice.status === "paid",
     reason,
     plan: ours?.plan ?? null,
+    fromPlan: credited?.plan ?? null,
     periodStart,
     periodEnd,
   };

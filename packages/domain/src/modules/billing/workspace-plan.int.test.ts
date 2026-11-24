@@ -62,6 +62,7 @@ it("setting a plan grants the cycle's credits once and records who changed it", 
         cycleStartedAt: START,
         cycleEndsAt: new Date("2027-02-10T09:00:00.000Z"),
         pastDueSince: null,
+        planChangedAt: null,
       },
       statusChange: { from: null, to: "active" },
       grantedMillicredits: 10_000_000,
@@ -168,6 +169,7 @@ it("a workspace without a plan behaves as before plans existed", async () => {
     cycleStartedAt: null,
     cycleEndsAt: null,
     pastDueSince: null,
+    planChangedAt: null,
     changes: [],
   });
   const facts = present(await findPlanFacts(deps, acme));

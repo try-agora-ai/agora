@@ -23,7 +23,8 @@ export type PaymentEvent =
 /**
  * An invoice as the provider has it now. `plan` is `null` when no line is the price of one of our plans. `reason` is
  * `cycle` for a subscription's period (the first, or a renewal) and `plan_change` for the proration of a plan changed
- * mid-cycle (ADR-0152): then `plan` is the plan changed to, and `periodStart` the moment of the change.
+ * mid-cycle (ADR-0152): then `plan` is the plan changed to, `fromPlan` the plan whose unused time it credited (`null`
+ * when none of ours, and on a `cycle` invoice), and `periodStart` the moment of the change.
  */
 export type PaymentInvoice = {
   invoiceId: string;
@@ -31,6 +32,7 @@ export type PaymentInvoice = {
   paid: boolean;
   reason: "cycle" | "plan_change";
   plan: PaidPlan | null;
+  fromPlan: PaidPlan | null;
   periodStart: Date;
   periodEnd: Date;
 };

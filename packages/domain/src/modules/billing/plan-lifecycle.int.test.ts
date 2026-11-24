@@ -6,7 +6,7 @@ import { FakePaymentProvider } from "../../testing/fakes/payment-provider.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { findCreditBalance } from "./credit-balance.ts";
 import { changeWorkspacePlan, openBillingPortal, receivePaymentEvent, startPlanCheckout } from "./payments.ts";
-import { findWorkspacePlan, holdOverduePlans } from "./workspace-plan.ts";
+import { findWorkspacePlan, holdOverduePlans, setWorkspacePlan } from "./workspace-plan.ts";
 
 // ADR-0152: after the checkout, the plan's life told by the payment provider (faked behind our port): renewal,
 // upgrade, downgrade, failed payment, grace, hold, recovery and cancellation, each repeated and out of order.
@@ -46,6 +46,7 @@ function invoice({ payments }: Setup, written: Partial<PaymentInvoice> & { invoi
     customerId: "cus_fake_1",
     paid: true,
     reason: "cycle",
+    fromPlan: null,
     plan: "starter",
     periodStart: JAN10,
     periodEnd: FEB10,
@@ -56,7 +57,14 @@ function invoice({ payments }: Setup, written: Partial<PaymentInvoice> & { invoi
 /** The world as the provider has it: Starter from Jan 10, upgraded to Growth on Jan 25 at noon, renewed on Feb 10. */
 function januaryStarterThenGrowth(s: Setup, renewal: "none" | "paid" | "failed") {
   invoice(s, { invoiceId: "in_jan" });
-  invoice(s, { invoiceId: "in_up", reason: "plan_change", plan: "growth", periodStart: JAN25, periodEnd: FEB10 });
+  invoice(s, {
+    invoiceId: "in_up",
+    reason: "plan_change",
+    plan: "growth",
+    fromPlan: "starter",
+    periodStart: JAN25,
+    periodEnd: FEB10,
+  });
   if (renewal !== "none") {
     invoice(s, { invoiceId: "in_feb", plan: "growth", periodStart: FEB10, periodEnd: MAR10, paid: renewal === "paid" });
   }
@@ -147,7 +155,14 @@ it("an upgrade changes the plan at once and grants the difference for the rest o
   // The plan changes only when the provider says the proration was paid.
   expect((await stateOf(s, owner.auth)).plan?.[0]).toBe("starter");
 
-  invoice(s, { invoiceId: "in_up", reason: "plan_change", plan: "growth", periodStart: JAN25, periodEnd: FEB10 });
+  invoice(s, {
+    invoiceId: "in_up",
+    reason: "plan_change",
+    plan: "growth",
+    fromPlan: "starter",
+    periodStart: JAN25,
+    periodEnd: FEB10,
+  });
   await receivePaymentEvent(s.deps, paid("in_up"));
   await receivePaymentEvent(s.deps, paid("in_up", "evt_up_again"));
 
@@ -247,7 +262,14 @@ it("a failure of an invoice paid since, or of a proration, changes nothing", asy
   const s = setup();
   const owner = await checkedOut(s);
   invoice(s, { invoiceId: "in_jan" });
-  invoice(s, { invoiceId: "in_up", reason: "plan_change", plan: "growth", periodStart: JAN25, paid: false });
+  invoice(s, {
+    invoiceId: "in_up",
+    reason: "plan_change",
+    plan: "growth",
+    fromPlan: "starter",
+    periodStart: JAN25,
+    paid: false,
+  });
   await receivePaymentEvent(s.deps, paid("in_jan"));
 
   expect((await receivePaymentEvent(s.deps, failed("in_jan"))).result).toBe("already_paid");
@@ -416,4 +438,50 @@ it("a plan change and a failed payment reach only their own workspace", async ()
   expect(s.payments.planChanges.map((change) => change.subscriptionId)).toEqual(["sub_globex"]);
   expect((await stateOf(s, acme.auth)).plan?.[1]).toBe("active");
   expect((await stateOf(s, globex.auth)).plan?.[1]).toBe("past_due");
+});
+
+/** Starter from Jan 10, to Growth with 80% of the cycle left, to Scale with half of it left: two prorations. */
+function twoUpgrades(s: Setup) {
+  invoice(s, { invoiceId: "in_jan" });
+  invoice(s, {
+    invoiceId: "in_growth",
+    reason: "plan_change",
+    plan: "growth",
+    fromPlan: "starter",
+    periodStart: new Date("2027-01-16T04:48:00.000Z"),
+  });
+  invoice(s, { invoiceId: "in_scale", reason: "plan_change", plan: "scale", fromPlan: "growth", periodStart: JAN25 });
+}
+
+// fails if: two upgrades in one cycle end on the older plan when their webhooks arrive out of order or again, or the
+// prorations depend on the order: each grants its own difference once (review of #1335)
+it.each(SEEDS)("two upgrades in a cycle, told twice and shuffled (seed %i), end on the latest plan", async (seed) => {
+  const s = setup(JAN26);
+  const owner = await checkedOut(s);
+  twoUpgrades(s);
+  await deliverShuffled(s, [paid("in_jan"), paid("in_growth"), paid("in_scale")], seed);
+  expect(await stateOf(s, owner.auth)).toMatchObject({
+    plan: ["scale", "active", "2027-01-10T00:00:00.000Z", "2027-02-10T00:00:00.000Z", null],
+    available: 76_500_000,
+    grants: [
+      [10_000_000, "2027-02-10T00:00:00.000Z"],
+      [24_000_000, "2027-02-10T00:00:00.000Z"],
+      [42_500_000, "2027-02-10T00:00:00.000Z"],
+    ],
+  });
+});
+
+// fails if: the operator setting the plan an upgrade moved the cycle to grants that plan's whole cycle again on top
+// of the base and the proration (review of #1335)
+it("the operator setting the upgraded plan within the cycle grants nothing more", async () => {
+  const s = setup(JAN26);
+  const owner = await checkedOut(s);
+  januaryStarterThenGrowth(s, "none");
+  await receivePaymentEvent(s.deps, paid("in_jan"));
+  await receivePaymentEvent(s.deps, paid("in_up"));
+
+  const set = await setWorkspacePlan(s.deps, owner.auth, { plan: "growth", actor: "operator:gabriel" });
+
+  expect(set).toMatchObject({ ok: true, value: { changed: false, grantedMillicredits: 0 } });
+  expect((await stateOf(s, owner.auth)).available).toBe(25_000_000);
 });

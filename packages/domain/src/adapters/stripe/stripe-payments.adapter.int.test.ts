@@ -222,6 +222,7 @@ it("reads an invoice's plan from its line's price and its cycle from the line's 
     paid: true,
     reason: "cycle",
     plan: "scale",
+    fromPlan: null,
     periodStart: new Date("2027-01-10T08:59:00.000Z"),
     periodEnd: new Date("2027-02-10T08:59:00.000Z"),
   });
@@ -276,8 +277,8 @@ it("finds each plan's price by its lookup key, creates the missing one and repor
   });
 });
 
-// fails if: a proration's plan is read from the credited line of the old plan, or its period does not start at the
-// change (ADR-0152)
+// fails if: a proration's plan is read from the credited line of the old plan, the plan it changed from is not the
+// credited one, or its period does not start at the change (ADR-0152)
 it("reads a proration's plan from its charged line, with the period from the change", async () => {
   const proration = {
     ...invoiceBody("price_starter"),
@@ -305,6 +306,7 @@ it("reads a proration's plan from its charged line, with the period from the cha
     paid: true,
     reason: "plan_change",
     plan: "growth",
+    fromPlan: "starter",
     periodStart: new Date(1_800_900_000 * 1000),
     periodEnd: new Date("2027-02-10T08:59:00.000Z"),
   });

@@ -280,7 +280,7 @@ export async function readWorkspacePlan(db: Db | Tx, scope: WorkspaceScope): Pro
   return row ?? null;
 }
 
-export type PlanChangeRow = Omit<PlanRow, "pastDueSince"> & {
+export type PlanChangeRow = Omit<PlanRow, "pastDueSince" | "planChangedAt"> & {
   previousPlan: PlanId | null;
   changedBy: string;
   changedAt: Date;
@@ -316,6 +316,7 @@ const planColumns = {
   cycleStartedAt: workspacePlan.cycleStartedAt,
   cycleEndsAt: workspacePlan.cycleEndsAt,
   pastDueSince: workspacePlan.pastDueSince,
+  planChangedAt: workspacePlan.planChangedAt,
 };
 
 /** Whether the workspace already has the grant of this key (ADR-0149: a plan's cycle is granted once). */

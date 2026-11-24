@@ -46,6 +46,7 @@ function paidInvoice(
     customerId,
     paid: true,
     reason: "cycle" as const,
+    fromPlan: null,
     plan: "starter" as const,
     periodStart: PERIOD_START,
     periodEnd: PERIOD_END,
