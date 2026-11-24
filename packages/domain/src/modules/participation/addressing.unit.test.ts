@@ -96,6 +96,8 @@ it.each<[string, boolean]>([
   ["Atlas, said nothing yet?", true],
   ["Atlas is the launch still on Friday?", true],
   ["atlas qual foi o valor fechado", true],
+  ["Did Bruno ask Atlas?", false],
+  ["Did Bruno ask you, Atlas?", true],
   // An imperative without a comma may be about the agent too: the judge says (ADR-0117).
   ["Atlas me manda o resumo", false],
 ])("calls by name: %s → %s", (text, expected) => {

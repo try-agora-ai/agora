@@ -472,7 +472,7 @@ describe("the plain cases only (ADR-0117): the rest is the judge's", () => {
   });
 
   // fails if: in "only when called", thanks by name or a statement naming an agent lets it in
-  it.each([["perfect, thank you Atlas"], ["Atlas said the campaign goes out Friday."]])(
+  it.each([["perfect, thank you Atlas"], ["Atlas said the campaign goes out Friday."], ["Did Bruno ask Atlas?"]])(
     "in 'called_only', %s lets no agent in",
     async (text) => {
       const decided = await decide(new FakeTurnJudge(), input([["Ana", text]], { mode: "called_only" }));

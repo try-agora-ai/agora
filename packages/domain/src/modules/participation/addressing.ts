@@ -46,18 +46,22 @@ export function callsByName(text: string, name: string, { exact = false, loose =
   const atEnd = all.length >= target.length && sameWords(all.slice(-target.length), target, exact);
   // `loose` (a request to be quiet): the name at the start or the end is enough.
   if (loose) return atStart || atEnd;
-  // #1328 (ADR-0117): only the plain call. The name after a greeting ("oi Atlas"), or at the start or the end of a
-  // question ("atlas qual foi o valor", "what was the churn lumi"); else the name set apart by punctuation.
+  // #1328 (ADR-0117): only the plain call. The name after a greeting ("oi Atlas"), or opening a question ("atlas qual
+  // foi o valor"); else the name set apart by punctuation ("Atlas, …", "…, Lumi?").
   // A question may open after the name: "atlas qual foi o valor", "Lumi, how many leads?".
   const asks = isQuestion(text) || (atStart && opensQuestion(all.slice(start + target.length)));
-  if ((atStart && start > 0) || ((atStart || atEnd) && asks)) return true;
-  const parts = plain.split(/[,:;!?]/);
-  const lastPart = words(parts.at(-1) ?? "");
-  if (parts.length > 1 && lastPart.length === target.length && sameWords(lastPart, target, exact)) return true;
-  return parts.slice(0, -1).some((part) => {
-    const before = words(part);
-    return before.length >= target.length && sameWords(before.slice(-target.length), target, exact);
-  });
+  // At the end only set apart by a comma ("…, Lumi?"): "did Bruno ask Atlas?" is about Atlas, not to it.
+  if ((atStart && start > 0) || (atStart && asks)) return true;
+  // Set apart by a comma or a colon, the part is the name alone, or names joined ("Atlas e Lumi, …"): a part that
+  // only ends with it ("did Bruno ask Atlas, …") is a sentence about it.
+  const parts = plain.split(/[,:;]/).map((part) => words(part));
+  const alone = (part: string[]) =>
+    part.length >= target.length &&
+    part.length <= target.length + 2 &&
+    sameWords(part.slice(-target.length), target, exact);
+  const last = parts.at(-1) ?? [];
+  if (parts.length > 1 && last.length === target.length && sameWords(last, target, exact)) return true;
+  return parts.slice(0, -1).some(alone);
 }
 
 const QUESTION_STARTS = [

@@ -2011,4 +2011,14 @@ export const CASES = [
     line: ["Dan", "yes please"],
     respond: ["Atlas"],
   },
+  {
+    id: "r-en-text-question-about-agent",
+    lang: "en",
+    channel: "text",
+    category: "not_between_people",
+    people: ["Dan", "Eve"],
+    agents: ["Atlas"],
+    history: [["Eve", "the supplier email went out this morning"]],
+    line: ["Dan", "Did Eve ask Atlas?"],
+  },
 ];
