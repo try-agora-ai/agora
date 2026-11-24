@@ -19,7 +19,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
-import type { AgentRuntimeFailureReason } from "../../ports/agent-runtime.ts";
+import type { AgentRuntimeFailureReason, BillingPath } from "../../ports/agent-runtime.ts";
 import { agentVersion } from "../agents/index.ts";
 import {
   isRunCancellation,
@@ -373,7 +373,15 @@ export async function recordPermissionsVersion(
 export async function recordRunSpent(
   db: Db,
   auth: AuthContext,
-  input: { runId: string; spent: RunSpent; inputTokens: number; outputTokens: number; unknownUsageCalls: number },
+  input: {
+    runId: string;
+    spent: RunSpent;
+    inputTokens: number;
+    outputTokens: number;
+    unknownUsageCalls: number;
+    /** #1313: the path this attempt's calls took; left as it was when the attempt made none. */
+    billingPath?: BillingPath | undefined;
+  },
 ): Promise<void> {
   await db
     .update(run)
@@ -384,6 +392,7 @@ export async function recordRunSpent(
       unknownUsageCalls: sql`greatest(${run.unknownUsageCalls}, ${input.unknownUsageCalls})`,
       inputTokens: sql`${run.inputTokens} + ${input.inputTokens}`,
       outputTokens: sql`${run.outputTokens} + ${input.outputTokens}`,
+      ...(input.billingPath !== undefined && { billingPath: input.billingPath }),
     })
     .where(and(inWorkspace(run.workspaceId, auth), eq(run.id, input.runId)));
 }

@@ -187,6 +187,20 @@ describe("the pi agent runtime through the LLM gateway", () => {
     expect([sent?.path, sent?.headers.authorization]).toEqual(["/v1/chat/completions", "Bearer sk-gateway-test"]);
   });
 
+  // #709 (c2b), moved here by #1313: DeepSeek V4 Pro is the one model with a price that does not read images.
+  // fails if: an image reaches a model that does not read images, or goes unsaid there
+  it("the request's images are named to a model that does not read images", async () => {
+    const runtime = await startRuntime();
+    gateway.willAnswer({ kind: "deepseek", text: "A board." });
+    const images = [{ name: "Board.png", mediaType: "image/png", data: "iVBORw==" }];
+
+    await runtime.reply({ ...input("deepseek-v4-pro"), images });
+
+    const blind = JSON.stringify(calls()[0]?.body);
+    expect(blind).not.toContain("iVBORw==");
+    expect(blind).toContain("[Board.png is an image; this model cannot see images]");
+  });
+
   // fails if: the gateway's own refusal (a model it has no deployment of) reads as the provider's, is tried again, or
   // carries the text of the answer, which may echo the conversation (ADR-0014)
   it("a model the gateway does not have fails as the gateway's refusal, not retried, without its text", async () => {

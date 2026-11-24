@@ -1,5 +1,5 @@
 {
-  "id": "07c334aa-9d92-44d9-bfc7-e71e7d3536da",
+  "id": "3f80b7bb-0bd5-485b-af98-46e022c0b4da",
   "prevId": "2478b8ef-668b-42a0-881f-fbe5452bdbfd",
   "version": "7",
   "dialect": "postgresql",
@@ -9235,6 +9235,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "billing_path": {
+          "name": "billing_path",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -9516,6 +9522,10 @@
         "run_unknown_usage_calls_check": {
           "name": "run_unknown_usage_calls_check",
           "value": "\"run\".\"unknown_usage_calls\" >= 0"
+        },
+        "run_billing_path_check": {
+          "name": "run_billing_path_check",
+          "value": "\"run\".\"billing_path\" in ('api', 'subscription')"
         },
         "run_permissions_version_check": {
           "name": "run_permissions_version_check",
@@ -10013,119 +10023,6 @@
         "workspace_domain_removed_at_check": {
           "name": "workspace_domain_removed_at_check",
           "value": "(\"workspace_domain\".\"status\" = 'removed') = (\"workspace_domain\".\"removed_at\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.storage_snapshot": {
-      "name": "storage_snapshot",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "day": {
-          "name": "day",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "files": {
-          "name": "files",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "file_bytes": {
-          "name": "file_bytes",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "attachments": {
-          "name": "attachments",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "attachment_bytes": {
-          "name": "attachment_bytes",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "documents": {
-          "name": "documents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "text_bytes": {
-          "name": "text_bytes",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "chunks": {
-          "name": "chunks",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "data_sources": {
-          "name": "data_sources",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "storage_snapshot_workspace_id_workspace_id_fk": {
-          "name": "storage_snapshot_workspace_id_workspace_id_fk",
-          "tableFrom": "storage_snapshot",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "storage_snapshot_workspace_id_day_key": {
-          "name": "storage_snapshot_workspace_id_day_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "workspace_id",
-            "day"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "storage_snapshot_counts_check": {
-          "name": "storage_snapshot_counts_check",
-          "value": "\"storage_snapshot\".\"files\" >= 0 and \"storage_snapshot\".\"file_bytes\" >= 0 and \"storage_snapshot\".\"attachments\" >= 0 and \"storage_snapshot\".\"attachment_bytes\" >= 0 and \"storage_snapshot\".\"documents\" >= 0 and \"storage_snapshot\".\"text_bytes\" >= 0 and \"storage_snapshot\".\"chunks\" >= 0"
         }
       },
       "isRLSEnabled": false

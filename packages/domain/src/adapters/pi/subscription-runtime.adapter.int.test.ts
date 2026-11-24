@@ -140,7 +140,12 @@ it.each(["openai-codex", "anthropic"])("persists and serializes %s refresh acros
         ),
       ),
     ).toBe(true);
-    expect(JSON.parse(first.stdout)).toMatchObject({ kind: "finished", text: "ok", usage: { totalTokens: 1100 } });
+    // #1313: the path the call took goes with its usage.
+    expect(JSON.parse(first.stdout)).toMatchObject({
+      kind: "finished",
+      text: "ok",
+      usage: { totalTokens: 1100, billingPath: "subscription" },
+    });
     const path = join(directory, `${provider}.json`);
     const saved = JSON.parse(await readFile(path, "utf8"));
     await writeFile(path, JSON.stringify({ ...saved, expires: 0 }));

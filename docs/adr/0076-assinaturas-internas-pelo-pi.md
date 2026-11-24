@@ -2,7 +2,7 @@
 
 Status: proposta
 Data: 2026-10-30
-Origem: #611
+Origem: #611. Emendado pelo [ADR-0145](0145-tabela-de-precos-nossa-e-caminho-de-cobranca-do-run.md) (#1313): o caminho de cobrança passa a ser gravado no Run (`run.billing_path`).
 
 ## Contexto
 

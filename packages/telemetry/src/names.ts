@@ -51,6 +51,8 @@ export const ATTR_GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS = "gen_ai.usage.cache_rea
 export const ATTR_GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS = "gen_ai.usage.cache_write.input_tokens";
 /** The convention has no name for the cost; ours, in US dollars, as the provider prices the call. */
 export const ATTR_AGORA_GEN_AI_COST_USD = "agora.gen_ai.cost_usd";
+/** #1313: the version of Agora's price table that priced the call (a date); never a price nor a model's content. */
+export const ATTR_AGORA_PRICE_VERSION = "agora.price.version";
 /**
  * #315: the tokens, as the run estimates them, of the section before the agent's instructions (the date, the Room and
  * who is in it); a count, never the section, which holds the names.
@@ -360,6 +362,7 @@ export const ALLOWED_SPAN_ATTRIBUTES: ReadonlySet<string> = new Set([
   ATTR_GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS,
   ATTR_GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS,
   ATTR_AGORA_GEN_AI_COST_USD,
+  ATTR_AGORA_PRICE_VERSION,
   ATTR_AGORA_RUN_CONTEXT_SECTION_TOKENS,
   ...Object.values(CONTEXT_BAND_ATTRIBUTES),
   // A tool's call: which tool and how many results; never the query nor what it read (#250). A search's top-k and
