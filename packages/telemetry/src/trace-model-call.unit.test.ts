@@ -213,3 +213,23 @@ it.each([
     expect(JSON.stringify(memory.getFinishedSpans())).not.toContain(canary);
   },
 );
+
+// fails if: the span of a call does not say which version of Agora's price table priced it (#1313)
+it("a model's call carries the version of the price table that priced it", async () => {
+  await traceModelCall("gpt-6-luna", async () => ({
+    text: canary,
+    usage: {
+      inputTokens: 1000,
+      outputTokens: 500,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      costUsd: 0.00035,
+      priceVersion: "2026-11-24",
+    },
+  }));
+
+  expect(memory.getFinishedSpans()[0]?.attributes).toMatchObject({
+    "agora.gen_ai.cost_usd": 0.00035,
+    "agora.price.version": "2026-11-24",
+  });
+});

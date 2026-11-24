@@ -41,6 +41,7 @@ import {
   ATTR_AGORA_OUTPUT_CHECK_REASON,
   ATTR_AGORA_OUTPUT_CHECK_SCORE,
   ATTR_AGORA_OUTPUT_CHECK_VERDICT,
+  ATTR_AGORA_PRICE_VERSION,
   ATTR_AGORA_RUN_BILLING,
   ATTR_AGORA_RUN_CONTEXT_SECTION_TOKENS,
   ATTR_AGORA_RUN_ID,
@@ -327,6 +328,8 @@ export async function traceModelCall<
       cacheReadTokens: number;
       cacheWriteTokens: number;
       costUsd: number;
+      /** #1313: the version of the price table that priced the call. */
+      priceVersion?: string | undefined;
     };
     // Whatever else the reply carries, which never reaches the span.
     [field: string]: unknown;
@@ -390,6 +393,7 @@ export async function traceModelCall<
           [ATTR_GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS]: cacheReadTokens,
           [ATTR_GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS]: cacheWriteTokens,
           [ATTR_AGORA_GEN_AI_COST_USD]: reply.usage.costUsd,
+          ...(reply.usage.priceVersion !== undefined && { [ATTR_AGORA_PRICE_VERSION]: reply.usage.priceVersion }),
         });
         return reply;
       } catch (error) {
