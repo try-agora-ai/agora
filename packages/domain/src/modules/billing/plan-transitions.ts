@@ -60,13 +60,16 @@ export type PlanTransition = {
 const MILLICREDITS_PER_CREDIT = 1_000;
 const PAID_STATUSES: readonly PlanStatus[] = ["active", "past_due", "held"];
 
+/** ADR-0157: the key of the Trial's one promotional grant of a workspace. */
+export const TRIAL_GRANT_KEY = "trial_promotional";
+
 /**
  * The key of a plan's cycle grant, whoever started the cycle: the operator or a paid invoice (ADR-0149, ADR-0150).
  * ADR-0157: the Trial's promotional credits have one key per workspace, so a workspace is granted them once, however
  * often its plan is set to the Trial.
  */
 const cycleKey = (plan: PlanId, start: Date) =>
-  plan === "trial" ? "trial_promotional" : `plan_cycle:${plan}:${start.toISOString()}`;
+  plan === "trial" ? TRIAL_GRANT_KEY : `plan_cycle:${plan}:${start.toISOString()}`;
 
 const unchanged: PlanTransition = { next: null, tooEarly: false, grant: null };
 
