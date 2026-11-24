@@ -12,6 +12,7 @@ export { checkCreditBalances, expireDueCredits, findCreditBalance } from "./cred
 export { adjustCredits, grantCredits } from "./credit-ledger.ts";
 export { runHasUsageEvents } from "./credit-usage.repo.ts";
 export { creditUsageOf } from "./credit-usage.ts";
+export { findCreditWarning, sendCreditWarnings } from "./credit-warnings.ts";
 export {
   judgeWithCredits,
   recordAssistUsage,

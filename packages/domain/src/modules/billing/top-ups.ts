@@ -9,11 +9,11 @@ import { canManageBilling } from "../policy/index.ts";
 import {
   type AutoTopUpChargeRow,
   type AutoTopUpRow,
+  countAutoTopUpCharges,
   dangerouslyListWorkspacesToTopUp,
   findBillingCustomer,
-  findPendingAutoTopUpCharge,
+  findOpenAutoTopUpCharge,
   insertAutoTopUpCharge,
-  listAutoTopUpCharges,
   lockAutoTopUp,
   lockAutoTopUpCharge,
   pauseAutoTopUp,
@@ -23,6 +23,7 @@ import {
   settleAutoTopUpChargePaid,
   settleAutoTopUpChargeUnpaid,
   startAutoTopUpAttempt,
+  sumPaidAutoTopUpCredits,
   turnOffAutoTopUp,
   upsertAutoTopUp,
 } from "./billing.repo.ts";
@@ -30,9 +31,10 @@ import { type CreditEntryCounts, grantCredits } from "./credit-ledger.ts";
 import { PAYMENT_PROVIDER, PROVIDER_ACTOR, workspaceCustomer } from "./payment-customer.ts";
 import { AUTO_TOP_UP_MAX_CREDITS, TOP_UP_PACKS, topUpExpiry, topUpPriceUsdCents } from "./plan-catalog.ts";
 
-// ADR-0161: top-ups. A pack is bought at the provider's checkout and granted by its paid invoice; the automatic top-up
-// charges the saved card when the balance falls below the Owner's threshold, at most once at a time and never beyond
-// the monthly limit, and grants only what was paid.
+// ADR-0161: top-ups. A pack is bought at the provider's checkout and granted by its paid invoice. The automatic top-up
+// charges the saved card when the balance falls below the Owner's threshold, under two rules that keep it within the
+// monthly limit by construction: (1) one open charge per workspace: no new charge while one is unsettled; (2) a paid
+// charge counts toward the limit of the month it is settled in, and an open one toward the current month.
 
 /**
  * A charge whose last try the provider has not answered for this long is asked again, with the same keys: it is the
@@ -41,15 +43,23 @@ import { AUTO_TOP_UP_MAX_CREDITS, TOP_UP_PACKS, topUpExpiry, topUpPriceUsdCents 
 const REDRIVE_AFTER_MS = 5 * 60_000;
 /**
  * Past this, the provider no longer knows the charge's idempotency keys (it keeps them 24 hours): the charge is given
- * up as `abandoned` instead of being asked again, which could charge twice. Nobody knows whether it was paid, so it
- * keeps counting toward the monthly limit; if it was paid, its paid invoice's webhook grants it and settles it as paid.
+ * up as `abandoned` instead of being asked again, which could charge twice. It stays open, so the automatic top-up of
+ * the workspace stops until its paid invoice, or the operator asking the provider (`ops:top-up settle`), settles it.
  */
 const ABANDON_AFTER_MS = 23 * 60 * 60_000;
+/** The operator settles a charge with no invoice at the provider only after this, as the provider's search lags. */
+const SETTLE_WITHOUT_INVOICE_AFTER_MS = 60 * 60_000;
 
 const isPack = (credits: number) => TOP_UP_PACKS.some((pack) => pack === credits);
 
-/** The calendar month (UTC) a charge at `at` counts in. */
+/** The calendar month (UTC) of `at`, as `YYYY-MM`: part of a charge's reference. */
 const periodOf = (at: Date) => at.toISOString().slice(0, 7);
+
+/** The calendar month (UTC) of `at`, as the bounds a paid charge's settlement falls within. */
+function monthOf(at: Date): { from: Date; to: Date } {
+  const from = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), 1));
+  return { from, to: new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, 1)) };
+}
 
 /** What the plan of the workspace sells a pack of `credits` for; `null` when it sells none. */
 async function packPrice(deps: Pick<Deps, "db">, scope: WorkspaceScope, credits: number) {
@@ -86,9 +96,16 @@ export async function startTopUpCheckout(
   );
 }
 
-export type AutoTopUpView = AutoTopUpRow & { chargedThisMonthCredits: number };
+export type AutoTopUpView = Omit<AutoTopUpRow, "pausedReason"> & {
+  /** `charge_unsettled` while an abandoned charge holds the automatic top-up until it is settled. */
+  pausedReason: AutoTopUpRow["pausedReason"] | "charge_unsettled";
+  chargedThisMonthCredits: number;
+};
 
-/** ADR-0161: the workspace's automatic top-up and what it charged this month; `null` when the Owner set none. */
+/**
+ * ADR-0161: the workspace's automatic top-up and what it charged this month (the charges settled as paid in it, and the
+ * open one); `null` when the Owner set none.
+ */
 export async function findAutoTopUp(
   deps: Pick<Deps, "db" | "clock" | "payments">,
   auth: AuthContext,
@@ -96,16 +113,14 @@ export async function findAutoTopUp(
   if (deps.payments === undefined || !canManageBilling(auth)) return err({ code: "not_found" });
   const rule = await readAutoTopUp(deps.db, auth);
   if (rule === null) return ok(null);
-  const charges = await listAutoTopUpCharges(deps.db, auth, periodOf(deps.clock.now()));
-  return ok({ ...rule, chargedThisMonthCredits: countedCredits(charges) });
+  const open = await findOpenAutoTopUpCharge(deps.db, auth);
+  const paid = await sumPaidAutoTopUpCredits(deps.db, auth, monthOf(deps.clock.now()));
+  return ok({
+    ...rule,
+    pausedReason: open?.status === "abandoned" ? "charge_unsettled" : rule.pausedReason,
+    chargedThisMonthCredits: paid + (open?.credits ?? 0),
+  });
 }
-
-/**
- * What counts toward the monthly limit: the paid charges, the one not answered yet and the abandoned ones, which may
- * have been paid; only a failed one is known to have charged nothing.
- */
-const countedCredits = (charges: AutoTopUpChargeRow[]) =>
-  charges.filter((charge) => charge.status !== "failed").reduce((sum, charge) => sum + charge.credits, 0);
 
 /**
  * ADR-0161: an Owner sets the automatic top-up, or saves it again to resume one a failed charge paused. The pack is one
@@ -182,26 +197,44 @@ export function parseChargeRef(ref: string): { period: string; sequence: number 
   return match?.[1] && match[2] ? { period: match[1], sequence: Number(match[2]) } : null;
 }
 
+/** What says an open charge charged nothing, and how sure it is. */
+type UnchargedEvidence =
+  /** The provider confirmed its invoice void: the same invoice for every try of the charge, it can never be paid. */
+  | { kind: "voided" }
+  /** A try found no card before any call of the charge; `attemptsStarted` is read under the lock. */
+  | { kind: "no_card"; attempt: number; attemptsStarted: number | null }
+  /** The provider has no invoice for the charge, `lastTryAgeMs` after its last try. */
+  | { kind: "no_invoice_at_provider"; lastTryAgeMs: number };
+
 /**
- * ADR-0161, the rule of the limit: the ONLY two ways a charge leaves the monthly limit (`failed`). (1) `declined`:
- * Stripe voided its invoice, the same for every try of the charge, so it can never be paid. (2) `no_payment_method` on
- * the first try while no other try started (`attemptsStarted` read under the lock): only the card was looked up, no
- * call of the charge was made. Anything else whose fate is unknown stays counted, as abandoned. A third way is a change
- * of the ADR, and `top-ups.unit.test.ts` fails on it.
+ * ADR-0161: the ONLY two ways an open charge is settled as charging nothing (`failed`). (1) The provider confirmed its
+ * invoice void. (2) Proof that nothing was asked of it: the only try that started found no card before any call of
+ * the charge, or the provider has no invoice for it an hour after its last try (a charge is only paid through its
+ * invoice; the hour covers the lag of the provider's search). Anything else stays open, as abandoned. A third way is a
+ * change of the ADR, and `top-ups.unit.test.ts` fails on it.
  */
-export function freesMonthlyLimit(tried: {
-  outcome: "declined" | "no_payment_method";
-  attempt: number;
-  attemptsStarted: number | null;
-}): boolean {
-  if (tried.outcome === "declined") return true;
-  return tried.attempt === 1 && tried.attemptsStarted === 1;
+export function settlesAsUncharged(evidence: UnchargedEvidence): boolean {
+  switch (evidence.kind) {
+    case "voided":
+      return true;
+    case "no_card":
+      return evidence.attempt === 1 && evidence.attemptsStarted === 1;
+    case "no_invoice_at_provider":
+      return evidence.lastTryAgeMs >= SETTLE_WITHOUT_INVOICE_AFTER_MS;
+    default:
+      return assertNever(evidence);
+  }
+}
+
+function assertNever(value: never): never {
+  throw new Error(`unhandled evidence: ${JSON.stringify(value)}`);
 }
 
 type TopUpOutcome =
   | "off"
   | "above_threshold"
   | "in_flight"
+  | "unsettled"
   | "monthly_limit"
   | "unavailable"
   | "abandoned"
@@ -209,11 +242,12 @@ type TopUpOutcome =
   | "declined";
 
 /**
- * ADR-0161: the automatic top-up of one workspace. Under the lock of its rule: with a charge not answered yet, it waits
- * (or asks it again, with the same keys, once it is old); otherwise, below the threshold and within the month's limit,
- * it writes the charge before the provider is asked, so two triggers at once charge once. After the commit, the
- * provider charges the saved card: paid, the invoice's credits are granted; declined or without a card, nothing is
- * granted and the rule pauses until the Owner saves it again.
+ * ADR-0161: the automatic top-up of one workspace, under the lock of its rule. With a charge open, no other is made: a
+ * pending one is asked again, with the same keys, once its last try is old (or given up as abandoned past a day); an
+ * abandoned one holds the automatic top-up until it is settled. Without one, below the threshold and with the month's
+ * paid charges plus the pack within the limit, it writes the charge before the provider is asked. After the commit, the
+ * provider charges the saved card: paid, the invoice's credits are granted and the charge settled in this month;
+ * declined or without a card, nothing is granted and the rule pauses until the Owner saves it again.
  */
 export async function topUpIfLow(
   deps: Pick<Deps, "db" | "clock" | "logger"> & { payments: Pick<PaymentProvider, "chargeTopUp"> },
@@ -225,15 +259,16 @@ export async function topUpIfLow(
     const rule = await lockAutoTopUp(tx, scope);
     if (rule === null || rule.pausedReason !== null) return { outcome: "off" as const };
     const customerId = await findBillingCustomer(tx, scope, PAYMENT_PROVIDER);
-    const pending = await findPendingAutoTopUpCharge(tx, scope);
-    if (pending !== null) {
-      if (now.getTime() - pending.attemptedAt.getTime() < REDRIVE_AFTER_MS) return { outcome: "in_flight" as const };
-      if (now.getTime() - pending.createdAt.getTime() >= ABANDON_AFTER_MS || customerId === null) {
-        await settleAutoTopUpChargeUnpaid(tx, scope, pending, { final: false, invoiceId: null }, now);
+    const open = await findOpenAutoTopUpCharge(tx, scope);
+    if (open?.status === "abandoned") return { outcome: "unsettled" as const };
+    if (open !== null) {
+      if (now.getTime() - open.attemptedAt.getTime() < REDRIVE_AFTER_MS) return { outcome: "in_flight" as const };
+      if (now.getTime() - open.createdAt.getTime() >= ABANDON_AFTER_MS || customerId === null) {
+        await settleAutoTopUpChargeUnpaid(tx, scope, open, { final: false, invoiceId: null }, now);
         return { outcome: "abandoned" as const };
       }
-      const attempt = await startAutoTopUpAttempt(tx, scope, pending, now);
-      return { outcome: "charge" as const, charge: pending, customerId, attempt };
+      const attempt = await startAutoTopUpAttempt(tx, scope, open, now);
+      return { outcome: "charge" as const, charge: open, customerId, attempt };
     }
     const balance = await readCreditBalance(tx, scope);
     if ((balance?.availableMillicredits ?? 0) >= rule.thresholdCredits * 1000) {
@@ -242,15 +277,14 @@ export async function topUpIfLow(
     const plan = await readWorkspacePlan(tx, scope);
     const amountUsdCents = topUpPriceUsdCents(plan?.plan ?? "internal", rule.packCredits);
     if (amountUsdCents === null || customerId === null) return { outcome: "unavailable" as const };
+    const paidThisMonth = await sumPaidAutoTopUpCredits(tx, scope, monthOf(now));
+    if (paidThisMonth + rule.packCredits > rule.monthlyLimitCredits) return { outcome: "monthly_limit" as const };
     const period = periodOf(now);
-    const charges = await listAutoTopUpCharges(tx, scope, period);
-    if (countedCredits(charges) + rule.packCredits > rule.monthlyLimitCredits) {
-      return { outcome: "monthly_limit" as const };
-    }
+    const sequence = (await countAutoTopUpCharges(tx, scope, period)) + 1;
     const charge = await insertAutoTopUpCharge(
       tx,
       scope,
-      { period, sequence: charges.length + 1, credits: rule.packCredits, amountUsdCents },
+      { period, sequence, credits: rule.packCredits, amountUsdCents },
       now,
     );
     return { outcome: "charge" as const, charge, customerId, attempt: 1 };
@@ -279,22 +313,74 @@ export async function topUpIfLow(
     return { outcome: "charged", entries: granted.entries };
   }
   const reason = charged.outcome === "declined" ? "payment_failed" : "no_payment_method";
-  // ADR-0161, the rule of the limit: a charge leaves it (`failed`) only on the provider's final word that it charges
-  // nothing. A decline is one: its invoice, the same for every try of the charge, was voided. No card is one only for
-  // the first try while no other try started: it was found before any call of the charge. A retry, or a first try that
-  // another overtook, may follow a try that was paid: it stays counted, as abandoned, until its paid invoice settles it.
   await deps.db.transaction(async (tx) => {
     // The same order of locks as the decision above: the workspace, the rule, then the charge.
     await holdWorkspaceRow(tx, scope);
     await lockAutoTopUp(tx, scope);
     const row = await lockAutoTopUpCharge(tx, scope, charge);
-    const final = freesMonthlyLimit({ outcome: charged.outcome, attempt, attemptsStarted: row?.attempts ?? null });
+    const final = settlesAsUncharged(
+      charged.outcome === "declined"
+        ? { kind: "voided" }
+        : { kind: "no_card", attempt, attemptsStarted: row?.attempts ?? null },
+    );
     const invoiceId = charged.outcome === "declined" ? charged.invoiceId : null;
     await settleAutoTopUpChargeUnpaid(tx, scope, charge, { final, invoiceId }, now);
     await pauseAutoTopUp(tx, scope, reason, now);
   });
   deps.logger.warn("automatic top-up not charged", { ...fields, reason });
   return { outcome: "declined", entries: {} };
+}
+
+type SettledByOperator = "paid" | "voided" | "void" | "no_invoice";
+
+/**
+ * ADR-0161: the operator settles the workspace's abandoned charge by asking the provider for its invoice: paid, its
+ * credits are granted and the charge settled as paid; void, it is settled as charging nothing; open, the operator's
+ * command voids it first, so it can never be paid. A charge that made no invoice at all is settled as charging
+ * nothing only once its last try is an hour old, as the provider's search lags. A pending charge is still the sweep's.
+ */
+export async function settleAbandonedTopUp(
+  deps: Pick<Deps, "db" | "clock" | "logger"> & {
+    payments: Pick<PaymentProvider, "findTopUpInvoice" | "voidTopUpInvoice">;
+  },
+  scope: WorkspaceScope,
+): Promise<
+  Result<
+    { settled: SettledByOperator; charge: string; entries: CreditEntryCounts },
+    { code: "no_abandoned_charge" } | { code: "too_recent" }
+  >
+> {
+  const now = deps.clock.now();
+  const open = await findOpenAutoTopUpCharge(deps.db, scope);
+  const customerId = await findBillingCustomer(deps.db, scope, PAYMENT_PROVIDER);
+  if (open?.status !== "abandoned" || customerId === null) return err({ code: "no_abandoned_charge" });
+  const ref = chargeRef(open);
+  const invoice = await deps.payments.findTopUpInvoice({ customerId, chargeId: ref });
+  if (invoice?.state === "paid") {
+    const granted = await grantPaidTopUp(deps, scope, {
+      invoiceId: invoice.invoiceId,
+      credits: open.credits,
+      charge: open,
+    });
+    return ok({ settled: "paid", charge: ref, entries: granted.entries });
+  }
+  if (invoice?.state === "open") {
+    const workspaceRef = toPublicId("workspace", scope.workspaceId);
+    await deps.payments.voidTopUpInvoice({
+      invoiceId: invoice.invoiceId,
+      idempotencyKey: `auto_top_up:${workspaceRef}:${ref}:void`,
+    });
+  }
+  // An open invoice was just voided, and the void answered: the provider's word, as a void found already.
+  const final = settlesAsUncharged(
+    invoice === null
+      ? { kind: "no_invoice_at_provider", lastTryAgeMs: now.getTime() - open.attemptedAt.getTime() }
+      : { kind: "voided" },
+  );
+  if (!final) return err({ code: "too_recent" });
+  await settleAutoTopUpChargeUnpaid(deps.db, scope, open, { final, invoiceId: invoice?.invoiceId ?? null }, now);
+  const settled = invoice === null ? "no_invoice" : invoice.state === "open" ? "voided" : "void";
+  return ok({ settled, charge: ref, entries: {} });
 }
 
 /**

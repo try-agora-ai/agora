@@ -39,7 +39,13 @@ export class FakePaymentProvider implements PaymentProvider {
     amountUsdCents: number;
     idempotencyKey: string;
     result: TopUpCharge;
+    /** When the provider debited the card, by `clock`; `null` when it did not. */
+    paidAt: Date | null;
   }> = [];
+  /** The provider's clock: when a charge is paid. Tests set it to their own. */
+  clock: () => Date = () => new Date();
+  /** ADR-0161: the top-up invoices voided, by the charge's decline or by the operator. */
+  readonly voided = new Set<string>();
   /**
    * What the saved card does with the next charges; `unreachable` throws, as the provider being down; `paid_unanswered`
    * pays and then throws, as an answer lost on the way back.
@@ -100,8 +106,9 @@ export class FakePaymentProvider implements PaymentProvider {
     const paid = this.card === "pays" || this.card === "paid_unanswered";
     const result: TopUpCharge = { outcome: paid ? "paid" : "declined", invoiceId };
     const { workspaceRef: _, ...charge } = input;
-    this.topUpCharges.push({ ...charge, result });
-    const now = new Date();
+    const now = this.clock();
+    this.topUpCharges.push({ ...charge, result, paidAt: paid ? now : null });
+    if (!paid) this.voided.add(invoiceId);
     this.invoices.set(invoiceId, {
       invoiceId,
       customerId: input.customerId,
@@ -116,6 +123,21 @@ export class FakePaymentProvider implements PaymentProvider {
     });
     if (this.card === "paid_unanswered") throw new Error("FakePaymentProvider: the answer was lost");
     return result;
+  }
+
+  async findTopUpInvoice(input: { customerId: string; chargeId: string }) {
+    const invoice = [...this.invoices.values()].find(
+      (one) => one.customerId === input.customerId && one.topUpChargeId === input.chargeId,
+    );
+    if (invoice === undefined) return null;
+    const state = invoice.paid ? "paid" : this.voided.has(invoice.invoiceId) ? "void" : "open";
+    return { invoiceId: invoice.invoiceId, state } as const;
+  }
+
+  async voidTopUpInvoice(input: { invoiceId: string; idempotencyKey: string }) {
+    const invoice = this.invoices.get(input.invoiceId);
+    if (invoice === undefined || invoice.paid) throw new Error("FakePaymentProvider: only an unpaid invoice is voided");
+    this.voided.add(input.invoiceId);
   }
 
   async createCustomer(input: { workspaceRef: string; idempotencyKey: string }) {

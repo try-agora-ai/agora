@@ -132,3 +132,12 @@ export const AutoTopUpResponse = z.strictObject({
     .nullable(),
 });
 export type AutoTopUpResponse = z.infer<typeof AutoTopUpResponse>;
+/**
+ * #1351 (ADR-0160): response of `GET /billing/warning`, the band of the web: the share of the cycle's pool the workspace
+ * reached now, 50, 80 or 100 (%), or `null` below 50% and without a pool. An Owner or a Manager reads it (a share, never
+ * money); anyone else gets 404.
+ */
+export const CreditWarningResponse = z.strictObject({
+  threshold: z.union([z.literal(50), z.literal(80), z.literal(100)]).nullable(),
+});
+export type CreditWarningResponse = z.infer<typeof CreditWarningResponse>;

@@ -117,6 +117,15 @@ const WorkerEnv = z.object({
   BILLING_MULTIPLIER_MEETING: multiplier.optional(),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
   /**
+   * #1351 (ADR-0160): the API's Resend key and sender, for the credit warnings the Run Worker emails. Without them the
+   * warnings are only logged, without address nor text.
+   */
+  RESEND_API_KEY: z.string().min(1).optional(),
+  RESEND_FROM: z
+    .string()
+    .regex(/^(?:[^<>]+ <[^<>@\s]+@[^<>@\s]+\.[^<>@\s]+>|[^<>@\s]+@[^<>@\s]+\.[^<>@\s]+)$/, "not an email sender")
+    .optional(),
+  /**
    * ADR-0124: the same VAPID pair and contact as the API's: the Run Worker sends the browser notification of an
    * approval it asks for. Without them none; in development, the same derived pair as the API's.
    */
@@ -361,6 +370,9 @@ export function loadConfig(env: Env = process.env) {
     throw new ConfigError(`Invalid environment: ${problems.join("; ")}`);
   }
   const parsed = result.data;
+  if (parsed.RESEND_API_KEY !== undefined && parsed.RESEND_FROM === undefined) {
+    throw new ConfigError("Invalid environment: RESEND_FROM is invalid (Resend needs a sender)");
+  }
   const subscriptions = parsed.SUBSCRIPTION_CREDENTIALS_DIR
     ? {
         codex: parsed.CODEX_OAUTH_CREDENTIAL,
@@ -451,6 +463,10 @@ export function loadConfig(env: Env = process.env) {
       multiplier: parsed.BILLING_MULTIPLIER_TEXT ?? parsed.BILLING_MULTIPLIER,
     },
     agentRequestCaps: { messageMaxAgents: parsed.MESSAGE_MAX_AGENTS, agentMaxQueuedRuns: parsed.AGENT_MAX_QUEUED_RUNS },
+    resend:
+      parsed.RESEND_API_KEY && parsed.RESEND_FROM
+        ? { apiKey: parsed.RESEND_API_KEY, from: parsed.RESEND_FROM }
+        : undefined,
     // ADR-0124: "development" asks for the derived pair, only there.
     vapid:
       parsed.VAPID_PUBLIC_KEY && parsed.VAPID_PRIVATE_KEY

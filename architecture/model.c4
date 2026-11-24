@@ -59,7 +59,7 @@ model {
 
   email = externo 'Provedor de email' {
     technology 'Resend, pela API HTTP (#134)'
-    description 'Entrega o link de entrada por email, o convite para o workspace, o pedido de acesso aos Owners (#303) e o feedback que a pessoa manda ao time do Ágora pelo menu de perfil (#1232), do domínio tryagora.ai. Fica atrás da porta Mailer: em produção a API não sobe sem a chave do Resend; em desenvolvimento e nos testes, sem a chave, a implementação só registra no log que um email não saiu, sem destinatário, texto nem token.'
+    description 'Entrega o link de entrada por email, o convite para o workspace, o pedido de acesso aos Owners (#303), o feedback que a pessoa manda ao time do Ágora pelo menu de perfil (#1232) e, pelo Run Worker, os avisos de créditos aos Owners e Managers (#1351), do domínio tryagora.ai. Fica atrás da porta Mailer: em produção a API não sobe sem a chave do Resend; em desenvolvimento e nos testes, sem a chave, a implementação só registra no log que um email não saiu, sem destinatário, texto nem token.'
   }
 
   dns = externo 'DNS' {
@@ -650,6 +650,10 @@ model {
           uma linha de auto_top_up_charge escrita sob a trava da regra antes de
           a Stripe cobrar o cartão salvo: uma de cada vez, dentro do teto do
           mês; recusada, não concede e pausa a regra.
+          ADR-0160 (#1351): a varredura de minuto em minuto do run-worker avisa,
+          por e-mail aos Owners e Managers, uma vez por limiar e ciclo
+          (credit_warning), quando o workspace usa 50, 80 e 100% do pool do
+          ciclo; GET /billing/warning dá à web a faixa do limiar de agora.
         '''
       }
 
@@ -1279,6 +1283,8 @@ model {
   agora.connectors -> agora.api.billing 'antes de mandar cada documento ao Core, pergunta se o plano do workspace deixa indexar mais; sem resposta, o documento segue (GET /internal/connectors/workspaces/:id/indexing, HTTP interno, com o CONNECTORS_API_TOKEN; #1350, ADR-0159)'
   agora.runWorker -> agora.api.billing 'varredura de hora em hora: vence o resto das concessões vencidas e, uma vez por dia, confere o saldo contra a soma do razão (#1318, ADR-0146)'
   agora.runWorker -> agora.api.billing 'debita cada chamada ao modelo do Run, confere o saldo antes da seguinte e libera a reserva no fim (#1332, ADR-0151)'
+  agora.runWorker -> agora.api.billing 'varredura de minuto em minuto: grava cada limiar do pool do ciclo que o workspace alcançou, uma vez (#1351, ADR-0160)'
+  agora.runWorker -> email 'aviso de créditos em 50, 80 e 100% do pool aos Owners e Managers, sem conteúdo da Room (porta Mailer, HTTPS, #1351, ADR-0160)'
   agora.runWorker -> agora.api.billing 'grava o evento de uso e o débito de cada chamada ao modelo fora do Run: memória, juiz de turno do chat e da call, notas, Output Checker e assistências (#1338, ADR-0154)'
   agora.runWorker -> agora.api.calls 'varredor: encerra pelo sistema, com meeting_failed, a call externa cujo gateway parou de relatar e cujo pedido saiu da fila no Valkey (#1270, ADR-0144)'
   agora.api.calls -> llm 'voz do agent (OpenAI TTS, porta SpeechSynthesizer, #1043)'

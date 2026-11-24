@@ -1,5 +1,5 @@
 {
-  "id": "c1f50d66-3ddc-4b00-bef8-94487a6b4362",
+  "id": "a59a2edf-d603-46b5-b379-ae61f8b4ccdc",
   "prevId": "d8dc2007-f67b-4296-be72-e3c1dbf10599",
   "version": "7",
   "dialect": "postgresql",
@@ -588,258 +588,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.auto_top_up": {
-      "name": "auto_top_up",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "threshold_credits": {
-          "name": "threshold_credits",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "pack_credits": {
-          "name": "pack_credits",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "monthly_limit_credits": {
-          "name": "monthly_limit_credits",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "paused_reason": {
-          "name": "paused_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "turned_off_at": {
-          "name": "turned_off_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "auto_top_up_workspace_id_key": {
-          "name": "auto_top_up_workspace_id_key",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "auto_top_up_workspace_id_workspace_id_fk": {
-          "name": "auto_top_up_workspace_id_workspace_id_fk",
-          "tableFrom": "auto_top_up",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "auto_top_up_threshold_check": {
-          "name": "auto_top_up_threshold_check",
-          "value": "\"auto_top_up\".\"threshold_credits\" > 0"
-        },
-        "auto_top_up_limit_check": {
-          "name": "auto_top_up_limit_check",
-          "value": "\"auto_top_up\".\"monthly_limit_credits\" >= \"auto_top_up\".\"pack_credits\""
-        },
-        "auto_top_up_paused_reason_check": {
-          "name": "auto_top_up_paused_reason_check",
-          "value": "\"auto_top_up\".\"paused_reason\" is null or \"auto_top_up\".\"paused_reason\" in ('payment_failed', 'no_payment_method')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.auto_top_up_charge": {
-      "name": "auto_top_up_charge",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "period": {
-          "name": "period",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "sequence": {
-          "name": "sequence",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "credits": {
-          "name": "credits",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "amount_usd_cents": {
-          "name": "amount_usd_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "invoice_id": {
-          "name": "invoice_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "attempts": {
-          "name": "attempts",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "attempted_at": {
-          "name": "attempted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "auto_top_up_charge_workspace_id_period_sequence_key": {
-          "name": "auto_top_up_charge_workspace_id_period_sequence_key",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "period",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "sequence",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "auto_top_up_charge_workspace_id_workspace_id_fk": {
-          "name": "auto_top_up_charge_workspace_id_workspace_id_fk",
-          "tableFrom": "auto_top_up_charge",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "auto_top_up_charge_credits_check": {
-          "name": "auto_top_up_charge_credits_check",
-          "value": "\"auto_top_up_charge\".\"credits\" > 0"
-        },
-        "auto_top_up_charge_status_check": {
-          "name": "auto_top_up_charge_status_check",
-          "value": "\"auto_top_up_charge\".\"status\" in ('pending', 'paid', 'failed', 'abandoned')"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.billing_customer": {
       "name": "billing_customer",
       "schema": "",
@@ -1335,6 +1083,96 @@
         "credit_grant_kind_check": {
           "name": "credit_grant_kind_check",
           "value": "\"credit_grant\".\"kind\" in ('plan_monthly', 'promotional', 'top_up', 'operator_adjustment')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.credit_warning": {
+      "name": "credit_warning",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cycle_started_at": {
+          "name": "cycle_started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "threshold": {
+          "name": "threshold",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "credit_warning_workspace_id_cycle_started_at_threshold_key": {
+          "name": "credit_warning_workspace_id_cycle_started_at_threshold_key",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "cycle_started_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "threshold",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "credit_warning_workspace_id_workspace_id_fk": {
+          "name": "credit_warning_workspace_id_workspace_id_fk",
+          "tableFrom": "credit_warning",
+          "tableTo": "workspace",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "credit_warning_threshold_check": {
+          "name": "credit_warning_threshold_check",
+          "value": "\"credit_warning\".\"threshold\" in (50, 80, 100)"
         }
       },
       "isRLSEnabled": false

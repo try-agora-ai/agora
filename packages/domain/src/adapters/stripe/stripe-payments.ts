@@ -408,6 +408,34 @@ export function createStripePayments(options: StripePaymentsOptions): PaymentPro
 
     chargeTopUp: (input) => chargeSavedCard(options, input),
 
+    async findTopUpInvoice({ customerId, chargeId }) {
+      // ADR-0161: the operator's question, by the charge's reference in the invoice's metadata. Stripe's search lags by
+      // up to a minute; the caller settles a charge with no invoice only once its last try is an hour old.
+      const { status, body } = await call(options, "find_invoice", {
+        method: "GET",
+        path: "/v1/invoices/search",
+        form: [["query", `customer:'${customerId}' AND metadata['${TOP_UP_CHARGE}']:'${chargeId}'`]],
+      });
+      const list = isObject(body) && Array.isArray(body.data) ? body.data.filter(isObject) : null;
+      if (status !== 200 || list === null) throw new PaymentProviderError("find_invoice", status);
+      const [invoice] = list;
+      const invoiceId = invoice ? text(invoice.id) : null;
+      if (!invoice || invoiceId === null) return null;
+      const state = invoice.status === "paid" ? "paid" : invoice.status === "void" ? "void" : "open";
+      return { invoiceId, state };
+    },
+
+    async voidTopUpInvoice({ invoiceId, idempotencyKey }) {
+      const { status, body } = await call(options, "charge_top_up", {
+        method: "POST",
+        path: `/v1/invoices/${encodeURIComponent(invoiceId)}/void`,
+        idempotencyKey,
+      });
+      if (status !== 200 || !isObject(body) || body.status !== "void") {
+        throw new PaymentProviderError("charge_top_up", status);
+      }
+    },
+
     async readWebhook(rawBody, headers) {
       if (!signatureHolds(options.webhookSecret, rawBody, headers.signature, options.now())) return null;
       try {

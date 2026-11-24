@@ -240,8 +240,9 @@ export const billingCustomer = pgTable(
 
 /**
  * ADR-0161: where an automatic top-up's charge stands; the closed list the `auto_top_up_charge_status_check` repeats.
- * `abandoned` is a charge the provider never answered, given up without knowing whether it was paid: it still counts
- * toward the monthly limit, and its paid invoice, if it arrives, settles it as paid.
+ * `pending` and `abandoned` are open: at most one per workspace, and while one is open no other charge is made.
+ * `abandoned` is a charge whose fate the provider never told: it stays open until its paid invoice, or the operator
+ * asking the provider, settles it. `paid` is settled with its credits granted; `failed` is settled as charging nothing.
  */
 export type AutoTopUpChargeStatus = "pending" | "paid" | "failed" | "abandoned";
 
@@ -282,10 +283,11 @@ export const autoTopUp = pgTable(
 );
 
 /**
- * ADR-0161: each charge an automatic top-up made, one row per (workspace, month, sequence), written under the lock of
- * the workspace's `auto_top_up` row before the provider is asked: the unique key is what keeps two triggers from
- * charging twice, and the month's rows are what keep the charges within the monthly limit. The provider's calls are
- * made with a key derived from the row, so a charge told again is the same charge.
+ * ADR-0161: each charge an automatic top-up made. Written under the lock of the workspace's `auto_top_up` row before
+ * the provider is asked, and at most one open (`pending` or `abandoned`) per workspace, by a partial unique index: no
+ * second charge exists while one is unsettled. A paid charge counts toward the monthly limit of the month it was
+ * settled in (`settled_at`). The provider's calls carry a key derived from `period` and `sequence`, so a charge asked
+ * again is the same charge.
  */
 export const autoTopUpCharge = pgTable(
   "auto_top_up_charge",
@@ -294,7 +296,7 @@ export const autoTopUpCharge = pgTable(
     workspaceId: uuid("workspace_id")
       .notNull()
       .references(() => workspace.id),
-    /** The calendar month (UTC) the charge counts in, as `YYYY-MM`. */
+    /** The calendar month (UTC) the charge was made in, as `YYYY-MM`: with `sequence`, its reference at the provider. */
     period: text("period").notNull(),
     sequence: integer("sequence").notNull(),
     credits: integer("credits").notNull(),
@@ -308,6 +310,8 @@ export const autoTopUpCharge = pgTable(
      */
     attempts: integer("attempts").notNull(),
     attemptedAt: timestamp("attempted_at", { withTimezone: true }).notNull(),
+    /** When it was settled as paid or failed; a paid charge counts toward the limit of this month (UTC). */
+    settledAt: timestamp("settled_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
   },
@@ -317,7 +321,43 @@ export const autoTopUpCharge = pgTable(
       table.period,
       table.sequence,
     ),
+    uniqueIndex("auto_top_up_charge_open_key")
+      .on(table.workspaceId)
+      .where(sql`${table.status} in ('pending', 'abandoned')`),
+    check(
+      "auto_top_up_charge_settled_at_check",
+      sql`(${table.settledAt} is null) = (${table.status} in ('pending', 'abandoned'))`,
+    ),
     check("auto_top_up_charge_credits_check", sql`${table.credits} > 0`),
     check("auto_top_up_charge_status_check", sql`${table.status} in ('pending', 'paid', 'failed', 'abandoned')`),
+  ],
+);
+
+/** ADR-0160: the shares of the cycle's pool a warning goes out at; the closed list `credit_warning_threshold_check` repeats. */
+export const CREDIT_WARNING_THRESHOLDS = [50, 80, 100] as const;
+export type CreditWarningThreshold = (typeof CREDIT_WARNING_THRESHOLDS)[number];
+
+/**
+ * ADR-0160: each share of the cycle's pool the workspace reached, once per cycle. The unique index is what makes a
+ * warning go out once, also when two sweeps see the same share at the same time.
+ */
+export const creditWarning = pgTable(
+  "credit_warning",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id),
+    cycleStartedAt: timestamp("cycle_started_at", { withTimezone: true }).notNull(),
+    threshold: integer("threshold").$type<CreditWarningThreshold>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("credit_warning_workspace_id_cycle_started_at_threshold_key").on(
+      table.workspaceId,
+      table.cycleStartedAt,
+      table.threshold,
+    ),
+    check("credit_warning_threshold_check", sql`${table.threshold} in (50, 80, 100)`),
   ],
 );

@@ -107,6 +107,17 @@ export type PaymentProvider = {
     amountUsdCents: number;
     idempotencyKey: string;
   }): Promise<TopUpCharge>;
+  /**
+   * ADR-0161: the invoice of an automatic top-up's charge (`chargeId`) of the customer, as the provider has it now:
+   * `paid`, `void` (can never be paid), or `open` (anything else, which could still be paid); `null` when the charge
+   * made none. For the operator settling a charge whose fate was never told.
+   */
+  findTopUpInvoice(input: {
+    customerId: string;
+    chargeId: string;
+  }): Promise<{ invoiceId: string; state: "paid" | "open" | "void" } | null>;
+  /** ADR-0161: voids a top-up invoice not paid, so it can never be paid; fails when the provider does not void it. */
+  voidTopUpInvoice(input: { invoiceId: string; idempotencyKey: string }): Promise<void>;
   /** The invoice as the provider has it now; `null` when it does not exist. */
   findInvoice(invoiceId: string): Promise<PaymentInvoice | null>;
   /**

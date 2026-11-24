@@ -1,11 +1,20 @@
-// Sending email: the sign-in link, the invite and the request of access to the Owners (#303). Resend sends them (`adapters/resend/`, #134); the implementation
-// that only logs is in `adapters/log-mailer/`. No type of a provider's SDK appears here.
+// Sending email: the sign-in link, the invite, the request of access to the Owners (#303) and the credit warnings
+// (#1351). Resend sends them (`adapters/resend/`, #134); the implementation that only logs is in `adapters/log-mailer/`.
+// No type of a provider's SDK appears here.
 
 /** What the email is for. It is what logs and counters group by: never the address or the text. */
 // #1043: "call_invite_refused", the answer to a calendar invite an agent cannot take.
 // #1074: "signup_invite", the operator's invite to create a workspace.
 // #1232: "feedback", what a person tells the Agora team from the profile menu.
-type EmailKind = "sign_in_link" | "invite" | "access_request" | "call_invite_refused" | "signup_invite" | "feedback";
+// #1351: "credit_warning", the share of the cycle's credits a workspace used (ADR-0160).
+type EmailKind =
+  | "sign_in_link"
+  | "invite"
+  | "access_request"
+  | "call_invite_refused"
+  | "signup_invite"
+  | "feedback"
+  | "credit_warning";
 
 export type Email = {
   kind: EmailKind;

@@ -60,7 +60,7 @@ export async function insertWorkspace(
 
 export async function findWorkspace(
   db: Db,
-  auth: AuthContext,
+  auth: WorkspaceScope,
   workspaceId: string,
 ): Promise<WorkspaceView | undefined> {
   const [row] = await db

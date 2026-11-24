@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { union } from "drizzle-orm/pg-core";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
@@ -501,26 +501,44 @@ const chargeColumns = {
   createdAt: autoTopUpCharge.createdAt,
 };
 
-/** ADR-0161: the workspace's charges of `period`, oldest first. */
-export async function listAutoTopUpCharges(
-  db: Db | Tx,
-  scope: WorkspaceScope,
-  period: string,
-): Promise<AutoTopUpChargeRow[]> {
-  return db
+const isOpen = sql`${autoTopUpCharge.status} in ('pending', 'abandoned')`;
+
+/** ADR-0161: the workspace's open charge (`pending` or `abandoned`), if any: at most one, by the partial unique index. */
+export async function findOpenAutoTopUpCharge(db: Db | Tx, scope: WorkspaceScope): Promise<AutoTopUpChargeRow | null> {
+  const [row] = await db
     .select(chargeColumns)
     .from(autoTopUpCharge)
-    .where(and(inWorkspace(autoTopUpCharge.workspaceId, scope), eq(autoTopUpCharge.period, period)))
-    .orderBy(asc(autoTopUpCharge.sequence));
+    .where(and(inWorkspace(autoTopUpCharge.workspaceId, scope), isOpen));
+  return row ?? null;
 }
 
-/** The charge the provider has not answered yet, if any: at most one, as a charge opens only without one. */
-export async function findPendingAutoTopUpCharge(tx: Tx, scope: WorkspaceScope): Promise<AutoTopUpChargeRow | null> {
-  const [row] = await tx
-    .select(chargeColumns)
+/** ADR-0161: the credits of the charges settled as paid within `[from, to)`: what counts toward that month's limit. */
+export async function sumPaidAutoTopUpCredits(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  month: { from: Date; to: Date },
+): Promise<number> {
+  const [row] = await db
+    .select({ credits: sql<string | null>`sum(${autoTopUpCharge.credits})` })
     .from(autoTopUpCharge)
-    .where(and(inWorkspace(autoTopUpCharge.workspaceId, scope), eq(autoTopUpCharge.status, "pending")));
-  return row ?? null;
+    .where(
+      and(
+        inWorkspace(autoTopUpCharge.workspaceId, scope),
+        eq(autoTopUpCharge.status, "paid"),
+        gte(autoTopUpCharge.settledAt, month.from),
+        lt(autoTopUpCharge.settledAt, month.to),
+      ),
+    );
+  return Number(row?.credits ?? 0);
+}
+
+/** How many charges were made in `period`: the next one's sequence follows. */
+export async function countAutoTopUpCharges(tx: Tx, scope: WorkspaceScope, period: string): Promise<number> {
+  const [row] = await tx
+    .select({ count: sql<number>`count(*)::int` })
+    .from(autoTopUpCharge)
+    .where(and(inWorkspace(autoTopUpCharge.workspaceId, scope), eq(autoTopUpCharge.period, period)));
+  return row?.count ?? 0;
 }
 
 export async function insertAutoTopUpCharge(
@@ -554,7 +572,10 @@ export async function startAutoTopUpAttempt(tx: Tx, scope: WorkspaceScope, charg
   return row.attempts;
 }
 
-/** The charge was paid: from any state, as its paid invoice is the provider's final word. */
+/**
+ * The charge was paid and its credits granted: settled from any state, as its paid invoice is the provider's final
+ * word. It counts toward the limit of the month it is settled in.
+ */
 export async function settleAutoTopUpChargePaid(
   db: Db | Tx,
   scope: WorkspaceScope,
@@ -564,14 +585,14 @@ export async function settleAutoTopUpChargePaid(
 ) {
   await db
     .update(autoTopUpCharge)
-    .set({ status: "paid", invoiceId, updatedAt: now })
+    .set({ status: "paid", invoiceId, settledAt: now, updatedAt: now })
     .where(and(chargeIs(scope, charge), sql`${autoTopUpCharge.status} <> 'paid'`));
 }
 
 /**
- * ADR-0161: a pending charge that did not charge, or whose fate is unknown. It leaves the monthly limit (`failed`) only
- * on `final`, the provider's final word that it charges nothing, and only while it is still pending; otherwise it is
- * `abandoned`, still counted, until its paid invoice, if any, settles it.
+ * ADR-0161: an open charge that did not charge, or whose fate is unknown. It is settled as `failed` only on `final`
+ * (the provider voided its invoice, or none of its calls was made), and only while it is open; otherwise a pending
+ * charge becomes `abandoned`: still open, so no other charge is made until it is settled.
  */
 export async function settleAutoTopUpChargeUnpaid(
   db: Db | Tx,
@@ -582,8 +603,12 @@ export async function settleAutoTopUpChargeUnpaid(
 ) {
   await db
     .update(autoTopUpCharge)
-    .set({ status: settled.final ? "failed" : "abandoned", invoiceId: settled.invoiceId, updatedAt: now })
-    .where(and(chargeIs(scope, charge), eq(autoTopUpCharge.status, "pending")));
+    .set(
+      settled.final
+        ? { status: "failed", invoiceId: settled.invoiceId, settledAt: now, updatedAt: now }
+        : { status: "abandoned", invoiceId: settled.invoiceId, updatedAt: now },
+    )
+    .where(and(chargeIs(scope, charge), isOpen));
 }
 
 /** The charge locked (`FOR UPDATE`): its state and how many tries started. */

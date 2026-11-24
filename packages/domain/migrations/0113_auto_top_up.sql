@@ -25,8 +25,10 @@ CREATE TABLE "auto_top_up_charge" (
 	"invoice_id" text,
 	"attempts" integer NOT NULL,
 	"attempted_at" timestamp with time zone NOT NULL,
+	"settled_at" timestamp with time zone,
 	"created_at" timestamp with time zone NOT NULL,
 	"updated_at" timestamp with time zone NOT NULL,
+	CONSTRAINT "auto_top_up_charge_settled_at_check" CHECK (("auto_top_up_charge"."settled_at" is null) = ("auto_top_up_charge"."status" in ('pending', 'abandoned'))),
 	CONSTRAINT "auto_top_up_charge_credits_check" CHECK ("auto_top_up_charge"."credits" > 0),
 	CONSTRAINT "auto_top_up_charge_status_check" CHECK ("auto_top_up_charge"."status" in ('pending', 'paid', 'failed', 'abandoned'))
 );
@@ -34,4 +36,5 @@ CREATE TABLE "auto_top_up_charge" (
 ALTER TABLE "auto_top_up" ADD CONSTRAINT "auto_top_up_workspace_id_workspace_id_fk" FOREIGN KEY ("workspace_id") REFERENCES "public"."workspace"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "auto_top_up_charge" ADD CONSTRAINT "auto_top_up_charge_workspace_id_workspace_id_fk" FOREIGN KEY ("workspace_id") REFERENCES "public"."workspace"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "auto_top_up_workspace_id_key" ON "auto_top_up" USING btree ("workspace_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "auto_top_up_charge_workspace_id_period_sequence_key" ON "auto_top_up_charge" USING btree ("workspace_id","period","sequence");
+CREATE UNIQUE INDEX "auto_top_up_charge_workspace_id_period_sequence_key" ON "auto_top_up_charge" USING btree ("workspace_id","period","sequence");--> statement-breakpoint
+CREATE UNIQUE INDEX "auto_top_up_charge_open_key" ON "auto_top_up_charge" USING btree ("workspace_id") WHERE "auto_top_up_charge"."status" in ('pending', 'abandoned');

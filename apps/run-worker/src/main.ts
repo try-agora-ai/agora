@@ -6,12 +6,14 @@ import {
   createCoreLibraryIndex,
   createDb,
   createJsonLogger,
+  createLogMailer,
   createMcpToolServer,
   createOpenAiMeetingNotesWriter,
   createOpenAiOutputChecker,
   createOpenAiTurnJudge,
   createRedis,
   createStripeTopUpCharges,
+  createResendMailer,
   createTemporalCallSessions,
   createTemporalRoomCheckpointLauncher,
   createTemporalRoutineScheduler,
@@ -31,6 +33,7 @@ import {
   relaunchQueuedRuns,
   reportStuckRuns,
   resendUnheardDecisions,
+  sendCreditWarnings,
   syncRoutineSchedules,
   systemClock,
   takeStorageSnapshots,
@@ -92,6 +95,8 @@ const deps = {
   redis,
   clock: systemClock,
   logger,
+  // #1351 (ADR-0160): the credit warnings, through Resend when its key is set; otherwise only logged.
+  mailer: config.resend ? createResendMailer(config.resend) : createLogMailer(logger),
   // ADR-0151: the switch of credits, for the admission of a Routine's Run and the check before each call.
   billing: {
     ...config.billingEnforcement,
@@ -254,6 +259,12 @@ const stopTopUpSweep = topUpCharges
       for (const entries of swept.entries) recordCreditEntries(entries);
     })
   : undefined;
+// #1351 (ADR-0160): each share of the cycle's pool a workspace reached is warned of within the minute. The window is
+// longer than the period, so a sweep that failed or a worker restarted still reads a balance that moved meanwhile; a
+// share already warned of is not warned of again.
+const stopCreditWarnings = every(60_000, "credit warning sweep failed", async () => {
+  await sendCreditWarnings(deps, { movedWithinMs: 60 * 60_000 });
+});
 
 // #1319 (ADR-0147): the daily storage snapshot of each workspace, asked of the Connectors and the Core. A workspace
 // whose services did not answer keeps the snapshot before and is tried again at the next sweep of the day.
@@ -270,6 +281,7 @@ try {
 } finally {
   stopCreditSweep();
   stopTopUpSweep?.();
+  stopCreditWarnings();
   stopStorageSnapshots();
   stopDigests();
   stopGatewaySweep();

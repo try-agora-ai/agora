@@ -9,6 +9,7 @@ import type { NavigationCollection } from "@/components/agora/collection-navigat
 import { ConnectionBanner } from "@/components/agora/connection-banner.tsx";
 import { ConversationHome, type FirstMessage } from "@/components/agora/conversation-home.tsx";
 import { ConversationList, NewConversationItem, UNTITLED_CONVERSATION } from "@/components/agora/conversation-list.tsx";
+import { CreditWarningBanner } from "@/components/agora/credit-warning-banner.tsx";
 import { DirectMessageList } from "@/components/agora/direct-message-list.tsx";
 import { FirstAgentButton } from "@/components/agora/first-agent-button.tsx";
 import { LoadError } from "@/components/agora/load-error.tsx";
@@ -37,6 +38,7 @@ import { focusWorkSearch, WorkSearchField, WorkSearchResults } from "@/component
 import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { useConnectionBanner } from "@/hooks/use-connection-banner.ts";
 import { useConversations } from "@/hooks/use-conversations.ts";
+import { useCreditWarning } from "@/hooks/use-credit-warning.ts";
 import { useDirectMessages } from "@/hooks/use-direct-messages.ts";
 import { useFeedbackAvailable } from "@/hooks/use-feedback-available.ts";
 import { useOnboarding } from "@/hooks/use-onboarding.ts";
@@ -107,7 +109,7 @@ import {
   USAGE_PATH,
   WAITING_PATH,
 } from "@/lib/route.ts";
-import { managerSees, managesPeople } from "@/lib/workspace-role.ts";
+import { managerSees, managesPeople, showsCreditBand } from "@/lib/workspace-role.ts";
 import { ManageArea } from "./ManageArea.tsx";
 
 // #457: Library is a chunk of its own, downloaded when the person enters it.
@@ -243,6 +245,8 @@ export function Work({
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   // #1232: Send feedback, only where the API has the team's address.
   const feedbackAvailable = useFeedbackAvailable(client);
+  // #1351 (ADR-0160): the share of the cycle's credits, for whoever sees Usage; read again at each page opened.
+  const creditWarning = useCreditWarning(client, managesPeople(workspace.role), path);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   // Mounted from the first opening on, so closing keeps the dialog's own closing.
   const [feedbackOpened, setFeedbackOpened] = useState(false);
@@ -743,8 +747,20 @@ export function Work({
     setSigningOut(false);
   }
 
-  // #121: under the header of every area, in the page flow.
-  const banner = connection.state && <ConnectionBanner state={connection.state} onTryNow={connection.tryNow} />;
+  // #1351 (ADR-0160): 100% shows in all of Work to an Owner and a Manager; 50 and 80% only in Manage, to an Owner.
+  const creditBand = showsCreditBand(creditWarning, workspace.role, managePage !== null);
+  // #121: under the header of every area, in the page flow; the connection's first, then the credits'.
+  const banner = (connection.state || creditBand) && (
+    <>
+      {connection.state && <ConnectionBanner state={connection.state} onTryNow={connection.tryNow} />}
+      {creditBand && creditWarning !== null && (
+        <CreditWarningBanner
+          threshold={creditWarning}
+          onOpenBilling={workspace.role === "owner" ? () => go(BILLING_PATH) : undefined}
+        />
+      )}
+    </>
+  );
 
   const notFound =
     route.kind === "room-not-found" ||

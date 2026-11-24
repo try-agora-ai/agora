@@ -10,6 +10,7 @@ import {
   findAutoTopUp,
   removeAutoTopUp,
   setAutoTopUp,
+  settleAbandonedTopUp,
   startTopUpCheckout,
   topUpIfLow,
   topUpLowBalances,
@@ -299,9 +300,9 @@ it("a charge the provider did not answer is asked again with the same key, and i
   expect(await available(s, owner.auth)).toBe(before + 2_500_000);
 });
 
-// fails if: a charge whose answer was lost, given up after a day, frees its share of the monthly limit, so a second
-// charge passes the limit once the first one's paid invoice arrives late (review of #1353)
-it("a charge given up unanswered still counts toward the monthly limit, and its late paid invoice grants it", async () => {
+// fails if: a charge whose answer was lost, given up after a day, stops holding the automatic top-up, so a second charge
+// is made before the first one is settled (review of #1353; ADR-0161, one open charge per workspace)
+it("a charge given up unanswered holds the automatic top-up until its late paid invoice settles it", async () => {
   const s = setup();
   const owner = await subscribed(s);
   await alwaysBelow(s, owner.auth, 2_500);
@@ -312,7 +313,8 @@ it("a charge given up unanswered still counts toward the monthly limit, and its 
   s.payments.card = "pays";
   s.moveTo(new Date(NOW.getTime() + 24 * 60 * MINUTE));
   const givenUp = await topUpIfLow({ ...s.deps, payments: s.payments }, owner.auth);
-  const next = await topUpIfLow({ ...s.deps, payments: s.payments }, owner.auth);
+  const held = await topUpIfLow({ ...s.deps, payments: s.payments }, owner.auth);
+  const whileHeld = await findAutoTopUp(s.deps, owner.auth);
   const charged = s.payments.topUpCharges[0]?.result;
   if (charged?.outcome !== "paid") throw new Error("the lost charge was paid");
   const late = await receivePaymentEvent(s.deps, {
@@ -320,17 +322,24 @@ it("a charge given up unanswered still counts toward the monthly limit, and its 
     eventId: "evt_late",
     invoiceId: charged.invoiceId,
   });
+  const after = await topUpIfLow({ ...s.deps, payments: s.payments }, owner.auth);
 
-  expect([givenUp.outcome, next.outcome, late.result]).toEqual(["abandoned", "monthly_limit", "applied"]);
+  expect([givenUp.outcome, held.outcome, late.result, after.outcome]).toEqual([
+    "abandoned",
+    "unsettled",
+    "applied",
+    "monthly_limit",
+  ]);
+  expect(whileHeld.ok && whileHeld.value?.pausedReason).toBe("charge_unsettled");
   expect(s.payments.topUpCharges).toHaveLength(1);
   expect(await available(s, owner.auth)).toBe(before + 2_500_000);
   const view = await findAutoTopUp(s.deps, owner.auth);
-  expect(view.ok && view.value?.chargedThisMonthCredits).toBe(2_500);
+  expect(view.ok && [view.value?.pausedReason, view.value?.chargedThisMonthCredits]).toEqual([null, 2_500]);
 });
 
-// fails if: a charge asked again that finds no saved card is taken as failed, freeing its share of the monthly limit,
+// fails if: a charge asked again that finds no saved card is settled as charging nothing, so another charge is made,
 // though its first try may have been paid (confirmation review of #1353)
-it("a charge asked again without a saved card still counts toward the limit, and pauses the rule", async () => {
+it("a charge asked again without a saved card stays open and holds the automatic top-up", async () => {
   const s = setup();
   const owner = await subscribed(s);
   await alwaysBelow(s, owner.auth, 2_500);
@@ -353,17 +362,18 @@ it("a charge asked again without a saved card still counts toward the limit, and
     invoiceId: charged.invoiceId,
   });
 
-  expect([retried.outcome, next.outcome, late.result]).toEqual(["declined", "monthly_limit", "applied"]);
-  expect(paused.ok && paused.value?.pausedReason).toBe("no_payment_method");
+  expect([retried.outcome, next.outcome, late.result]).toEqual(["declined", "unsettled", "applied"]);
+  // The open charge, not the missing card, is what holds it now.
+  expect(paused.ok && paused.value?.pausedReason).toBe("charge_unsettled");
   expect(s.payments.topUpCharges).toHaveLength(1);
   expect(await available(s, owner.auth)).toBe(before + 2_500_000);
   const view = await findAutoTopUp(s.deps, owner.auth);
   expect(view.ok && view.value?.chargedThisMonthCredits).toBe(2_500);
 });
 
-// fails if: a slow first try that finds no card frees the limit after a retry that overtook it was paid with its
+// fails if: a slow first try that finds no card settles the charge as uncharged after a retry that overtook it was paid with its
 // answer lost (second confirmation review of #1353)
-it("a slow first try without a card does not free the limit when a retry overtook it", async () => {
+it("a slow first try without a card leaves the charge open when a retry overtook it", async () => {
   const s = setup();
   const owner = await subscribed(s);
   await alwaysBelow(s, owner.auth, 2_500);
@@ -389,7 +399,7 @@ it("a slow first try without a card does not free the limit when a retry overtoo
     invoiceId: charged.invoiceId,
   });
 
-  expect([slowOutcome, next.outcome, late.result]).toEqual(["declined", "monthly_limit", "applied"]);
+  expect([slowOutcome, next.outcome, late.result]).toEqual(["declined", "unsettled", "applied"]);
   expect(s.payments.topUpCharges).toHaveLength(1);
   expect(await available(s, owner.auth)).toBe(before + 2_500_000);
 });
@@ -411,6 +421,119 @@ it("a retried charge is not asked again by every trigger while the retry may sti
   expect(soon.outcome).toBe("in_flight");
 });
 
+// fails if: a charge made in one month and paid, on its retry, in the next counts toward the month it was made in, so
+// the next month charges again past its limit (third confirmation review of #1353; ADR-0161, the limit counts by the
+// month a charge is settled as paid)
+it("a charge made on the last minutes of a month and paid on its retry in the next counts in the next", async () => {
+  const s = setup();
+  s.moveTo(new Date("2027-01-31T23:58:00.000Z"));
+  s.payments.clock = () => s.deps.clock.now();
+  const owner = await subscribed(s);
+  await alwaysBelow(s, owner.auth, 2_500);
+  s.payments.card = "unreachable";
+
+  await expect(topUpIfLow({ ...s.deps, payments: s.payments }, owner.auth)).rejects.toThrow("the provider is down");
+  s.payments.card = "pays";
+  s.moveTo(new Date("2027-02-01T00:04:00.000Z"));
+  const retried = await topUpIfLow({ ...s.deps, payments: s.payments }, owner.auth);
+  s.moveTo(new Date("2027-02-01T00:05:00.000Z"));
+  const next = await topUpIfLow({ ...s.deps, payments: s.payments }, owner.auth);
+  const view = await findAutoTopUp(s.deps, owner.auth);
+
+  expect([retried.outcome, next.outcome]).toEqual(["charged", "monthly_limit"]);
+  expect(s.payments.topUpCharges.map((c) => c.paidAt?.toISOString())).toEqual(["2027-02-01T00:04:00.000Z"]);
+  expect(view.ok && view.value?.chargedThisMonthCredits).toBe(2_500);
+});
+
+/** A workspace whose only charge was given up unanswered a day later: abandoned, holding the automatic top-up. */
+async function abandoned(s: Setup, card: "paid_unanswered" | "unreachable") {
+  const owner = await subscribed(s);
+  await alwaysBelow(s, owner.auth, 2_500);
+  s.payments.card = card;
+  await topUpIfLow({ ...s.deps, payments: s.payments }, owner.auth).catch(() => undefined);
+  s.payments.card = "pays";
+  s.moveTo(new Date(NOW.getTime() + 24 * 60 * MINUTE));
+  expect((await topUpIfLow({ ...s.deps, payments: s.payments }, owner.auth)).outcome).toBe("abandoned");
+  return owner;
+}
+
+// fails if: the operator settles an abandoned charge whose invoice was paid without granting its credits, or leaves
+// it holding the automatic top-up
+it("the operator settles an abandoned charge paid at the provider: its pack is granted and the top-up resumes", async () => {
+  const s = setup();
+  const owner = await abandoned(s, "paid_unanswered");
+  const before = (await available(s, owner.auth)) ?? 0;
+
+  const settled = await settleAbandonedTopUp({ ...s.deps, payments: s.payments }, owner.auth);
+  const again = await settleAbandonedTopUp({ ...s.deps, payments: s.payments }, owner.auth);
+
+  expect(settled.ok && [settled.value.settled, settled.value.charge]).toEqual(["paid", "2027-01:1"]);
+  expect(again).toEqual({ ok: false, error: { code: "no_abandoned_charge" } });
+  expect(await available(s, owner.auth)).toBe(before + 2_500_000);
+  const view = await findAutoTopUp(s.deps, owner.auth);
+  expect(view.ok && [view.value?.pausedReason, view.value?.chargedThisMonthCredits]).toEqual([null, 2_500]);
+});
+
+// fails if: the operator settles as charging nothing a charge whose invoice is still open (it could be paid later),
+// without voiding it first
+it("the operator voids an abandoned charge's open invoice before settling it as charging nothing", async () => {
+  const s = setup();
+  const owner = await subscribed(s);
+  await alwaysBelow(s, owner.auth, 2_500);
+  const before = await available(s, owner.auth);
+  s.payments.card = "paid_unanswered";
+  await topUpIfLow({ ...s.deps, payments: s.payments }, owner.auth).catch(() => undefined);
+  const invoice = s.payments.topUpCharges[0]?.result;
+  if (invoice?.outcome !== "paid") throw new Error("the charge made an invoice");
+  // The provider has the invoice open, not paid: the answer that was lost was a failure to collect.
+  const written = s.payments.invoices.get(invoice.invoiceId);
+  if (written === undefined) throw new Error("the invoice is kept");
+  s.payments.invoices.set(invoice.invoiceId, { ...written, paid: false });
+  s.moveTo(new Date(NOW.getTime() + 24 * 60 * MINUTE));
+  await topUpIfLow({ ...s.deps, payments: s.payments }, owner.auth);
+
+  const settled = await settleAbandonedTopUp({ ...s.deps, payments: s.payments }, owner.auth);
+
+  expect(settled.ok && settled.value.settled).toBe("voided");
+  expect(s.payments.voided.has(invoice.invoiceId)).toBe(true);
+  expect(await available(s, owner.auth)).toBe(before);
+  const view = await findAutoTopUp(s.deps, owner.auth);
+  expect(view.ok && [view.value?.pausedReason, view.value?.chargedThisMonthCredits]).toEqual([null, 0]);
+});
+
+// fails if: a charge the provider has no invoice for is settled as charging nothing while the provider's search may
+// still lag, or never
+it("an abandoned charge with no invoice at the provider is settled only an hour after its last try", async () => {
+  const s = setup();
+  const owner = await abandoned(s, "unreachable");
+
+  // The charge's last try was a day ago: the hour passed.
+  const settled = await settleAbandonedTopUp({ ...s.deps, payments: s.payments }, owner.auth);
+
+  expect(settled.ok && settled.value.settled).toBe("no_invoice");
+  expect((await topUpIfLow({ ...s.deps, payments: s.payments }, owner.auth)).outcome).toBe("charged");
+});
+
+// fails if: the operator settles a charge as charging nothing right after a retry that found no card, while the
+// provider's search may not show the invoice its first try made yet
+it("a charge just abandoned without a card is not settled while the provider's search may lag", async () => {
+  const s = setup();
+  const owner = await subscribed(s);
+  await alwaysBelow(s, owner.auth, 2_500);
+  s.payments.card = "unreachable";
+  await topUpIfLow({ ...s.deps, payments: s.payments }, owner.auth).catch(() => undefined);
+  s.payments.card = "missing";
+  s.moveTo(new Date(NOW.getTime() + 6 * MINUTE));
+  await topUpIfLow({ ...s.deps, payments: s.payments }, owner.auth);
+
+  const soon = await settleAbandonedTopUp({ ...s.deps, payments: s.payments }, owner.auth);
+  s.moveTo(new Date(NOW.getTime() + 67 * MINUTE));
+  const later = await settleAbandonedTopUp({ ...s.deps, payments: s.payments }, owner.auth);
+
+  expect(soon).toEqual({ ok: false, error: { code: "too_recent" } });
+  expect(later.ok && later.value.settled).toBe("no_invoice");
+});
+
 /** A small seeded generator (mulberry32), so a failing order is replayed by its seed. */
 function seeded(seed: number) {
   let state = seed;
@@ -423,18 +546,23 @@ function seeded(seed: number) {
 }
 
 const CARDS = ["pays", "declines", "missing", "unreachable", "paid_unanswered"] as const;
-const STEPS_MS = [0, 2 * MINUTE, 6 * MINUTE, 24 * 60 * MINUTE];
-const LAST_OF_MONTH = new Date("2027-01-31T22:00:00.000Z").getTime();
+const STEPS_MS = [0, 2 * MINUTE, 6 * MINUTE, 3 * 60 * MINUTE, 24 * 60 * MINUTE];
+/** Two hours before the end of January: the shuffled days cross into February and March. */
+const MONTH_END = new Date("2027-01-31T22:00:00.000Z");
 
-// fails if: any order of the provider's answers (paid, declined, no card, down, paid with the answer lost), retries,
-// days passing, late paid invoices and rules saved again lets what the provider charged in the month pass the monthly
-// limit, or grants other than what was paid, once (ADR-0161: only the provider's final word frees the limit)
-it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])(
-  "seed %i: whatever the order of events, the month never charges past its limit",
+// fails if: any order of the provider's answers (paid, declined, no card, down, paid with the answer lost), triggers at
+// once, retries, days crossing the month, late paid invoices, the operator settling and rules saved again lets what the
+// provider debited in a month pass the monthly limit, makes a second charge while one is open (the partial unique index
+// refuses it, and the error is not swallowed), or grants other than what was paid, once (ADR-0161)
+it.each(Array.from({ length: 40 }, (_, i) => i + 1))(
+  "seed %i: whatever the order of events, no month is charged past its limit and one charge at most is open",
   async (seed) => {
     const s = setup();
+    s.moveTo(MONTH_END);
+    s.payments.clock = () => s.deps.clock.now();
     const owner = await subscribed(s);
-    const limit = 7_500;
+    // One pack a month: any charge past the limit shows.
+    const limit = 2_500;
     await alwaysBelow(s, owner.auth, limit);
     const random = seeded(seed);
     const pick = <T>(items: readonly T[]): T => {
@@ -443,42 +571,56 @@ it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])(
       return item;
     };
     const before = (await available(s, owner.auth)) ?? 0;
-    const paidAtProvider = () =>
-      s.payments.topUpCharges.filter((c) => c.result.outcome === "paid").reduce((sum, c) => sum + c.credits, 0);
+    const paid = () => s.payments.topUpCharges.filter((c) => c.paidAt !== null);
+    const paidCredits = () => paid().reduce((sum, c) => sum + c.credits, 0);
+    const paidByMonth = () => {
+      const months = new Map<string, number>();
+      for (const c of paid()) {
+        const month = c.paidAt?.toISOString().slice(0, 7) ?? "";
+        months.set(month, (months.get(month) ?? 0) + c.credits);
+      }
+      return Math.max(0, ...months.values());
+    };
+    const trigger = () =>
+      topUpIfLow({ ...s.deps, payments: s.payments }, owner.auth).catch((error: Error) => {
+        if (!error.message.startsWith("FakePaymentProvider")) throw error;
+      });
     const deliver = (invoiceId: string) =>
       receivePaymentEvent(s.deps, { kind: "invoice_paid", eventId: `evt_${invoiceId}_${random()}`, invoiceId });
-    let at = NOW.getTime();
+    let at = MONTH_END.getTime();
 
-    for (let step = 0; step < 40; step++) {
-      const action = pick(["trigger", "trigger", "trigger", "time", "webhook", "save"] as const);
+    for (let step = 0; step < 60; step++) {
+      const action = pick(["trigger", "trigger", "burst", "time", "webhook", "save", "operator"] as const);
       if (action === "trigger") {
         s.payments.card = pick(CARDS);
-        await topUpIfLow({ ...s.deps, payments: s.payments }, owner.auth).catch((error: Error) => {
-          if (!error.message.startsWith("FakePaymentProvider")) throw error;
-        });
+        await trigger();
+      } else if (action === "burst") {
+        s.payments.card = pick(CARDS);
+        await Promise.all([trigger(), trigger(), trigger()]);
       } else if (action === "time") {
-        at = Math.min(at + pick(STEPS_MS), LAST_OF_MONTH);
+        at += pick(STEPS_MS);
         s.moveTo(new Date(at));
       } else if (action === "webhook") {
-        const paid = s.payments.topUpCharges.filter((c) => c.result.outcome === "paid");
-        const charge = paid.length > 0 ? pick(paid) : undefined;
+        const charge = paid().length > 0 ? pick(paid()) : undefined;
         if (charge?.result.outcome === "paid") await deliver(charge.result.invoiceId);
-      } else {
+      } else if (action === "save") {
         await alwaysBelow(s, owner.auth, limit);
+      } else {
+        await settleAbandonedTopUp({ ...s.deps, payments: s.payments }, owner.auth);
       }
 
       const view = await findAutoTopUp(s.deps, owner.auth);
-      const granted = ((await available(s, owner.auth)) ?? 0) - before;
-      expect(paidAtProvider()).toBeLessThanOrEqual(limit);
       if (!view.ok || view.value === null) throw new Error("the rule is set");
+      const granted = ((await available(s, owner.auth)) ?? 0) - before;
+      expect(paidByMonth()).toBeLessThanOrEqual(limit);
       expect(view.value.chargedThisMonthCredits).toBeLessThanOrEqual(limit);
-      expect(granted).toBeLessThanOrEqual(paidAtProvider() * 1000);
+      expect(granted).toBeLessThanOrEqual(paidCredits() * 1000);
     }
 
-    for (const charge of s.payments.topUpCharges) {
+    for (const charge of paid()) {
       if (charge.result.outcome === "paid") await deliver(charge.result.invoiceId);
     }
-    expect((await available(s, owner.auth)) ?? 0).toBe(before + paidAtProvider() * 1000);
+    expect((await available(s, owner.auth)) ?? 0).toBe(before + paidCredits() * 1000);
   },
 );
 
