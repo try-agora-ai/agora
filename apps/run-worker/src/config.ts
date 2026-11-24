@@ -313,6 +313,11 @@ const WorkerEnv = z.object({
    */
   CALL_GATEWAY_QUIET_AFTER_MS: z.coerce.number().int().min(120_000).max(86_400_000).default(300_000),
   CALL_GATEWAY_CHECK_INTERVAL_MS: z.coerce.number().int().min(1).max(3_600_000).default(60_000),
+  /**
+   * ADR-0152: the days a plan stays past due after a payment failed before it is held; the grace sweep runs with the
+   * credit sweep, hourly. 7 to start (issue #1335), up to 90.
+   */
+  BILLING_GRACE_DAYS: z.coerce.number().int().min(0).max(90).default(7),
   /** How long a shutdown waits for activities in flight before cancelling them; 0 hands them to another worker. */
   SHUTDOWN_GRACE_MS: z.coerce.number().int().min(0).max(2_147_483_647).default(0),
 });
@@ -465,6 +470,7 @@ export function loadConfig(env: Env = process.env) {
       afterMs: parsed.APPROVAL_RESEND_AFTER_MS,
       checkEveryMs: parsed.APPROVAL_RESEND_CHECK_INTERVAL_MS,
     },
+    billingGraceMs: parsed.BILLING_GRACE_DAYS * 24 * 60 * 60 * 1000,
     meetingGatewaySweep: {
       quietForMs: parsed.CALL_GATEWAY_QUIET_AFTER_MS,
       checkEveryMs: parsed.CALL_GATEWAY_CHECK_INTERVAL_MS,

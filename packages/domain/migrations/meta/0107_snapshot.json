@@ -1,5 +1,5 @@
 {
-  "id": "1303a141-c923-410b-a3cc-dc514ac11308",
+  "id": "a58a622e-1415-4bca-976f-437d6e1e5bbd",
   "prevId": "df8620da-1423-4fe3-a060-e6f6501fd64c",
   "version": "7",
   "dialect": "postgresql",
@@ -1127,6 +1127,18 @@
           "primaryKey": false,
           "notNull": true
         },
+        "past_due_since": {
+          "name": "past_due_since",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "plan_changed_at": {
+          "name": "plan_changed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1187,6 +1199,10 @@
         "workspace_plan_cycle_check": {
           "name": "workspace_plan_cycle_check",
           "value": "\"workspace_plan\".\"cycle_ends_at\" > \"workspace_plan\".\"cycle_started_at\""
+        },
+        "workspace_plan_past_due_since_check": {
+          "name": "workspace_plan_past_due_since_check",
+          "value": "(\"workspace_plan\".\"past_due_since\" is null) = (\"workspace_plan\".\"status\" not in ('past_due', 'held'))"
         }
       },
       "isRLSEnabled": false
@@ -8524,13 +8540,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": true
-        },
-        "turn_taking": {
-          "name": "turn_taking",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'natural'"
         }
       },
       "indexes": {
@@ -8620,10 +8629,6 @@
         "room_kind_check": {
           "name": "room_kind_check",
           "value": "\"room\".\"kind\" in ('room', 'personal', 'direct')"
-        },
-        "room_turn_taking_check": {
-          "name": "room_turn_taking_check",
-          "value": "\"room\".\"turn_taking\" in ('natural', 'called_only')"
         },
         "room_direct_key_check": {
           "name": "room_direct_key_check",

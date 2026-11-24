@@ -77,6 +77,7 @@ it("with only the required variables, a run uses the starting values of #18, #20
     stuck: { afterMs: 600_000, checkEveryMs: 60_000, abandonedAfterMs: 604_800_000 },
     relaunch: { afterMs: 5_000, checkEveryMs: 5_000 },
     approvalResend: { afterMs: 10_000, checkEveryMs: 10_000 },
+    billingGraceMs: 604_800_000,
     meetingGatewaySweep: { quietForMs: 300_000, checkEveryMs: 60_000 },
     agentRequestCaps: { messageMaxAgents: 3, agentMaxQueuedRuns: 5 },
     billingEnforcement: { enforcement: "off", runReserveMillicredits: 5_000 },
@@ -233,6 +234,14 @@ it("reads how long a meeting gateway may be quiet, and how often that is checked
   expect(() => loadConfig({ ...required, CALL_GATEWAY_QUIET_AFTER_MS: "60000" })).toThrow(ConfigError);
   expect(() => loadConfig({ ...required, CALL_GATEWAY_QUIET_AFTER_MS: "90000000" })).toThrow(ConfigError);
   expect(() => loadConfig({ ...required, CALL_GATEWAY_CHECK_INTERVAL_MS: "90000000" })).toThrow(ConfigError);
+});
+
+// fails if: the grace of a plan past due is not read in days from the environment, or a negative or unbounded one is
+// taken (ADR-0152)
+it("reads the days of grace before a plan past due is held", () => {
+  expect(loadConfig({ ...required, BILLING_GRACE_DAYS: "3" }).billingGraceMs).toBe(259_200_000);
+  expect(() => loadConfig({ ...required, BILLING_GRACE_DAYS: "-1" })).toThrow(ConfigError);
+  expect(() => loadConfig({ ...required, BILLING_GRACE_DAYS: "91" })).toThrow(ConfigError);
 });
 
 // fails if: the limit of cost is kept in dollars, as a fraction, or is not a whole number of millionths of a dollar:

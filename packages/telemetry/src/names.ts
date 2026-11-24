@@ -530,3 +530,9 @@ export const ATTR_AGORA_USAGE_KNOWN = "agora.usage.known";
 export const METRIC_PAYMENT_WEBHOOK_COUNT = "agora.payment.webhook.count";
 export const ATTR_AGORA_PAYMENT_EVENT_KIND = "agora.payment.event.kind";
 export const ATTR_AGORA_PAYMENT_WEBHOOK_RESULT = "agora.payment.webhook.result";
+
+// ADR-0152: the workspace plan's transitions, by who made them (`stripe`, `operator`, `system`) and the status
+// reached; never the workspace, the plan's owner or an amount.
+export const METRIC_PLAN_TRANSITION_COUNT = "agora.billing.plan.transition.count";
+export const ATTR_AGORA_PLAN_TRANSITION_SOURCE = "agora.billing.plan.transition.source";
+export const ATTR_AGORA_PLAN_STATUS = "agora.billing.plan.status";

@@ -1,4 +1,4 @@
-import { PlanCheckoutResponse, Problem, toPublicId } from "@agora/contracts";
+import { BillingPortalResponse, PlanChangeResponse, PlanCheckoutResponse, Problem, toPublicId } from "@agora/contracts";
 import { findCreditBalance, findWorkspacePlan } from "@agora/domain";
 import {
   FAKE_PAYMENT_SIGNATURE,
@@ -12,7 +12,8 @@ import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
 
 // ADR-0150 (#1333): an Owner's checkout of a paid plan, the browser's return, and the payment provider's webhook that
-// puts the workspace on the plan and grants the cycle's credits once.
+// puts the workspace on the plan and grants the cycle's credits once. ADR-0152 (#1335): the Owner's portal and plan
+// change, a failed payment and an event ahead of its cycle.
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const grace = { subject: "google-grace", email: "grace@acme.test", name: "Grace" };
@@ -51,6 +52,8 @@ function paid({ payments }: Setup, customerId: string, invoiceId: string) {
     invoiceId,
     customerId,
     paid: true,
+    reason: "cycle",
+    fromPlan: null,
     plan: "starter",
     periodStart: new Date("2027-01-10T08:59:00.000Z"),
     periodEnd: new Date("2027-02-10T08:59:00.000Z"),
@@ -173,4 +176,118 @@ it("without a payment provider, the checkout and the webhook answer 404", async 
   const told = await app.request("/internal/payments/webhooks", { method: "POST", body: "{}" });
 
   expect([opened.status, told.status]).toEqual([404, 404]);
+});
+
+const post = ({ app }: Setup, path: string, headers: Headers, body?: unknown) =>
+  app.request(path, {
+    method: "POST",
+    headers: asJson(headers),
+    ...(body !== undefined && { body: JSON.stringify(body) }),
+  });
+
+/** The Owner of a workspace that checked out and has a live Starter subscription `sub_1` at the provider. */
+async function subscribed(s: Setup) {
+  const owner = await ownerOfNewWorkspace(s.deps, ada);
+  await checkout(s, owner.headers, "starter");
+  s.payments.subscriptions.set("sub_1", {
+    subscriptionId: "sub_1",
+    customerId: "cus_fake_1",
+    plan: "starter",
+    live: true,
+    endedAt: null,
+  });
+  return owner;
+}
+
+// fails if: the Owner's portal does not come back to the web, or the plan change does not reach the subscription
+// (ADR-0152)
+it("an Owner opens the portal and changes the paid plan", async () => {
+  const s = setup();
+  const owner = await subscribed(s);
+
+  expect(await expectJson(await post(s, "/billing/portal", owner.headers), 200, BillingPortalResponse)).toEqual({
+    url: "https://portal.fake/p/1",
+  });
+  expect(s.payments.portals).toEqual([{ customerId: "cus_fake_1", returnUrl: "http://web.test/manage/usage" }]);
+  expect(
+    await expectJson(await post(s, "/billing/plan", owner.headers, { plan: "scale" }), 200, PlanChangeResponse),
+  ).toEqual({ when: "now" });
+  expect(s.payments.planChanges.map(({ plan, when }) => [plan, when])).toEqual([["scale", "now"]]);
+});
+
+// fails if: a Manager or a member opens the portal or changes the plan, or can tell the routes exist (issue #1335)
+it("a Manager and a member get 404 from the portal and the plan change", async () => {
+  const s = setup();
+  const owner = await subscribed(s);
+  const manager = await personIn(s.deps, owner.auth.workspaceId, grace, "manager");
+  const member = await personIn(s.deps, owner.auth.workspaceId, bob, "member");
+
+  for (const person of [manager, member]) {
+    expect((await expectJson(await post(s, "/billing/portal", person.headers), 404, Problem)).code).toBe("not_found");
+    const plan = await post(s, "/billing/plan", person.headers, { plan: "growth" });
+    expect((await expectJson(plan, 404, Problem)).code).toBe("not_found");
+  }
+  expect([s.payments.portals, s.payments.planChanges]).toEqual([[], []]);
+});
+
+// fails if: an Owner without a subscription is sent to a portal of nobody's, or another workspace's subscription is
+// changed (issue #1335)
+it("an Owner of another workspace, without a subscription, gets 409 and touches nothing", async () => {
+  const s = setup();
+  await subscribed(s);
+  const outsider = await ownerOfNewWorkspace(s.deps, linus, "Globex");
+
+  for (const path of ["/billing/portal", "/billing/plan"]) {
+    const refused = await expectJson(
+      await post(s, path, outsider.headers, path.endsWith("plan") ? { plan: "growth" } : undefined),
+      409,
+      Problem,
+    );
+    expect(refused.code).toBe("subscription_required");
+  }
+  expect([s.payments.portals, s.payments.planChanges]).toEqual([[], []]);
+});
+
+// fails if: a failed payment's webhook is not applied, or a plan change of a cycle not opened yet is answered 200, so
+// the provider would never tell it again (ADR-0152)
+it("a failed payment puts the plan past due, and an event ahead of its cycle is answered 409 to be retried", async () => {
+  const s = setup();
+  const owner = await subscribed(s);
+  const send = (event: Parameters<FakePaymentProvider["webhookBody"]>[0]) =>
+    s.app.request("/internal/payments/webhooks", {
+      method: "POST",
+      headers: { "stripe-signature": FAKE_PAYMENT_SIGNATURE, "content-type": "application/json" },
+      body: s.payments.webhookBody(event),
+    });
+  s.payments.invoices.set("in_up", {
+    invoiceId: "in_up",
+    customerId: "cus_fake_1",
+    paid: true,
+    reason: "plan_change",
+    plan: "growth",
+    fromPlan: "starter",
+    // Half of the cycle left: half the difference between Growth and Starter.
+    periodStart: new Date("2027-01-25T20:59:00.000Z"),
+    periodEnd: new Date("2027-02-10T08:59:00.000Z"),
+  });
+
+  const early = await send({ kind: "invoice_paid", eventId: "evt_up", invoiceId: "in_up" });
+  expect((await expectJson(early, 409, Problem)).code).toBe("payment_event_too_early");
+
+  paid(s, "cus_fake_1", "in_1");
+  expect((await webhook(s, "in_1")).status).toBe(200);
+  expect((await send({ kind: "invoice_paid", eventId: "evt_up", invoiceId: "in_up" })).status).toBe(200);
+  s.payments.invoices.set("in_2", {
+    invoiceId: "in_2",
+    customerId: "cus_fake_1",
+    paid: false,
+    reason: "cycle",
+    fromPlan: null,
+    plan: "growth",
+    periodStart: new Date("2027-02-10T08:59:00.000Z"),
+    periodEnd: new Date("2027-03-10T08:59:00.000Z"),
+  });
+  expect((await send({ kind: "payment_failed", eventId: "evt_fail", invoiceId: "in_2" })).status).toBe(200);
+
+  expect(await stateOf(s, owner.auth.workspaceId)).toEqual({ plan: ["growth", "past_due"], available: 25_000_000 });
 });

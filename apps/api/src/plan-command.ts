@@ -1,6 +1,6 @@
 import { fromPublicId } from "@agora/contracts";
 import { type Deps, findWorkspacePlan, isPlanId, PLAN_CATALOG, PLANS, setWorkspacePlan } from "@agora/domain";
-import { recordCreditEntries } from "@agora/telemetry";
+import { recordCreditEntries, recordPlanTransition } from "@agora/telemetry";
 import { formatCredits } from "./credits-command.ts";
 import { assertNever } from "./routes/rooms.problems.ts";
 
@@ -55,6 +55,7 @@ export async function runPlanCommand(deps: CommandDeps, args: string[]): Promise
         }
       }
       recordCreditEntries(set.value.entries);
+      if (set.value.statusChange) recordPlanTransition("operator", set.value.statusChange.to);
       const { plan: now, changed, grantedMillicredits } = set.value;
       const until = now.cycleEndsAt ? ` until ${day(now.cycleEndsAt)}` : "";
       const granted =

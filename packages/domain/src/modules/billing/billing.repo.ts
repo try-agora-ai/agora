@@ -15,7 +15,8 @@ import {
   workspacePlan,
   workspacePlanChange,
 } from "./billing.schema.ts";
-import type { PlanId, PlanStatus } from "./plan-catalog.ts";
+import type { PlanId } from "./plan-catalog.ts";
+import type { PlanState } from "./plan-transitions.ts";
 
 export type BalanceRow = { availableMillicredits: number; reservedMillicredits: number };
 
@@ -238,31 +239,32 @@ export async function dangerouslyListWorkspacesWithDueGrants(db: Db, now: Date):
   return rows.map((row) => row.workspaceId);
 }
 
-export type PlanRow = { plan: PlanId; status: PlanStatus; cycleStartedAt: Date; cycleEndsAt: Date };
+export type PlanRow = PlanState;
 
 /**
- * ADR-0149: writes `plan` as the workspace's first, or locks the row it already has (`FOR UPDATE`) until the
- * transaction ends. `created` says which: a concurrent first insert waits for the other's commit and then locks it.
+ * ADR-0149: the workspace's plan row locked (`FOR UPDATE`) until the transaction ends, or `null` when it has none
+ * (the `internal` plan).
  */
-export async function insertOrLockWorkspacePlan(
-  tx: Tx,
-  scope: WorkspaceScope,
-  plan: PlanRow,
-  now: Date,
-): Promise<{ created: boolean; row: PlanRow }> {
-  const [inserted] = await tx
-    .insert(workspacePlan)
-    .values({ id: uuidv7(now), workspaceId: scope.workspaceId, ...plan, createdAt: now, updatedAt: now })
-    .onConflictDoNothing({ target: workspacePlan.workspaceId })
-    .returning({ id: workspacePlan.id });
-  if (inserted) return { created: true, row: plan };
+export async function lockWorkspacePlan(tx: Tx, scope: WorkspaceScope): Promise<PlanRow | null> {
   const [row] = await tx
     .select(planColumns)
     .from(workspacePlan)
     .where(inWorkspace(workspacePlan.workspaceId, scope))
     .for("update");
-  if (!row) throw new Error("workspace plan row missing after insert");
-  return { created: false, row };
+  return row ?? null;
+}
+
+/**
+ * Writes `plan` as the workspace's first; `false` when a concurrent first insert won, which this waited to commit: the
+ * caller locks that row and decides again.
+ */
+export async function insertWorkspacePlan(tx: Tx, scope: WorkspaceScope, plan: PlanRow, now: Date): Promise<boolean> {
+  const [inserted] = await tx
+    .insert(workspacePlan)
+    .values({ id: uuidv7(now), workspaceId: scope.workspaceId, ...plan, createdAt: now, updatedAt: now })
+    .onConflictDoNothing({ target: workspacePlan.workspaceId })
+    .returning({ id: workspacePlan.id });
+  return inserted !== undefined;
 }
 
 export async function updateWorkspacePlan(tx: Tx, scope: WorkspaceScope, plan: PlanRow, now: Date) {
@@ -278,7 +280,11 @@ export async function readWorkspacePlan(db: Db | Tx, scope: WorkspaceScope): Pro
   return row ?? null;
 }
 
-export type PlanChangeRow = PlanRow & { previousPlan: PlanId | null; changedBy: string; changedAt: Date };
+export type PlanChangeRow = Omit<PlanRow, "pastDueSince" | "planChangedAt"> & {
+  previousPlan: PlanId | null;
+  changedBy: string;
+  changedAt: Date;
+};
 
 export async function insertPlanChange(tx: Tx, scope: WorkspaceScope, change: PlanChangeRow) {
   const { changedAt, ...rest } = change;
@@ -309,6 +315,8 @@ const planColumns = {
   status: workspacePlan.status,
   cycleStartedAt: workspacePlan.cycleStartedAt,
   cycleEndsAt: workspacePlan.cycleEndsAt,
+  pastDueSince: workspacePlan.pastDueSince,
+  planChangedAt: workspacePlan.planChangedAt,
 };
 
 /** Whether the workspace already has the grant of this key (ADR-0149: a plan's cycle is granted once). */
@@ -359,4 +367,16 @@ export async function dangerouslyFindWorkspaceOfCustomer(
     .from(billingCustomer)
     .where(and(eq(billingCustomer.provider, customer.provider), eq(billingCustomer.customerId, customer.customerId)));
   return row?.workspaceId ?? null;
+}
+
+/**
+ * ADR-0152: crosses workspaces on purpose, for the grace sweep: the workspaces whose plan has been past due since
+ * `since` or before.
+ */
+export async function dangerouslyListPlansPastDueSince(db: Db, since: Date): Promise<string[]> {
+  const rows = await db
+    .select({ workspaceId: workspacePlan.workspaceId })
+    .from(workspacePlan)
+    .where(and(eq(workspacePlan.status, "past_due"), lte(workspacePlan.pastDueSince, since)));
+  return rows.map((row) => row.workspaceId);
 }

@@ -230,8 +230,11 @@ const WRITE_ROUTES = [
   "POST /rooms/:roomId/call/join",
   "POST /internal/call-media/webhooks",
   "POST /internal/calendar/invites",
-  // ADR-0150: an Owner's checkout of a paid plan, and the payment provider's webhooks, without a session.
+  // ADR-0150: an Owner's checkout of a paid plan, and the payment provider's webhooks, without a session; ADR-0152:
+  // the Owner's portal and plan change.
   "POST /billing/checkout",
+  "POST /billing/portal",
+  "POST /billing/plan",
   "POST /internal/payments/webhooks",
   // #1216: the call's voice bridge, with its own token and no session.
   "POST /internal/call-bridge/calls/:callId/join",
