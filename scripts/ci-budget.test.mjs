@@ -259,3 +259,27 @@ test("the Plan job's budget step never holds back the test jobs", () => {
   assert.match(step, /^ {8}continue-on-error: true$/m, "the Plan job fails when its budget step does");
   assert.match(workflow, /^ {4}needs: \[plan, /m, "the run's last job does not measure the Plan job");
 });
+
+// fails if: a Plan measured past its budget passes the run when the last job cannot read the jobs again, since the
+// Plan's own step no longer fails it (review of #1362)
+test("the run fails when the Plan job's own step measured it past its budget", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
+  const plan = workflow.slice(workflow.indexOf("\n  plan:\n"), workflow.indexOf("\n  checks:\n"));
+  const budgets = workflow.slice(workflow.indexOf("\n  budgets:\n"));
+  assert.match(
+    plan,
+    /^ {6}budget: \$\{\{ steps\.budget\.outcome \}\}$/m,
+    "the Plan job does not output its step's verdict",
+  );
+  assert.match(plan, /^ {6}- name: Time budget \(1 min\)\n {8}id: budget$/m, "the Plan job's budget step has no id");
+  assert.match(
+    budgets,
+    /^ {8}if: \$\{\{ !cancelled\(\) && needs\.plan\.outputs\.budget == 'failure' \}\}\n {8}run: .*exit 1$/m,
+    "the last job does not fail on the Plan job's measured verdict",
+  );
+  assert.match(
+    budgets.slice(budgets.lastIndexOf("\n      - ")),
+    /^ {8}if: \$\{\{ !cancelled\(\) \}\}$/m,
+    "the whole-run check is skipped after the Plan's verdict fails",
+  );
+});
