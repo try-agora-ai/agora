@@ -33,17 +33,22 @@ export const gatewayModelId = (id: string): string | undefined => GATEWAY_IDS[id
 // A listing is cheap in the gateway (answered from its own configuration); a gateway that takes longer is down.
 const LISTING_TIMEOUT_MS = 3_000;
 
+/** The `status` of an annotation, whether it is the status itself or an object that carries it. */
+const statusOf = (annotation: unknown): unknown =>
+  typeof annotation === "object" && annotation !== null && "status" in annotation ? annotation.status : annotation;
+
 /**
  * #1300: whether the gateway says this team can call the model now. Vercel lists its whole catalog; with the key and
  * `include_availability` each model carries `model_eligibility.status`, computed from the team's stored provider keys
- * (BYOK), allowlists and plan. Only `eligible` counts: `unknown` is not a promise that a run will be served.
+ * (BYOK), allowlists and plan, and `request_context_availability`, whether a request from this runtime is admitted now
+ * (a balance, a rate limit). A model serves only when it is `eligible` and, when the admission is given, `available`
+ * (Vercel's REST API reference, "Team availability annotations"). `unknown` is not a promise that a run is served.
  */
-const isEligible = (model: object) =>
-  "model_eligibility" in model &&
-  typeof model.model_eligibility === "object" &&
-  model.model_eligibility !== null &&
-  "status" in model.model_eligibility &&
-  model.model_eligibility.status === "eligible";
+const isEligible = (model: object) => {
+  const eligibility = "model_eligibility" in model ? statusOf(model.model_eligibility) : undefined;
+  const admission = "request_context_availability" in model ? statusOf(model.request_context_availability) : null;
+  return eligibility === "eligible" && (admission === null || admission === undefined || admission === "available");
+};
 
 /**
  * The catalog ids of the models the gateway lets the key call, or `null` when the gateway did not answer with them.

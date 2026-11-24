@@ -93,6 +93,19 @@ it("a model the gateway lists but the key may not call is not offered, and its p
   ]);
 });
 
+// fails if: a model the team is eligible for reads as ready while the gateway admits no request now (no balance), or
+// one admitted is hidden
+it.each([
+  ["unavailable", [], "not_configured"],
+  ["available", ["gpt-6-luna"], "ready"],
+] as const)("a model whose requests are %s now is offered: %j", async (admission, offered, openai) => {
+  const models = await start(["openai/gpt-6-luna"]);
+  gateway.admission = admission;
+
+  expect((await models.listModels({ workspaceId: "w1" })).map((model) => model.id)).toEqual(offered);
+  expect((await models.providerStatus?.({ workspaceId: "w1" }))?.[0]).toEqual({ provider: "openai", status: openai });
+});
+
 // fails if: a catalog model has no id in the gateway (it would never be offered) or one of another provider
 it("every catalog model has the gateway's id, under its own provider", () => {
   expect(catalogModels().filter((model) => !gatewayModelId(model.id)?.startsWith(`${model.provider}/`))).toEqual([]);

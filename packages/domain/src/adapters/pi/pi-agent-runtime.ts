@@ -61,11 +61,13 @@ const GATEWAY_LIST_TTL_MS = 30_000;
 
 /**
  * #1300 (ADR-0141): the `error.type` values of Vercel AI Gateway's own refusals (its FAQ, "Why did my AI Gateway request
- * fail?", and its model and rate-limit pages, 2026-11-23): a key it does not know, no credit, a budget, a model or
- * provider it will not serve, its own rate limit. The gateway marks no error as the provider's; the provider's comes
+ * fail?", its REST API error responses, and its model and rate-limit pages, 2026-11-23): a request it cannot read, a
+ * key it does not know, no credit, a budget, a model or provider it will not serve, its own rate limit. The gateway marks no error as the provider's; the provider's comes
  * with the provider's own body, so a refusal of any other type is the provider's.
  */
 const GATEWAY_ERROR_TYPES = new Set([
+  // Also the type of a request OpenAI refuses; either way the request is what is wrong, and it is not tried again.
+  "invalid_request_error",
   "authentication_error",
   "insufficient_funds",
   "quota_for_entity_exceeded",

@@ -209,6 +209,7 @@ describe("the pi agent runtime through the LLM gateway", () => {
     [402, "insufficient_funds"],
     [403, "permission_denied"],
     [401, "authentication_error"],
+    [400, "invalid_request_error"],
   ])("a gateway refusal %i %s fails as the gateway's", async (status, type) => {
     const runtime = await startRuntime();
     gateway.willAnswer({ kind: "gateway_error", status, type, said: "refused" });

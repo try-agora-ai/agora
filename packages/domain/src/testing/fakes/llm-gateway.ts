@@ -32,6 +32,8 @@ export class FakeLlmGateway {
   models: string[] | null = [];
   /** Models the gateway lists but the key may not call (no provider key for them): `ineligible`. */
   ineligible: string[] = [];
+  /** Whether a request from this runtime is admitted now; `unavailable` as when the team has no balance. */
+  admission: "available" | "unavailable" | null = null;
   private readonly answers: FakeGatewayAnswer[] = [];
   private readonly openai = new FakeOpenAiResponses();
   private openaiUrl = "";
@@ -81,6 +83,7 @@ export class FakeLlmGateway {
         owned_by: id.split("/")[0],
         type: "language",
         model_eligibility: { status },
+        request_context_availability: this.admission,
       });
       return json(200, {
         object: "list",
