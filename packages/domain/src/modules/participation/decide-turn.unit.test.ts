@@ -94,24 +94,6 @@ describe("rules, without the judge", () => {
       expected: ["Atlas:silent:asked_to_be_quiet", "Lumi:silent:addressed_to_someone_else"],
     },
     {
-      name: "thanks by name asks nothing",
-      said: [
-        ["Ana", "Atlas, when is the launch?"],
-        ["Atlas", "December 1st."],
-        ["Ana", "perfect, thank you Atlas"],
-      ],
-      expected: ["Atlas:silent:acknowledgement", "Lumi:silent:acknowledgement"],
-    },
-    {
-      name: "a lone thanks or emoji asks nothing",
-      said: [
-        ["Ana", "Atlas, when is the launch?"],
-        ["Atlas", "December 1st."],
-        ["Ana", "👍"],
-      ],
-      expected: ["Atlas:silent:acknowledgement", "Lumi:silent:acknowledgement"],
-    },
-    {
       name: "a line to another person is theirs",
       said: [["Ana", "Bruno, did you send the files to the print shop?"]],
       expected: ["Atlas:silent:addressed_to_someone_else", "Lumi:silent:addressed_to_someone_else"],
@@ -134,15 +116,6 @@ describe("rules, without the judge", () => {
       expected: ["Atlas:speak:addressed", "Lumi:silent:addressed_to_someone_else"],
     },
     {
-      name: "the person the agent just answered asks on: a follow-up",
-      said: [
-        ["Ana", "Lumi, what was the churn in October?"],
-        ["Lumi", "2.3%."],
-        ["Ana", "and in September?"],
-      ],
-      expected: ["Atlas:silent:follow_up", "Lumi:speak:follow_up"],
-    },
-    {
       name: "alone with one agent, every line of the person is to it",
       said: [["Ana", "I need to close the guest list today"]],
       over: { people: ["Ana"], agents: [ATLAS] },
@@ -157,18 +130,6 @@ describe("rules, without the judge", () => {
       ],
       over: { people: ["Ana"] },
       expected: ["Atlas:silent:one_to_one", "Lumi:speak:one_to_one"],
-    },
-    {
-      name: "in a call, a greeting to everyone gets one answer",
-      said: [["Ana", "oi gente bom dia"]],
-      over: { channel: "voice" },
-      expected: ["Atlas:speak:greeting", "Lumi:silent:greeting"],
-    },
-    {
-      name: "in a call, a check that someone hears gets one answer",
-      said: [["Ana", "is anyone hearing me"]],
-      over: { channel: "voice" },
-      expected: ["Atlas:speak:greeting", "Lumi:silent:greeting"],
     },
     {
       name: "in a call, a question waits for the people first",
@@ -196,7 +157,7 @@ it("in the chat, an agent asked to be quiet in the recent lines stays out of the
     ]),
   );
 
-  expect(decided.agents).toEqual(["Atlas:silent:silenced", "Lumi:speak:group_question"]);
+  expect(decided.agents).toEqual(["Atlas:silent:silenced", "Lumi:speak:to_the_group"]);
   expect(judge.calls).toHaveLength(1);
   expect(judge.calls[0]?.mustAnswer).toBe(false);
 });
@@ -309,7 +270,7 @@ describe("in a call", () => {
     );
 
     expect(early.agents).toEqual(["Atlas:silent:nothing_pending", "Lumi:silent:nothing_pending"]);
-    expect(due.agents).toEqual(["Atlas:speak:group_question", "Lumi:silent:floor_taken"]);
+    expect(due.agents).toEqual(["Atlas:speak:to_the_group", "Lumi:silent:floor_taken"]);
     expect(judge.calls.map((call) => call.lines.at(-1)?.text)).toEqual(["does anyone know when the contract renews?"]);
     expect(due.value.agents.map((one) => one.state.pendingQuestion)).toEqual([null, null]);
   });
@@ -318,10 +279,15 @@ describe("in a call", () => {
   it("caps an uncalled entry at a raised hand when the meeting setting says so", async () => {
     const decided = await decide(
       new FakeTurnJudge(),
-      input([["Ana", "oi gente bom dia"]], { channel: "voice", mode: "raise_hand" }),
+      input([["Ana", "vamos ver a lista do webinar"]], {
+        channel: "voice",
+        mode: "raise_hand",
+        agents: [ATLAS],
+        people: ["Ana"],
+      }),
     );
 
-    expect(decided.agents).toEqual(["Atlas:raise_hand:greeting", "Lumi:silent:greeting"]);
+    expect(decided.agents).toEqual(["Atlas:raise_hand:one_to_one"]);
     expect(decided.value.agents[0]?.state.handRaised).toBe(true);
   });
 
@@ -355,15 +321,6 @@ it("refuses a snapshot that mixes Rooms or holds a later line", async () => {
 });
 
 describe("review of #1328", () => {
-  // fails if: a question nobody named anyone in gets two agents' runs because the judge named two
-  it("lets one agent answer a line that does not ask several, even when the judge names two", async () => {
-    const judge = new FakeTurnJudge().willJudge({ agents: ["Lumi", "Atlas"], reason: "to_the_group" });
-
-    const decided = await decide(judge, input([["Ana", "alguém sabe o churn de outubro?"]]));
-
-    expect(decided.agents).toEqual(["Atlas:silent:floor_taken", "Lumi:speak:group_question"]);
-  });
-
   // fails if: a line that asks each agent loses all but one
   it("lets every agent the judge names answer a line that asks each of them", async () => {
     const judge = new FakeTurnJudge().willJudge({ agents: ["Atlas", "Lumi"], reason: "to_an_agent" });
@@ -431,15 +388,6 @@ describe("review of #1328", () => {
 });
 
 describe("review of #1328, round 2", () => {
-  // fails if: "both" about something other than the agents lets two agents answer
-  it("lets one agent answer when 'both' is about the subject, not the agents", async () => {
-    const judge = new FakeTurnJudge().willJudge({ agents: ["Lumi", "Atlas"], reason: "to_the_group" });
-
-    const decided = await decide(judge, input([["Ana", "Can someone check churn across both channels?"]]));
-
-    expect(decided.agents).toEqual(["Atlas:silent:floor_taken", "Lumi:speak:group_question"]);
-  });
-
   // fails if: a question to the group after the agent asked something back is taken as a follow-up
   it("puts a question to the group to the judge even when the agent's answer asked something back", async () => {
     const judge = new FakeTurnJudge().willJudge({ agents: [], reason: "between_people" });
@@ -483,4 +431,53 @@ describe("review of #1328, round 3", () => {
 
     expect(decided.agents).toEqual(["Atlas:silent:between_people", "Lumi:silent:between_people"]);
   });
+});
+
+describe("the plain cases only (ADR-0117): the rest is the judge's", () => {
+  // fails if: thanks, a follow-up, a greeting or a statement naming an agent is decided by a rule of words, not judged
+  it.each<{ name: string; said: Array<[string, string]>; over?: Partial<TurnInput> }>([
+    {
+      name: "thanks by name",
+      said: [
+        ["Ana", "Atlas, when is the launch?"],
+        ["Atlas", "December 1st."],
+        ["Ana", "perfect, thank you Atlas"],
+      ],
+    },
+    {
+      name: "a follow-up without a name",
+      said: [
+        ["Ana", "Lumi, what was the churn in October?"],
+        ["Lumi", "2.3%."],
+        ["Ana", "and in September?"],
+      ],
+    },
+    { name: "a greeting in a call", said: [["Ana", "oi gente bom dia"]], over: { channel: "voice" } },
+    { name: "a statement that names an agent", said: [["Ana", "Atlas said the campaign goes out Friday."]] },
+    {
+      name: "a question to the group after the agent asked back",
+      said: [
+        ["Ana", "Atlas, quando sai a campanha?"],
+        ["Atlas", "Na sexta. Quer os detalhes?"],
+        ["Ana", "Será que alguém quer pedir pizza?"],
+      ],
+    },
+  ])("$name goes to the judge", async ({ said, over }) => {
+    const judge = new FakeTurnJudge().willJudge({ agents: [], reason: "between_people" });
+
+    const decided = await decide(judge, input(said, over));
+
+    expect(decided.via).toBe("judge");
+    expect(decided.agents).toEqual(["Atlas:silent:between_people", "Lumi:silent:between_people"]);
+  });
+
+  // fails if: in "only when called", thanks by name or a statement naming an agent lets it in
+  it.each([["perfect, thank you Atlas"], ["Atlas said the campaign goes out Friday."]])(
+    "in 'called_only', %s lets no agent in",
+    async (text) => {
+      const decided = await decide(new FakeTurnJudge(), input([["Ana", text]], { mode: "called_only" }));
+
+      expect(decided.agents).toEqual(["Atlas:silent:called_only", "Lumi:silent:called_only"]);
+    },
+  );
 });

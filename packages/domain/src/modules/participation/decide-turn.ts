@@ -1,17 +1,6 @@
 import { err, ok, type Result } from "../../platform/result.ts";
 import type { TurnJudge, TurnJudgement, TurnJudgeReason } from "../../ports/turn-judge.ts";
-import {
-  asksSeveral,
-  asksToBeQuiet,
-  callsByName,
-  isAcknowledgement,
-  isGroupQuestion,
-  isOnlyGreeting,
-  isPresenceCheck,
-  isQuestion,
-  namesJoined,
-  namesTheGroup,
-} from "./addressing.ts";
+import { asksToBeQuiet, callsByName, isAcknowledgement, isQuestion, namesJoined } from "./addressing.ts";
 import { type AgentGateState, EMPTY_GATE_STATE } from "./gate-state.ts";
 import { type Line, refuseSnapshot, type SnapshotRefusal } from "./snapshot.ts";
 
@@ -61,10 +50,7 @@ type TurnReason =
   | "called_only"
   | "acknowledgement"
   | "silenced"
-  | "follow_up"
   | "one_to_one"
-  | "greeting"
-  | "group_question"
   | "question_pending"
   | "nothing_pending"
   | "judge_failed"
@@ -98,7 +84,7 @@ const QUIET_FOR_MS = { text: 60 * 60_000, voice: 10 * 60_000 };
  */
 const TEXT_UNCALLED_CAP = { lines: 5, windowMs: 10 * 60_000 };
 /** The reasons of an entry nobody called for; the cap of the chat counts only these. */
-const CALLED: ReadonlySet<TurnReason> = new Set(["addressed", "follow_up", "one_to_one"]);
+const CALLED: ReadonlySet<TurnReason> = new Set(["addressed", "one_to_one"]);
 /** How many of the last lines the judge reads; older ones are the Room memory's job. */
 const JUDGE_LINES = 10;
 
@@ -131,69 +117,48 @@ function decideTurnByRules(input: TurnInput): Result<RulesOutcome, SnapshotRefus
 
   // An agent never answers another agent uncalled, and a line of an agent never calls one (#18, item 1): no loop.
   if (line.speaker.kind === "agent") return final([], "agent_author");
+  // Founder's decision (2026-11-24, ADR-0117): rules decide only the plain cases; anything a choice of words could
+  // turn either way goes to the judge, which the evaluation set measures. A request to be quiet, by name, wins.
+  if (asksToBeQuiet(line.text) && input.agents.some((agent) => callsByName(line.text, agent.name, { loose: true }))) {
+    return final([], "asked_to_be_quiet", "addressed_to_someone_else");
+  }
+  const everyone = [...input.people, ...input.agents.map((agent) => agent.name)];
+  const thanks = isAcknowledgement(line.text, everyone);
   const named = namedAgents(input, line);
   const others = input.people.filter((name) => name !== line.speaker.name);
-  if (named.length > 0) {
-    // Asking to be quiet wins over being called in the same line; thanks by name asks nothing.
-    if (asksToBeQuiet(line.text)) return final([], "asked_to_be_quiet", "addressed_to_someone_else");
-    if (isAcknowledgement(line.text, [...others, ...input.agents.map((agent) => agent.name)])) {
-      return final([], "acknowledgement");
-    }
-    return final(named, "addressed", "addressed_to_someone_else");
+  // Called by @mention, or by name in a call or a direct question: those agents answer, in any mode. Thanks by name
+  // calls for nothing: the judge says, and in "only when called" nobody answers it.
+  if (named.length > 0 && !thanks) return final(named, "addressed", "addressed_to_someone_else");
+  if (named.length === 0 && others.some((name) => callsByName(line.text, name))) {
+    return final([], "addressed_to_someone_else");
   }
-  if (others.some((name) => callsByName(line.text, name))) return final([], "addressed_to_someone_else");
   if (input.mode === "called_only") return final([], "called_only");
-  if (isAcknowledgement(line.text, [...others, ...input.agents.map((agent) => agent.name)])) {
-    return final([], "acknowledgement");
-  }
   const free = input.agents.filter((agent) => !silencedNow(agent));
   if (free.length === 0) return final([], "silenced");
 
   const before = input.recent.filter((one) => one.seq < line.seq);
-  const previous = before.at(-1);
   const lastAgent = lastAgentToSpeak(before, free);
   // The agent that answers a line meant for any of them: the one already talking, else the first brought.
   const host = lastAgent ?? free[0];
   if (host === undefined) return final([], "silenced");
-  // A direct follow-up: the agent just answered this person, and the person asks on (a question, or the agent's own
-  // answer asked something back). A remark after it may be to the group, so that is the judge's.
-  if (previous !== undefined && previous.speaker.kind === "agent" && lastAgent !== undefined) {
-    const talkingWith = before.at(-2)?.speaker.name === line.speaker.name;
-    // A question to the group is not one, even after the agent asked something back: "anyone up for pizza?" right
-    // after the agent answered is the people's, or the judge's to say.
-    const toGroup = isGroupQuestion(line.text) || namesTheGroup(line.text);
-    if (talkingWith && !toGroup && (isQuestion(line.text) || isQuestion(previous.text))) {
-      return final([lastAgent], "follow_up");
-    }
-  }
-  if (input.people.length <= 1) {
+  if (input.people.length <= 1 && !thanks) {
     // Alone with the agents, every line of the person is to them; which one is the judge's when it is not plain.
     if (free.length === 1 || lastAgent !== undefined) return final([host], "one_to_one");
     return ok({ kind: "judge", mustAnswer: true, candidates: free, reasonIfChosen: "one_to_one" });
   }
-  // In a call, a greeting to everyone or a check that someone hears gets an answer (#1307); the chat greets in silence.
-  if (input.channel === "voice" && (isOnlyGreeting(line.text) || isPresenceCheck(line.text))) {
-    return final([host], "greeting");
+  // In a call, a question is the people's to answer first; the time rule, not a model, says it went unanswered
+  // (#1307). The chat is read at its own pace: it does not wait.
+  if (input.channel === "voice" && !unanswered && !thanks && isQuestion(line.text)) {
+    return ok({
+      kind: "final",
+      speak: [],
+      reason: "question_pending",
+      silentReason: "question_pending",
+      waitQuestion: line,
+    });
   }
-  if (isQuestion(line.text)) {
-    // In a call, a question to the group is the people's to answer first; the time rule, not a model, says it went
-    // unanswered (#1307). The chat is read at its own pace: it does not wait.
-    if (input.channel === "voice" && !unanswered) {
-      return ok({
-        kind: "final",
-        speak: [],
-        reason: "question_pending",
-        silentReason: "question_pending",
-        waitQuestion: line,
-      });
-    }
-    // Even a question plainly to the group may be the people's alone ("anyone up for lunch?"): the judge says.
-    if (isGroupQuestion(line.text)) {
-      return ok({ kind: "judge", mustAnswer: false, candidates: free, reasonIfChosen: "group_question" });
-    }
-    return ok({ kind: "judge", mustAnswer: false, candidates: free });
-  }
-  return ok({ kind: "judge", mustAnswer: unanswered, candidates: free });
+  // A question nobody answered may still have been to someone in particular: the judge says, free to keep silent.
+  return ok({ kind: "judge", mustAnswer: false, candidates: free });
 }
 
 /**
@@ -238,9 +203,6 @@ export async function decideTurn(
   const via = { via: "judge" as const, model: judge.model };
   if (judged === "failed") return ok({ ...settle(input, [], "judge_failed", "judge_failed"), ...via });
   let chosen = judged.agents.flatMap((name) => outcome.candidates.filter((agent) => agent.name === name));
-  // Several answer only when the line asks several ("cada um", "each of you"); else the judge's first choice alone.
-  const asked = input.trigger.kind === "line" ? input.trigger.line.text : (dueQuestion(input)?.text ?? "");
-  if (chosen.length > 1 && !asksSeveral(asked)) chosen = chosen.slice(0, 1);
   // A judge that names no one where an agent must answer: the one of the candidates first brought.
   if (chosen.length === 0 && outcome.mustAnswer) chosen = outcome.candidates.slice(0, 1);
   const reason = outcome.reasonIfChosen ?? judged.reason;
@@ -258,7 +220,11 @@ function settle(
 ): Omit<TurnDecision, "via"> {
   const line = input.trigger.kind === "line" ? input.trigger.line : undefined;
   const quietAsked = line !== undefined && reason === "asked_to_be_quiet";
-  const calledNow = (agent: Agent) => line !== undefined && namedAgents(input, line).some((one) => one.id === agent.id);
+  const calledNow = (agent: Agent) =>
+    line !== undefined &&
+    (quietAsked
+      ? callsByName(line.text, agent.name, { loose: true })
+      : namedAgents(input, line).some((one) => one.id === agent.id));
   const agents = input.agents.map((agent): AgentTurn => {
     const before = input.states[agent.id] ?? EMPTY_GATE_STATE;
     const state: AgentGateState = { ...before };
@@ -275,7 +241,7 @@ function settle(
     if (input.channel === "text" && !CALLED.has(reason) && overCap(input, agent)) {
       return { agentId: agent.id, action: "silent", reason: "cap_reached", state };
     }
-    const uncalled = reason !== "addressed" && reason !== "follow_up";
+    const uncalled = reason !== "addressed";
     if (uncalled && input.mode === "raise_hand") {
       return { agentId: agent.id, action: "raise_hand", reason, state: { ...state, handRaised: true } };
     }
@@ -291,7 +257,7 @@ function settle(
 
 /** The reason an agent stays silent: its own silence, when asked to be quiet, else the line's. */
 function silentFor(input: TurnInput, agent: Agent, reason: TurnReason): TurnReason {
-  const own = ["follow_up", "one_to_one", "greeting", "group_question", "floor_taken", "to_the_group", "to_an_agent"];
+  const own = ["one_to_one", "floor_taken", "to_the_group", "to_an_agent", "agent_expertise"];
   return own.includes(reason) && silenced(input, agent) ? "silenced" : reason;
 }
 
@@ -332,8 +298,12 @@ function silenced(input: TurnInput, agent: Agent): boolean {
   const until = input.states[agent.id]?.silencedUntil ?? null;
   if (until !== null && input.now < until) return true;
   for (const line of [...input.recent].reverse()) {
-    if (line.speaker.kind !== "person" || !namedAgents(input, line).some((one) => one.id === agent.id)) continue;
-    return asksToBeQuiet(line.text) && input.now - line.at < QUIET_FOR_MS[input.channel];
+    if (line.speaker.kind !== "person") continue;
+    if (asksToBeQuiet(line.text) && callsByName(line.text, agent.name, { loose: true })) {
+      return input.now - line.at < QUIET_FOR_MS[input.channel];
+    }
+    // A later call ends the silence.
+    if (namedAgents(input, line).some((one) => one.id === agent.id)) return false;
   }
   return false;
 }

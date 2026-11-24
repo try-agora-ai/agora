@@ -16,20 +16,20 @@ Em 2026-11-24 o fundador pediu uma estrutura só, natural, para chat e call: o a
 ## Decisão
 
 - **Um decisor de turno, `decideTurn`, no módulo `participation`.** Recebe o trecho recente (até 20 linhas), quem está presente (pessoas e agents, com a descrição do catálogo de cada agent) e o canal (`text` ou `voice`), e decide para todos os agents de uma vez: `speak` (ou `raise_hand`, na call configurada assim) ou `silent`, com um motivo de lista fechada e o estado seguinte de cada um. Função pura, salvo o juiz: não lê banco nem relógio, e não grava texto em log. O retrato é de uma Room só e sem linha posterior ao momento da decisão.
-- **Regras em código decidem o óbvio, sem latência, nesta ordem:**
+- **Regras em código decidem só o inequívoco, sem latência, nesta ordem** (decisão do fundador, 2026-11-24, depois de três rodadas de revisão em que cada regra de palavras abria outro caso de linguagem: regra nova só para o que não depende de escolha de palavras; o resto vai ao juiz, que a avaliação mede):
   1. linha de agent nunca aciona agent (sem laço entre agents);
-  2. chamado por nome ou @menção (tolerando erro de legenda; o nome exato vence o parecido; nomes coordenados, "Atlas e Lumi, …", chamam os dois): só esses respondem. Pedido de silêncio na mesma linha vence; agradecimento por nome não pede resposta;
-  3. fala que chama outra pessoa presente é dela;
-  4. Room em "só quando chamado": silêncio;
-  5. agradecimento, concordância ou emoji soltos: silêncio;
-  6. agent em silêncio pedido fica fora (1 h no chat, 10 min na call; chamado pelo nome, responde);
-  7. continuação direta: o agent acabou de responder a esta pessoa e ela pergunta de novo (ou a resposta dele perguntou algo) → ele responde. Pergunta ao grupo ("alguém quer pedir pizza?") não é continuação, nem quando a resposta do agent perguntou algo: vai ao juiz;
-  8. uma pessoa só: toda fala é para os agents; responde o que já conversava, ou o único; com vários, o juiz escolhe qual;
-  9. na call: cumprimento ao grupo e checagem de presença ("alguém me ouve?") têm resposta; pergunta espera `CALL_QUESTION_WAIT_MS` (padrão 2 s) por uma pessoa antes de ir ao juiz. O chat não espera.
-- **O juiz decide o resto.** A porta `TurnJudge` (substitui `ProactivityClassifier` e `CallTurnJudge`) recebe canal, agents com descrição, pessoas, as últimas 10 linhas e se um agent precisa responder (`mustAnswer`, para uma pessoa só ou pergunta sem resposta). Devolve quem responde (um; vários só quando a fala pede, e o código confere: sem "cada um", "each of you", "os dois", "both of you" ou parecido dito aos agents, só o primeiro escolhido responde) ou ninguém, e o motivo (`to_an_agent`, `to_the_group`, `agent_expertise`, `between_people`, `acknowledgement`, `already_answered`). Viés: responder ao que é dito ao agent ou ao grupo, inclusive pela especialidade e por pedido implícito; silêncio na conversa entre pessoas, inclusive pergunta ao grupo que só pessoas respondem ("alguém quer pedir pizza?"). Implementação: OpenAI (`TURN_JUDGE_MODEL`, padrão `gpt-6-luna`) pela Responses API, saída estruturada estrita, `store: false`, erro sem conteúdo (ADR-0014). Uma chamada por linha; falha ou demora (3 s na call, 5 s no chat) fecha em silêncio, sem nova tentativa.
+  2. pedido de silêncio com o nome do agent: ele fica fora (1 h no chat, 10 min na call; chamado de novo, responde);
+  3. chamado por @menção, ou pelo nome em vocativo ("Atlas, …", "oi Atlas", "…, Lumi?") ou em pergunta direta ("atlas qual foi o valor", "what was the churn lumi"), tolerando erro de legenda e com nomes coordenados ("Atlas e Lumi, …"): só esses respondem, em qualquer modo. Agradecimento por nome não é chamado;
+  4. fala que chama outra pessoa presente, do mesmo jeito, é dela;
+  5. Room em "só quando chamado": ninguém mais entra;
+  6. uma pessoa só: toda fala que não seja só agradecimento é para os agents; responde o que já conversava, ou o único; com vários, o juiz escolhe qual;
+  7. na call, uma pergunta espera `CALL_QUESTION_WAIT_MS` (padrão 2 s) por uma pessoa antes de ir ao juiz (regra de tempo, #1307). O chat não espera.
+
+  Vão ao juiz, e não a regra: continuação sem nome, cumprimento e "alguém me ouve?" na call, agradecimento, nome citado numa afirmação ("Atlas said…"), imperativo sem vírgula ("Atlas me manda o resumo"), pergunta que cita o grupo, pedido a vários agents.
+- **O juiz decide o resto.** A porta `TurnJudge` (substitui `ProactivityClassifier` e `CallTurnJudge`) recebe canal, agents com descrição, pessoas, as últimas 10 linhas e se um agent precisa responder (`mustAnswer`, para uma pessoa só ou pergunta sem resposta). Devolve quem responde (um; vários só quando a fala pede) ou ninguém, e o motivo (`to_an_agent`, `to_the_group`, `agent_expertise`, `between_people`, `acknowledgement`, `already_answered`). Viés: responder ao que é dito ao agent ou ao grupo, inclusive pela especialidade e por pedido implícito; silêncio na conversa entre pessoas, inclusive pergunta ao grupo que só pessoas respondem ("alguém quer pedir pizza?"). Implementação: OpenAI (`TURN_JUDGE_MODEL`, padrão `gpt-6-luna`) pela Responses API, saída estruturada estrita, `store: false`, erro sem conteúdo (ADR-0014). Uma chamada por linha; falha ou demora (3 s na call, 5 s no chat) fecha em silêncio, sem nova tentativa.
 - **Ligação.**
   - Chat: a menção segue o caminho de hoje, sem esperar decisor nenhum. O chat não guarda estado: lê as mensagens da última hora (em páginas, quantas houver), para que um pedido de silêncio ainda dentro do prazo seja visto numa Room movimentada; o juiz lê só as 10 últimas. Uma mensagem de pessoa sem menção numa Room com agents faz a API iniciar, depois do commit, um workflow curto por mensagem (`chatTurnWorkflow`, id pela Room e pelo `seq`), que roda `takeChatTurn` no Run Worker: decide e enfileira o run do escolhido, com a mensagem como gatilho e o autor como quem pede. Repetida, a vez acha o run e não decide de novo. Como a decisão sai fora da trava da Room (o juiz leva segundos), o run só é gravado se, sob a trava, o agent ainda estiver ativo na Room e abaixo do teto de pedidos em espera da menção (`AGENT_MAX_QUEUED_RUNS`, #383), e, numa entrada sem chamado, a Room ainda em `natural`. Chamado pelo nome, o agent responde também em "só quando chamado".
-  - Teto contra ruído no chat: um agent que já escreveu 5 linhas nos últimos 10 minutos não entra sem chamado; chamado pelo nome, em continuação ou com uma pessoa só, responde.
+  - Teto contra ruído no chat: um agent que já escreveu 5 linhas nos últimos 10 minutos não entra sem chamado; chamado pelo nome ou com uma pessoa só, responde.
   - Call: `takeCallTurn` chama o mesmo `decideTurn` com o canal `voice`; um agent fala por vez (chamado pelo nome vence, depois o que já conversava, depois o primeiro trazido).
 - **Interruptor por Room.** `room.turn_taking`: `natural` (padrão) ou `called_only` ("Agents in the conversation" em Settings, só admin da Room, `canChangeTurnTaking`). Vale no chat e nas calls da Room; na call, `CALL_PROACTIVITY` (`raise_hand`, `off`) ainda limita.
 - **Observabilidade.** Cada decisão vai ao log `turn decided` com `channel`, `agentId`, `action`, `reason`, `via` (`rules` ou `judge`), `decideMs` e o número de pessoas, sem fala nem nomes; a contagem por motivo e canal sai desse log.
@@ -40,12 +40,13 @@ Em 2026-11-24 o fundador pediu uma estrutura só, natural, para chat e call: o a
 - **Dois decisores, um por canal:** o chat e a call divergiam (a call respondia a agradecimento e escolhia o agent errado: precisão de 63,5%). Um decisor com o canal como dado mantém as regras iguais e as diferenças explícitas.
 - **Só o modelo decide:** erra o que as regras acertam de graça (chamado, silêncio, agradecimento, laço entre agents) e custa uma chamada por linha.
 - **Regra para pergunta ao grupo com um agent só:** respondia "alguém quer pedir pizza?"; a pergunta ao grupo vai ao juiz.
+- **Regras de palavras para continuação, cumprimento, "vários agents" e relato ("Atlas said…"):** cada rodada da revisão da #1328 achou um caso de linguagem que a regra errava ("será que alguém…", "both channels"); não converge. O juiz decide, e cada caso novo entra no conjunto de avaliação.
 - **Decidir na API, antes de responder à mensagem:** atrasaria o envio em ~2 s e a API não tem a chave do modelo; o Run Worker decide depois do commit.
 - **Repetir a chamada quando o juiz falha:** a resposta chegaria depois do momento.
 
 ## Consequências
 
-- O chat passa a ter agents que entram sem menção; uma mensagem sem menção numa Room com agents custa um workflow e, em ~55% das vezes, uma chamada ao juiz.
+- O chat passa a ter agents que entram sem menção; uma mensagem sem menção numa Room com agents custa um workflow e, em cerca de 78% das vezes no conjunto de avaliação, uma chamada ao juiz (~2 s, ~US$ 0,0001).
 - Saem `decideParticipation`, `decideCallTurn`, `ProactivityClassifier`, `CallTurnJudge` e os limites de intervalo e teto da #1045; o estado da call guarda os mesmos campos.
 - Mudar uma regra ou o prompt do juiz é mudança deste ADR, medida pela avaliação.
 
@@ -53,7 +54,7 @@ Em 2026-11-24 o fundador pediu uma estrutura só, natural, para chat e call: o a
 
 - **Testes de unidade:** `decide-turn.unit.test.ts` (cada regra, o juiz, a falha do juiz, o laço entre agents, o agradecimento, o silêncio pedido, o tick da pergunta) e `addressing.unit.test.ts`.
 - **Integração:** `take-chat-turn.int.test.ts` (o disparo sem menção, o run do escolhido, a vez repetida, o interruptor, dois workspaces), `call-speech.int.test.ts` e `openai-turn-judge.adapter.int.test.ts`.
-- **Modelo real:** `bun run evals:turn-taking`, 144 casos sintéticos (pt-BR e inglês, texto e voz com erro de legenda, metade "responder" e metade "não responder"), três passadas. Rodada de 2026-11-24 com `gpt-6-luna`: precisão 100%, revocação 98,4% (por passada: 100/100, 100/98,8, 100/96,3); p95 de 0,22 ms pelas regras e 1,90 s pelo juiz; US$ 0,0078 por passada. A linha de base e cada ciclo estão na #1328.
+- **Modelo real:** `bun run evals:turn-taking`, 174 casos sintéticos (pt-BR e inglês, texto e voz com erro de legenda, metade "responder" e metade "não responder"), três passadas. Rodada final de 2026-11-24 com `gpt-6-luna`, já com as regras só do inequívoco: 174 casos, precisão 98,0%, revocação 98,6% (por passada: 99,0/99,0, 96,9/97,9, 98,0/99,0); p95 de 0,33 ms pelas regras e 2,08 s pelo juiz; US$ 0,0138 por passada. A linha de base e cada ciclo estão na #1328.
 
 ## Quando rever
 

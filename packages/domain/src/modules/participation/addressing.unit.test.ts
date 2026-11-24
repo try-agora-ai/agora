@@ -1,12 +1,5 @@
 import { expect, it } from "vitest";
-import {
-  asksToBeQuiet,
-  callsByName,
-  isAcknowledgement,
-  isPresenceCheck,
-  isQuestion,
-  namesJoined,
-} from "./addressing.ts";
+import { asksToBeQuiet, callsByName, isAcknowledgement, isQuestion, namesJoined } from "./addressing.ts";
 
 // #1045: live captions lose accents and gain or drop a letter; the agent is called at the start of a line, at its
 // end, or by its name followed by a comma. A name in the middle of a sentence talks about the agent, not to it.
@@ -88,19 +81,6 @@ it.each<[string, string[]]>([
   expect(namesJoined(text, ["Atlas", "Lumi", "Nina"])).toEqual(expected);
 });
 
-// fails if: a check that someone hears goes unnoticed, or an ordinary line passes for one
-it.each<[string, boolean]>([
-  ["alguém tá me ouvindo", true],
-  ["vocês me escutam?", true],
-  ["is anyone hearing me", true],
-  ["can you hear me ok", true],
-  ["anyone there?", true],
-  ["I heard the launch moved", false],
-  ["ouvi dizer que o lançamento mudou", false],
-])("presence check: %s → %s", (text, expected) => {
-  expect(isPresenceCheck(text)).toBe(expected);
-});
-
 // fails if: a possessive is read as calling the agent ("Lumi's dashboard…")
 it("a possessive does not call the agent", () => {
   expect(callsByName("Lumi's dashboard saved me an hour", "Lumi")).toBe(false);
@@ -116,7 +96,8 @@ it.each<[string, boolean]>([
   ["Atlas, said nothing yet?", true],
   ["Atlas is the launch still on Friday?", true],
   ["atlas qual foi o valor fechado", true],
-  ["Atlas me manda o resumo", true],
+  // An imperative without a comma may be about the agent too: the judge says (ADR-0117).
+  ["Atlas me manda o resumo", false],
 ])("calls by name: %s → %s", (text, expected) => {
   expect(callsByName(text, "Atlas")).toBe(expected);
 });

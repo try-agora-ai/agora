@@ -379,11 +379,10 @@ model {
           (#1328, ADR-0117 revisado; antes #1045 e #1307). Dado o trecho recente, quem
           está presente (pessoas e agents com a descrição de cada um) e o canal
           (texto ou voz), decide para cada agent: responder ou ficar em silêncio, com
-          o motivo. Regras em código para o óbvio: chamado por nome ou menção (com erro
-          de legenda), pedido de silêncio, linha de agent nunca aciona agent, fala para
-          outra pessoa, agradecimento solto, uma pessoa só, continuação direta com o
-          agent; na voz, cumprimento, checagem de presença e a espera de ~2 s da
-          pergunta. O resto vai à porta TurnJudge (gpt-6-luna, uma chamada por linha),
+          o motivo. Regras em código só para o inequívoco: menção, nome em vocativo ou
+          em pergunta direta (com erro de legenda), pedido de silêncio, linha de agent
+          nunca aciona agent, fala chamando outra pessoa, uma pessoa só, "só quando
+          chamado"; na voz, a espera de ~2 s da pergunta. O resto vai à porta TurnJudge (gpt-6-luna, uma chamada por linha),
           que lê a descrição dos agents e diz quem responde (um, ou vários se pedido)
           ou se a fala é entre pessoas. Falha fecha em silêncio. No chat, a mensagem
           sem menção pede a vez ao Run Worker por um workflow curto (chatTurnWorkflow);
