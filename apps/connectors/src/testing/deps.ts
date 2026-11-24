@@ -5,6 +5,7 @@ import { inject } from "vitest";
 import { createHttpCoreClient } from "../adapters/http-core-client.ts";
 import { createHttpCredentialVault } from "../adapters/http-credential-vault.ts";
 import { createHttpDriveApi } from "../adapters/http-drive-api.ts";
+import { createHttpIndexingAllowance } from "../adapters/http-indexing-allowance.ts";
 import { createHttpNotionApi } from "../adapters/http-notion-api.ts";
 import {
   createS3BlobStore,
@@ -18,6 +19,7 @@ import { type Deps, type NotionCadence, systemClock } from "../deps.ts";
 import type { RootsReader, SyncLauncher, SyncResumer } from "../ports/sync-launcher.ts";
 import type { UpsertLauncher } from "../ports/upsert-launcher.ts";
 import type { FinishedUpsert, LaunchRecovery } from "../upserts/upserts.ts";
+import { AGORA_API_TOKEN } from "./fake-agora-api.ts";
 import { NOTION_VERSION } from "./fake-notion.ts";
 import { VAULT_TOKEN } from "./fake-vault.ts";
 
@@ -105,6 +107,8 @@ export function testDeps(options: {
   /** #325: each round of the recovery of launches, instead of the metrics. */
   recoveries?: LaunchRecovery[];
   vaultUrl?: string;
+  /** ADR-0159 (#1350): the API asked whether a workspace may index more; without it, every workspace may. */
+  agoraApiUrl?: string;
   notionUrl?: string;
   syncLauncher?: SyncLauncher;
   syncResumer?: SyncResumer;
@@ -136,11 +140,17 @@ export function testDeps(options: {
   delays?: string[];
   logs?: string[];
 }): Deps {
+  const logger = createJsonLogger({ level: "debug", write: (line) => options.logs?.push(line) });
   return {
     db: options.db,
     blobs: createS3BlobStore(options.bucket),
     core: createHttpCoreClient({ url: options.coreUrl, token: CORE_TOKEN, timeoutMs: 10_000 }),
     launcher: options.launcher,
+    indexing: createHttpIndexingAllowance(
+      options.agoraApiUrl === undefined
+        ? undefined
+        : { url: options.agoraApiUrl, token: AGORA_API_TOKEN, timeoutMs: 10_000, logger },
+    ),
     vault: createHttpCredentialVault({ url: options.vaultUrl ?? NOWHERE, token: VAULT_TOKEN, timeoutMs: 10_000 }),
     notion: (token, beforeEachCall) =>
       createHttpNotionApi({
@@ -182,7 +192,7 @@ export function testDeps(options: {
     driveCycleMs: options.driveCycleMs ?? 300_000,
     notionCadence: options.notionCadence ?? { cycleMs: 120_000, sweepMs: 600_000 },
     clock: systemClock,
-    logger: createJsonLogger({ level: "debug", write: (line) => options.logs?.push(line) }),
+    logger,
     upsertRetry: options.retry ?? FAST_RETRY,
     recordUpsertEnd: (upsert) => options.ended?.push(upsert),
     recordLaunchRecovery: (recovery) => options.recoveries?.push(recovery),

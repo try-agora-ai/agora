@@ -5,6 +5,7 @@ import type { BlobStore } from "./ports/blob-store.ts";
 import type { CoreClient } from "./ports/core-client.ts";
 import type { CredentialVault } from "./ports/credential-vault.ts";
 import type { DriveApi } from "./ports/drive-api.ts";
+import type { IndexingAllowance } from "./ports/indexing-allowance.ts";
 import type { NotionApi } from "./ports/notion-api.ts";
 import type { RootsReader, SyncLauncher, SyncResumer } from "./ports/sync-launcher.ts";
 import type { UpsertLauncher } from "./ports/upsert-launcher.ts";
@@ -22,6 +23,8 @@ export type Deps = {
   blobs: BlobStore;
   core: CoreClient;
   launcher: UpsertLauncher;
+  /** ADR-0159 (#1350): whether the workspace's plan lets one more of its documents go to the Core, asked of the API. */
+  indexing: IndexingAllowance;
   /** The vault of the Connections' credentials (#251): the access token of a Connection, already renewed. */
   vault: CredentialVault;
   /** Notion's API with a Connection's access token, at the configured version and within its limit of requests. */

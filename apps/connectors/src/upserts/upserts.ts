@@ -24,7 +24,18 @@ import {
 type UpsertStatus = "queued" | "indexed" | "truncated" | "failed";
 
 /** Why an upsert failed, by code: the Core's reasons and the queue's own. */
-type UpsertFailureCode = CoreFailureCode | "upsert_not_found" | "payload_missing" | "payload_invalid";
+type UpsertFailureCode =
+  | CoreFailureCode
+  | "upsert_not_found"
+  | "payload_missing"
+  | "payload_invalid"
+  | typeof STORAGE_LIMIT_REACHED;
+
+/**
+ * ADR-0159 (#1350): the failure code of a document not sent to the Core because the workspace reached its plan's limit
+ * of indexed knowledge. The document is not in the search until it is indexed again.
+ */
+const STORAGE_LIMIT_REACHED = "storage_limit_reached";
 
 /**
  * #288: the failure code of an upsert the Core refused because it already applied a newer write of the document. The
@@ -35,9 +46,10 @@ const SUPERSEDED = "superseded";
 
 /**
  * #317: the reasons an upsert failed that may resolve themselves: the Core down (a 5xx, the network) or past its
- * deadline. A sync reads such a document again in a later cycle; any other reason is the same on every attempt.
+ * deadline, and (ADR-0159) a workspace at its plan's limit, which a bigger plan or a smaller snapshot lifts. A sync
+ * reads such a document again in a later cycle; any other reason is the same on every attempt.
  */
-export const FAILED_FOR_NOW: readonly string[] = ["core_unavailable", "core_timeout"];
+export const FAILED_FOR_NOW: readonly string[] = ["core_unavailable", "core_timeout", STORAGE_LIMIT_REACHED];
 
 /**
  * An upsert that just reached its end, for the metrics (#244, observability): never its text nor its title. A
@@ -202,6 +214,11 @@ export async function sendUpsert(
   if (payload === undefined) return { ok: false, error: { code: "payload_missing", retryable: false } };
   const request = CoreContract.UpsertDocumentRequest.safeParse(parseJson(payload));
   if (!request.success) return { ok: false, error: { code: "payload_invalid", retryable: false } };
+  // ADR-0159: asked at each attempt, so a plan changed while the document waited counts. Not retried: the limit does
+  // not lift in the minutes of the retries.
+  if (!(await deps.indexing.allows(input.workspaceId))) {
+    return { ok: false, error: { code: STORAGE_LIMIT_REACHED, retryable: false } };
+  }
 
   const sent = await deps.core.upsertDocument(request.data);
   if (!sent.ok)

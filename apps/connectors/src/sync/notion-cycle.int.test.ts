@@ -1141,6 +1141,23 @@ it("a cycle reads again the pages whose upserts failed with the Core down, and n
   expect(await readConnectorSync(deps, { workspaceId, connectorId })).toMatchObject({ documents: 0, failed: 1 });
 });
 
+// fails if: a page left out of the index at the plan's limit stays failed after a later cycle, so a bigger plan never
+// brings it back to the search (ADR-0159, #1350)
+it("a cycle reads again the pages left out at the plan's limit of indexed knowledge", async () => {
+  const { deps, syncs, upserts } = await service();
+  const sync = await select(deps, syncs, [node(ACME.handbook)]);
+  await drain(deps, sync);
+  for (const upsert of upserts.splice(0)) {
+    await failUpsert(deps, { workspaceId, upsertId: upsert.upsertId, failureCode: "storage_limit_reached" });
+  }
+  expect(await readConnectorSync(deps, { workspaceId, connectorId })).toMatchObject({ documents: 0, failed: 6 });
+
+  expect(await cycle(deps, sync)).toEqual({ ok: true, value: "done" });
+
+  expect(upserts).toHaveLength(6);
+  expect(await readConnectorSync(deps, { workspaceId, connectorId })).toMatchObject({ documents: 0, failed: 0 });
+});
+
 // fails if: the pages of a connector are put back on the work list by a key of another workspace
 it("the pages whose upserts failed with the Core down go back on the work list only for their own workspace", async () => {
   const { deps, syncs, upserts } = await service();
