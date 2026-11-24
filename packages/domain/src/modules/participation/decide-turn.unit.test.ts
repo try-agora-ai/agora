@@ -412,16 +412,6 @@ describe("review of #1328, round 2", () => {
 });
 
 describe("review of #1328, round 3", () => {
-  // fails if: "only when called" lets an agent in on a statement about it
-  it("in 'called_only', a statement about an agent calls no one", async () => {
-    const decided = await decide(
-      new FakeTurnJudge(),
-      input([["Ana", "Atlas said the campaign goes out Friday."]], { mode: "called_only" }),
-    );
-
-    expect(decided.agents).toEqual(["Atlas:silent:called_only", "Lumi:silent:called_only"]);
-  });
-
   // fails if: a question naming the group past its opening ("será que alguém…") is taken as a follow-up
   it("puts a question that names the group anywhere to the judge, not to the agent that asked back", async () => {
     const judge = new FakeTurnJudge().willJudge({ agents: [], reason: "between_people" });
@@ -477,13 +467,81 @@ describe("the plain cases only (ADR-0117): the rest is the judge's", () => {
     expect(decided.agents).toEqual(["Atlas:silent:between_people", "Lumi:silent:between_people"]);
   });
 
-  // fails if: in "only when called", thanks by name or a statement naming an agent lets it in
-  it.each([["perfect, thank you Atlas"], ["Atlas said the campaign goes out Friday."], ["Did Bruno ask Atlas?"]])(
-    "in 'called_only', %s lets no agent in",
-    async (text) => {
-      const decided = await decide(new FakeTurnJudge(), input([["Ana", text]], { mode: "called_only" }));
+  // fails if: in "only when called", thanks by name lets an agent in or costs a judge call (#1354 judges a statement
+  // naming an agent: see below)
+  it("in 'called_only', thanks by name lets no agent in", async () => {
+    const decided = await decide(
+      new FakeTurnJudge(),
+      input([["Ana", "perfect, thank you Atlas"]], { mode: "called_only" }),
+    );
 
-      expect(decided.agents).toEqual(["Atlas:silent:called_only", "Lumi:silent:called_only"]);
+    expect(decided.agents).toEqual(["Atlas:silent:called_only", "Lumi:silent:called_only"]);
+  });
+});
+
+describe("#1354: in 'called_only', the name said without a pause", () => {
+  // fails if: a request by name with no comma or question ("atlas faz um resumo") is not answered in "only when called"
+  it.each<{ name: string; text: string; channel: "text" | "voice" }>([
+    { name: "a caption", text: "atlas faz um resumo do que a gente falou", channel: "voice" },
+    { name: "a chat line", text: "Atlas me manda o resumo da campanha", channel: "text" },
+  ])("answers $name the judge says is to the agent", async ({ text, channel }) => {
+    const judge = new FakeTurnJudge().willJudge({ agents: ["Atlas"], reason: "to_an_agent" });
+
+    const decided = await decide(judge, input([["Ana", text]], { mode: "called_only", channel }));
+
+    expect(decided.via).toBe("judge");
+    expect(decided.agents).toEqual(["Atlas:speak:addressed", "Lumi:silent:called_only"]);
+    expect(judge.calls).toHaveLength(1);
+    expect(judge.calls[0]?.mustAnswer).toBe(false);
+    // Only the agents named are the judge's to choose from (review of #1354).
+    expect(judge.calls[0]?.agents.map((agent) => agent.name)).toEqual(["Atlas"]);
+  });
+
+  // fails if: a line about the agent in the third person lets it in, or a judgement other than "to an agent" counts
+  it.each<{ name: string; text: string; judged: { agents: string[]; reason: "between_people" | "agent_expertise" } }>([
+    {
+      name: "a statement about the agent",
+      text: "Atlas said the campaign goes out Friday.",
+      judged: { agents: [], reason: "between_people" },
     },
-  );
+    {
+      name: "a question about the agent",
+      text: "Did Bruno ask Atlas?",
+      judged: { agents: [], reason: "between_people" },
+    },
+    {
+      name: "the agent's subject, not a call",
+      text: "o atlas sabe de orçamento melhor que eu",
+      judged: { agents: ["Atlas"], reason: "agent_expertise" },
+    },
+  ])("keeps every agent out of $name", async ({ text, judged }) => {
+    const judge = new FakeTurnJudge().willJudge(judged);
+
+    const decided = await decide(judge, input([["Ana", text]], { mode: "called_only" }));
+
+    expect(decided.agents).toEqual(["Atlas:silent:called_only", "Lumi:silent:called_only"]);
+  });
+
+  // fails if: an agent other than the one named takes the line on the judge's word
+  it("answers only an agent whose name was said", async () => {
+    const judge = new FakeTurnJudge().willJudge({ agents: ["Lumi"], reason: "to_an_agent" });
+
+    const decided = await decide(judge, input([["Ana", "atlas faz um resumo"]], { mode: "called_only" }));
+
+    expect(decided.agents).toEqual(["Atlas:silent:called_only", "Lumi:silent:called_only"]);
+  });
+
+  // fails if: a line with no agent's name, or a failed judge, lets an agent in, or no name still costs a judge call
+  it("asks no judge when no agent's name is said, and keeps out when the judge fails", async () => {
+    const none = await decide(new FakeTurnJudge(), input([["Ana", "faz um resumo"]], { mode: "called_only" }));
+    const failed = await decide(
+      new FakeTurnJudge().willFail(),
+      input([["Ana", "atlas faz um resumo"]], { mode: "called_only" }),
+    );
+    const noJudge = await decide(undefined, input([["Ana", "atlas faz um resumo"]], { mode: "called_only" }));
+
+    expect(none.agents).toEqual(["Atlas:silent:called_only", "Lumi:silent:called_only"]);
+    expect(failed.agents).toEqual(["Atlas:silent:judge_failed", "Lumi:silent:judge_failed"]);
+    expect(noJudge.agents).toEqual(["Atlas:silent:called_only", "Lumi:silent:called_only"]);
+  });
 });

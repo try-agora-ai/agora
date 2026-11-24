@@ -33,6 +33,7 @@ const INSTRUCTIONS = [
   "You decide whether AI agents should answer the last line of a group conversation between people and AI agents,",
   "the way a thoughtful colleague would. Each agent has a name and a description of what it does.",
   "Answer (respond true) when the last line is:",
+  '- said to an agent by its name, even with no comma or pause after it ("atlas faz um resumo"): reason "to_an_agent";',
   "- said to an agent without its name: a follow-up to what an agent said to the speaker, or a question to the agent",
   '  the speaker was talking with ("and you, what do you think?"), even when someone else spoke in between;',
   '- a question or request to the group or to nobody in particular ("does anyone know...", "can someone check...",',

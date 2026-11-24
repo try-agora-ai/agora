@@ -64,6 +64,21 @@ export function callsByName(text: string, name: string, { exact = false, loose =
   return parts.slice(0, -1).some(alone);
 }
 
+/**
+ * #1354: whether the agent's name is said anywhere in the line, with the same tolerance for captions as a call. Not a
+ * call on its own: in "only when called", a line that says the name goes to the turn judge, which tells a request to
+ * the agent ("atlas faz um resumo", captions drop the comma) from a line about it.
+ */
+export function saysName(text: string, name: string): boolean {
+  const target = words(name);
+  const all = words(text);
+  if (target.length === 0) return false;
+  for (let at = 0; at + target.length <= all.length; at += 1) {
+    if (sameWords(all.slice(at, at + target.length), target)) return true;
+  }
+  return false;
+}
+
 const QUESTION_STARTS = [
   "qual",
   "quais",

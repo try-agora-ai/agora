@@ -136,7 +136,7 @@ export function unifiedDecider(judge) {
       trigger: { kind: "line", line },
       recent: lines.slice(0, -1),
       states: {},
-      mode: "natural",
+      mode: turnCase.mode ?? "natural",
     };
     let decided = await decideTurn(judge, input, { signal: AbortSignal.timeout(JUDGE_TIMEOUT_MS) });
     if (!decided.ok) throw new Error(`case ${turnCase.id}: the decider refused the snapshot (${decided.error.code})`);
