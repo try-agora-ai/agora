@@ -823,7 +823,7 @@ export function RoomConversation({
         ))}
         {/* #873: its place is held, so the first line of an agent starting moves no message up; only a second agent's
             does. Pulled up against the last message, so the end of the conversation keeps little empty. */}
-        <div data-working-slot="" className={cn("-mt-2 flex shrink-0 flex-col gap-1", !atStart && "min-h-7")}>
+        <div data-working-slot="" className={cn("-mt-2 flex shrink-0 flex-col gap-1", !atStart && "min-h-8")}>
           {atBottom && <WorkingLine agents={agentsAtWork} notices={unanchored} placement="inline" />}
         </div>
       </section>
