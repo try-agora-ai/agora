@@ -78,7 +78,7 @@ export async function joinCallAsBridge(
   if (media === undefined) return err({ code: "call_not_found" });
   const found = await activeBridgedCall(deps, callId);
   if (found === null) return err({ code: "call_not_found" });
-  // #1339 (ADR-0153): out of credits with billing enforced, past the grace (or a new call), no agent goes in, and with
+  // #1339 (ADR-0155): out of credits with billing enforced, past the grace (or a new call), no agent goes in, and with
   // none the bridge hears no one: the transcription stops too.
   const callAgents = (await agentsMustLeave(deps, found.auth, found.call))
     ? []

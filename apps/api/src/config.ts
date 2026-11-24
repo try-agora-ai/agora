@@ -131,7 +131,7 @@ const ApiEnv = DatabaseEnv.extend({
   /** #1332 (ADR-0151): the credits a Run holds from its admission to its end: about a typical call (discovery §3.3). */
   BILLING_RUN_RESERVE_CREDITS: z.coerce.number().int().min(1).max(1_000).default(5),
   /**
-   * #1339 (ADR-0145, ADR-0153): the billing multiplier over what a call's minute costs Agora, 3 to start, as the Run
+   * #1339 (ADR-0145, ADR-0155): the billing multiplier over what a call's minute costs Agora, 3 to start, as the Run
    * Worker's; the voice one counts the call's transcription, voice and sessions, the meeting one the meeting gateway.
    */
   BILLING_MULTIPLIER: billingMultiplier.default(3),

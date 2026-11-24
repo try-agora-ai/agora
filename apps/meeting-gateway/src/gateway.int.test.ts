@@ -217,7 +217,7 @@ it("logs ids, states and times, never the link, names, the chat or the notice", 
 });
 
 // fails if: the gateway's time in the meeting is not reported minute by minute, its last minute is lost at the end, or
-// it stays in the meeting once the API says the call is out of credits (#1339, ADR-0153)
+// it stays in the meeting once the API says the call is out of credits (#1339, ADR-0155)
 it("reports its minutes in the meeting as they end and at the end, and leaves when the API says so", async () => {
   const api = new FakeAgoraApi();
   const browser = new FakeMeetingBrowser();

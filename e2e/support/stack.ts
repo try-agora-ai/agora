@@ -344,6 +344,7 @@ export async function startStack(
       coreTelemetryPort,
       apiLogFile,
       connectorsLogFile,
+      apiEnv,
       workerEnv: {
         NODE_ENV: "development",
         TOOL_SERVER_ALLOWED_HOSTS: linear.host,

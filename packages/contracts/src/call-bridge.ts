@@ -79,13 +79,13 @@ export const BridgeSpeechEndedBody = z.strictObject({
 });
 export type BridgeSpeechEndedBody = z.infer<typeof BridgeSpeechEndedBody>;
 
-/** #1339 (ADR-0153): the start of a minute, UTC: a minute is the unit a call's use is reported and billed in. */
+/** #1339 (ADR-0155): the start of a minute, UTC: a minute is the unit a call's use is reported and billed in. */
 export const UsageMinute = z.iso
   .datetime()
   .refine((at) => Date.parse(at) % 60_000 === 0, { error: "the start of a minute" });
 
 /**
- * #1339 (ADR-0153): body of `POST /internal/call-bridge/calls/:callId/usage`: what the bridge measured in each minute of
+ * #1339 (ADR-0155): body of `POST /internal/call-bridge/calls/:callId/usage`: what the bridge measured in each minute of
  * the call, by use and participant: a person's speech transcribed (`user_…`, or `call_…` for an external meeting's one
  * track), an agent's reply said by the pipeline, or its speech-to-speech session open (`agent_…`). Ids and milliseconds
  * only. A minute sent again changes nothing; none at all is the bridge asking whether the agents must leave.

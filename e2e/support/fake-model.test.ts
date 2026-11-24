@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { request } from "node:http";
 import { test } from "node:test";
-import { createOpenAiOutputChecker } from "@agora/domain";
+import { createOpenAiOutputChecker, createOpenAiTurnJudge } from "@agora/domain";
 import { FakeModel } from "./fake-model.ts";
 import { answers, freePort, startService, stopService, waitUntil } from "./processes.ts";
 
@@ -208,7 +208,7 @@ test("the fake model gives the Output Checker the verdict the test chose, apart 
   try {
     model.willCheck((reply) => (reply.includes("10%") ? "unsupported" : "supported"));
     model.willAnswer({ kind: "reply", text: "The next reply of the script." });
-    const checker = createOpenAiOutputChecker({ apiKey: "fake", baseUrl: url, model: "gpt-4.1-mini" });
+    const checker = createOpenAiOutputChecker({ apiKey: "fake", baseUrl: url, model: "gpt-4.1" });
     const signal = AbortSignal.timeout(5_000);
 
     const flagged = await checker.check({ reply: "Partners get a 10% discount.", sources: ["a"] }, { signal });
@@ -216,6 +216,71 @@ test("the fake model gives the Output Checker the verdict the test chose, apart 
     const replied = await eventsOf(await fetch(`${url}/responses`, { method: "POST", body: "{}" }));
 
     assert.deepEqual([flagged.verdict, passed.verdict], ["unsupported", "supported"]);
+    assert.equal(
+      replied.find((event) => event.type === "response.output_text.delta")?.delta,
+      "The next reply of the script.",
+    );
+  } finally {
+    await model.stop();
+  }
+});
+
+const JUDGE_ASK = {
+  channel: "text" as const,
+  agents: [
+    { name: "Atlas", description: "Summarizes what the Room agreed on." },
+    { name: "Nova", description: "Knows the release calendar." },
+  ],
+  people: ["Igor Santos", "Julia Reis"],
+  mustAnswer: false,
+};
+
+// fails if: the turn's judge (#1328), which calls the same provider as the agents, takes a turn of the script, counts
+// as an agent's request, or does not get, in the format the real adapter reads, the agents the test chose (#1343)
+test("the fake model answers the turn's judge apart from the script, every line between people unless told", async () => {
+  const model = new FakeModel();
+  const url = await model.start();
+  try {
+    model.willAnswer({ kind: "reply", text: "The next reply of the script." });
+    const judge = createOpenAiTurnJudge({ apiKey: "fake", baseUrl: url, model: "gpt-6-luna" });
+    const signal = AbortSignal.timeout(5_000);
+    const line = (text: string) => ({ ...JUDGE_ASK, lines: [{ speaker: "Igor Santos", text }] });
+
+    const between = await judge.judge(line("We ship on Friday"), { signal });
+    model.willJudge(({ lines }) =>
+      lines.at(-1)?.text.startsWith("Does anyone")
+        ? { agents: ["Nova"], reason: "to_the_group" }
+        : { agents: [], reason: "between_people" },
+    );
+    const toTheGroup = await judge.judge(line("Does anyone know when we ship?"), { signal });
+    const replied = await eventsOf(await fetch(`${url}/responses`, { method: "POST", body: "{}" }));
+
+    assert.deepEqual(between, { agents: [], reason: "between_people" });
+    assert.deepEqual(toTheGroup, { agents: ["Nova"], reason: "to_the_group" });
+    assert.equal(
+      replied.find((event) => event.type === "response.output_text.delta")?.delta,
+      "The next reply of the script.",
+    );
+    assert.deepEqual({ judged: model.judged, received: model.received }, { judged: 2, received: 1 });
+  } finally {
+    await model.stop();
+  }
+});
+
+// fails if: a structured output the fake does not know, from an adapter added after it, takes the agents' next reply
+// and moves every later one of the journey, as the judge of #1328 did (#1343)
+test("the fake model never gives a turn of the script to a structured output it does not know", async () => {
+  const model = new FakeModel();
+  const url = await model.start();
+  try {
+    model.willAnswer({ kind: "reply", text: "The next reply of the script." });
+    const unknown = await fetch(`${url}/responses`, {
+      method: "POST",
+      body: JSON.stringify({ text: { format: { type: "json_schema", name: "something_new" } }, input: "{}" }),
+    });
+    const replied = await eventsOf(await fetch(`${url}/responses`, { method: "POST", body: "{}" }));
+
+    assert.equal(unknown.status, 500);
     assert.equal(
       replied.find((event) => event.type === "response.output_text.delta")?.delta,
       "The next reply of the script.",

@@ -5,6 +5,7 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeOutputChecker } from "../../testing/fakes/output-checker.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
 import { testWorker } from "../../testing/worker.ts";
+import { usageCostBySource } from "../billing/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { checkRunReply } from "./check-run-reply.ts";
 import type { RetrievedSource } from "./citations.ts";
@@ -160,4 +161,55 @@ it("the database refuses a verdict without its score or latency, and a failure w
 
   expect(refused).toEqual(["23514", "23514", "23514"]);
   expect(await listOutputChecks(deps, owner, { runId })).toEqual([]);
+});
+
+/** #1338: a check whose call cost 2,000 tokens in and 10 out on GPT-4.1, US$ 0.00408. */
+const USAGE = {
+  inputTokens: 2000,
+  outputTokens: 10,
+  reasoningTokens: 0,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 0,
+  totalTokens: 2010,
+  costUsd: 0.00408,
+  billingPath: "api" as const,
+  priceVersion: "2026-11-24",
+};
+
+// fails if: the check's call writes no usage event, writes two for the same attempt, carries what the reply or its
+// sources say, or is seen from another workspace
+it("each call of the check is one usage event of the run's workspace, once per attempt, without what was said", async () => {
+  const deps = makeTestDeps();
+  const { owner, runId } = await postedRun(deps, ada);
+  const other = await postedRun(deps, bea);
+  const outputChecker = new FakeOutputChecker()
+    .willReturn({ verdict: "supported", score: 0.8, usage: USAGE })
+    .willReturn({ verdict: "supported", score: 0.8, usage: USAGE })
+    .willReturn({ verdict: "supported", score: 0.8, usage: USAGE });
+
+  await checkRunReply({ ...deps, outputChecker }, owner, { ...input(runId), attempt: "wf-1:act-9:1" });
+  await checkRunReply({ ...deps, outputChecker }, owner, { ...input(runId), attempt: "wf-1:act-9:1" });
+  await checkRunReply({ ...deps, outputChecker }, owner, { ...input(runId), attempt: "wf-1:act-9:2" });
+
+  expect(await usageCostBySource(deps, owner, { since: new Date(0) })).toEqual([
+    { source: "output_checker", events: 2, costMicroUsd: 8160, millicredits: 2448 },
+  ]);
+  expect(await usageCostBySource(deps, other.owner, { since: new Date(0) })).toEqual([]);
+  expect(JSON.stringify(deps.logger.lines)).not.toContain(canary);
+});
+
+// fails if: a check whose answer was refused, which the provider charged, writes no usage event (#1338)
+it("a refused check is still a usage event", async () => {
+  const deps = makeTestDeps();
+  const { owner, runId } = await postedRun(deps, ada);
+  const refused = Object.assign(new OutputCheckerError("The Output Checker's model refused to answer"), {
+    usage: USAGE,
+  });
+  const outputChecker = new FakeOutputChecker().willFail(refused);
+
+  await checkRunReply({ ...deps, outputChecker }, owner, { ...input(runId), attempt: "wf-1:act-9:1" });
+
+  expect(await usageCostBySource(deps, owner, { since: new Date(0) })).toEqual([
+    { source: "output_checker", events: 1, costMicroUsd: 4080, millicredits: 1224 },
+  ]);
 });

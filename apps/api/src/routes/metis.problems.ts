@@ -38,6 +38,12 @@ const METIS_PROBLEMS: Record<MetisError["code"], ProblemInput<ContentfulStatusCo
     title: "Metis is unavailable",
     detail: "Metis could not answer now. Try again in a moment.",
   },
+  out_of_credits: {
+    status: 402,
+    code: "out_of_credits",
+    title: "Out of credits",
+    detail: "This workspace is out of credits. Add credits to use Metis again.",
+  },
 };
 
 /** The refusal of an ask to Metis; past the limit, with when to ask again (review N1: 10 asks a minute a person). */

@@ -354,6 +354,10 @@ test("missing Collection access blocks entry and suspension cuts an open Room un
     await giveAccess(owner.page, name, "Igor Santos");
     await giveAccess(owner.page, name, "Julia Reis");
     const path = await createRoom(admin.page, "Suspension");
+    // #1343: the journey proves access, not the natural conversation (#1328). Once Julia is suspended Igor is alone,
+    // and a line of his would call an agent uncalled, whose run outlives this test's worker and takes the script of
+    // the next journey's fake model.
+    expect((await api(admin, "PUT", `${path}/turn-taking`, { turnTaking: "called_only" })).status()).toBe(200);
     await addPerson(admin.page, "julia@northwind.test");
     // #758 (ADR-0082): the Room requires the Collection once an agent that knows it is in it.
     const keeper = { name: `Keeper ${name.slice(-8)}`, description: `Knows ${name}.` };

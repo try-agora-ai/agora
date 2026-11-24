@@ -1,6 +1,6 @@
 # ADR-0107: O workspace tem três papéis, e o Manager cuida das pessoas sem ler Rooms
 
-Status: proposta (#952), sobre a regra do fundador de 2026-11-07 no épico #947
+Status: proposta (#952), sobre a regra do fundador de 2026-11-07 no épico #947; emendada pelo [ADR-0153](0153-billing-e-usage-em-creditos-lidos-do-razao-e-dos-eventos-de-uso.md) (o Manager vê Usage em créditos, nunca em dólar)
 Data: 2026-11-07
 Origem: #952 (fatia 6 do épico #947).
 Emenda: ADR-0026 (papéis escritos pelo domínio) e ADR-0045 (o Owner lê toda Collection pelo papel) no que segue; as demais garantias permanecem.

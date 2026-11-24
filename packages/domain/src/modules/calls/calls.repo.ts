@@ -338,7 +338,7 @@ export async function dangerouslyListActiveMeetingCalls(db: Db, startedBefore: D
     .orderBy(asc(call.createdAt), asc(call.id));
 }
 
-/** #1339 (ADR-0153): when the call's workspace was seen out of credits, or null. */
+/** #1339 (ADR-0155): when the call's workspace was seen out of credits, or null. */
 export async function findCallCreditsOutAt(db: Db | Tx, scope: WorkspaceScope, callId: string): Promise<Date | null> {
   const [row] = await db
     .select({ creditsOutAt: call.creditsOutAt })

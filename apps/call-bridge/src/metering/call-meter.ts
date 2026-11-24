@@ -1,6 +1,6 @@
 import type { BridgeUsageBody } from "@agora/contracts";
 
-// #1339 (ADR-0153): what a call uses, measured by the bridge by the minute (UTC): each person's audio sent to the
+// #1339 (ADR-0155): what a call uses, measured by the bridge by the minute (UTC): each person's audio sent to the
 // transcription, each agent's reply said by the pipeline, and the time each agent's speech-to-speech session is open.
 // Ids and milliseconds only, never audio or text (ADR-0014).
 

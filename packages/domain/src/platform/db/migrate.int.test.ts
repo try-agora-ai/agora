@@ -144,7 +144,8 @@ it("the real migrations build the database from scratch and record each one in t
     "0106_usage_debit.sql",
     "0107_workspace_plan_past_due.sql",
     "0108_room_turn_taking.sql",
-    "0109_call_usage.sql",
+    "0109_usage_event_outside_run.sql",
+    "0110_call_usage.sql",
   ];
   expect(result.applied).toEqual(all);
   expect(await appliedNames(databaseUrl)).toEqual(all);

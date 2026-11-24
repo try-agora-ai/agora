@@ -71,8 +71,8 @@ it("Library shows a single area selector, separate from its workspace and curren
 
 // fails if: Manage gains Library/Work content or loses its existing destinations and Room capitalization; #474, or
 // draws the Rooms of the shell it shares with Work, or marks or opens another page than the one chosen.
-it.each(["members", "all-rooms", "governance", "runs", "models", "usage", "security"] as const)(
-  "Manage on %s keeps People, All Rooms, Governance, Runs, Models, Usage and Security without Knowledge or Rooms, and opens each",
+it.each(["members", "all-rooms", "governance", "runs", "models", "usage", "billing", "security"] as const)(
+  "Manage on %s keeps People, All Rooms, Governance, Runs, Models, Usage, Billing and Security without Knowledge or Rooms, and opens each",
   (page) => {
     const opened: string[] = [];
     render(
@@ -87,6 +87,7 @@ it.each(["members", "all-rooms", "governance", "runs", "models", "usage", "secur
           onOpenRuns={() => opened.push("runs")}
           onOpenModels={() => opened.push("models")}
           onOpenUsage={() => opened.push("usage")}
+          onOpenBilling={() => opened.push("billing")}
           user={user}
           workspace={workspace}
           rooms={rooms}
@@ -113,6 +114,7 @@ it.each(["members", "all-rooms", "governance", "runs", "models", "usage", "secur
       ["Runs", "/manage/runs"],
       ["Models", "/manage/models"],
       ["Usage", "/manage/usage"],
+      ["Billing", "/manage/billing"],
       ["Security", "/manage/security"],
     ]);
     expect(
@@ -126,10 +128,11 @@ it.each(["members", "all-rooms", "governance", "runs", "models", "usage", "secur
         models: "Models",
         security: "Security",
         usage: "Usage",
+        billing: "Billing",
       }[page],
     ]);
     for (const link of links) link.click();
-    expect(opened).toEqual(["members", "all-rooms", "governance", "runs", "models", "usage", "security"]);
+    expect(opened).toEqual(["members", "all-rooms", "governance", "runs", "models", "usage", "billing", "security"]);
     expect(sidebar.queryByText("Knowledge")).toBeNull();
     expect(sidebar.queryByRole("list", { name: "Rooms" })).toBeNull();
     expect(sidebar.queryByText("Weekly sync")).toBeNull();

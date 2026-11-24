@@ -30,7 +30,7 @@ export function createBridge(deps: BridgeDeps): Bridge {
   const retryAt = new Map<string, number>();
   let stopping = false;
   /**
-   * #1339 (ADR-0153): each call's usage, kept across its sessions (an agent taken out and brought back in the same
+   * #1339 (ADR-0155): each call's usage, kept across its sessions (an agent taken out and brought back in the same
    * minute counts once), until the call is gone and its last minutes reported.
    */
   const usage = new Map<string, { meter: CallMeter; reporter: UsageReporter }>();
@@ -45,7 +45,7 @@ export function createBridge(deps: BridgeDeps): Bridge {
       meter,
       logger: deps.logger,
       now: deps.now,
-      // Out of credits (ADR-0153): the agents leave and the listening stops; the next join brings none in.
+      // Out of credits (ADR-0155): the agents leave and the listening stops; the next join brings none in.
       onLeave: () => sessions.get(callId)?.stop(),
     });
     const created = { meter, reporter };

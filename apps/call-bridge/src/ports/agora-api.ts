@@ -25,7 +25,7 @@ export type AgoraApi = {
   /** #1217: the reply of `runId` (`run_…`) was said, cut or not said; the call's next turn may begin. */
   speechEnded(callId: string, runId: string, ended: BridgeSpeechEndedBody): Promise<void>;
   /**
-   * #1339 (ADR-0153): the call's minutes the bridge measured; `leave` when its agents must be out. Null when the API no
+   * #1339 (ADR-0155): the call's minutes the bridge measured; `leave` when its agents must be out. Null when the API no
    * longer knows the call: its minutes have nowhere to go.
    */
   reportUsage(callId: string, usage: BridgeUsageBody): Promise<CallUsageResponse | null>;

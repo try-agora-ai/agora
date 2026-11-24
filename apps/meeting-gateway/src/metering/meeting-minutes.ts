@@ -1,6 +1,6 @@
 import type { MeetingGatewayUsageBody } from "@agora/contracts";
 
-// #1339 (ADR-0153): the time the gateway is in a meeting, by the minute (UTC): one browser per meeting is what it
+// #1339 (ADR-0155): the time the gateway is in a meeting, by the minute (UTC): one browser per meeting is what it
 // costs. Milliseconds only.
 
 type Minute = MeetingGatewayUsageBody["windows"][number];

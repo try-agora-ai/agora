@@ -12,7 +12,9 @@ export type DraftRewriteOutcome =
   | "not_a_member"
   | "room_archived"
   | "rate_limited"
-  | "draft_rewrite_unavailable";
+  | "draft_rewrite_unavailable"
+  // #1338: refused, the workspace out of credits with the billing switch on.
+  | "out_of_credits";
 
 /** A rewrite asked, counted by its outcome only: no workspace, Room, style nor text (ADR-0014). */
 export function recordDraftRewrite(outcome: DraftRewriteOutcome): void {

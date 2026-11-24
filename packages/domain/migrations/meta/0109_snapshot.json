@@ -1,5 +1,5 @@
 {
-  "id": "98751cab-a927-4334-a542-126f4fa150ee",
+  "id": "371e7a2e-d664-4c7d-b009-cb1a1c5b4490",
   "prevId": "34a125c9-5027-415f-8963-f4f314a0d5bb",
   "version": "7",
   "dialect": "postgresql",
@@ -1597,30 +1597,6 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": false
-        },
-        "call_id": {
-          "name": "call_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "quantity_ms": {
-          "name": "quantity_ms",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "window_start": {
-          "name": "window_start",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -1686,27 +1662,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "usage_event_workspace_id_call_id_idx": {
-          "name": "usage_event_workspace_id_call_id_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "call_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -1762,15 +1717,11 @@
       "checkConstraints": {
         "usage_event_source_check": {
           "name": "usage_event_source_check",
-          "value": "\"usage_event\".\"source\" in ('run', 'call_transcription', 'call_voice', 'call_session', 'meeting')"
+          "value": "\"usage_event\".\"source\" in ('run', 'memory', 'turn_judge', 'call_notes', 'output_checker', 'assist')"
         },
         "usage_event_run_shape_check": {
           "name": "usage_event_run_shape_check",
           "value": "\"usage_event\".\"source\" <> 'run' or (\"usage_event\".\"run_id\" is not null and \"usage_event\".\"agent_id\" is not null and \"usage_event\".\"room_id\" is not null and \"usage_event\".\"requested_by\" is not null and \"usage_event\".\"call_index\" is not null)"
-        },
-        "usage_event_call_shape_check": {
-          "name": "usage_event_call_shape_check",
-          "value": "(\"usage_event\".\"source\" in ('call_transcription', 'call_voice', 'call_session', 'meeting')) = (\"usage_event\".\"call_id\" is not null and \"usage_event\".\"window_start\" is not null and \"usage_event\".\"quantity_ms\" is not null and \"usage_event\".\"quantity_ms\" >= 0)"
         },
         "usage_event_billing_path_check": {
           "name": "usage_event_billing_path_check",
@@ -1844,12 +1795,6 @@
         "notes": {
           "name": "notes",
           "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "credits_out_at": {
-          "name": "credits_out_at",
-          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         }
@@ -9049,7 +8994,7 @@
         },
         "room_event_type_check": {
           "name": "room_event_type_check",
-          "value": "\"room_event\".\"type\" in ('message.posted', 'reaction.changed', 'member.added', 'member.removed', 'member.promoted', 'member.demoted', 'room.renamed', 'agent.added', 'agent.removed', 'run.state_changed', 'run.dismissed', 'collection.added', 'collection.removed', 'member.suspended', 'member.reinstated', 'approval.requested', 'approval.approved', 'approval.declined', 'approval.expired', 'action.finished', 'approval.cancelled', 'room.archived', 'room.restored', 'agent.suspended', 'agent.reinstated', 'creation.proposed', 'creation.completed', 'creation.declined', 'memory.confirmed', 'memory.admitted', 'memory.contested', 'memory.conflicted', 'memory.superseded', 'memory.retracted', 'memory.erased', 'run.messages_read', 'call.started', 'call.utterance', 'call.ended', 'call.transcription_paused', 'call.nothing_to_summarize', 'call.out_of_credits')"
+          "value": "\"room_event\".\"type\" in ('message.posted', 'reaction.changed', 'member.added', 'member.removed', 'member.promoted', 'member.demoted', 'room.renamed', 'agent.added', 'agent.removed', 'run.state_changed', 'run.dismissed', 'collection.added', 'collection.removed', 'member.suspended', 'member.reinstated', 'approval.requested', 'approval.approved', 'approval.declined', 'approval.expired', 'action.finished', 'approval.cancelled', 'room.archived', 'room.restored', 'agent.suspended', 'agent.reinstated', 'creation.proposed', 'creation.completed', 'creation.declined', 'memory.confirmed', 'memory.admitted', 'memory.contested', 'memory.conflicted', 'memory.superseded', 'memory.retracted', 'memory.erased', 'run.messages_read', 'call.started', 'call.utterance', 'call.ended', 'call.transcription_paused', 'call.nothing_to_summarize')"
         },
         "room_event_author_type_check": {
           "name": "room_event_author_type_check",

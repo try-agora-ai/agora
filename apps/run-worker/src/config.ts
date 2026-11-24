@@ -438,6 +438,8 @@ export function loadConfig(env: Env = process.env) {
     billingEnforcement: {
       enforcement: parsed.BILLING_ENFORCEMENT,
       runReserveMillicredits: parsed.BILLING_RUN_RESERVE_CREDITS * 1_000,
+      // #1338: the calls to the model outside a Run are text uses, billed at the text multiplier.
+      multiplier: parsed.BILLING_MULTIPLIER_TEXT ?? parsed.BILLING_MULTIPLIER,
     },
     agentRequestCaps: { messageMaxAgents: parsed.MESSAGE_MAX_AGENTS, agentMaxQueuedRuns: parsed.AGENT_MAX_QUEUED_RUNS },
     // ADR-0124: "development" asks for the derived pair, only there.

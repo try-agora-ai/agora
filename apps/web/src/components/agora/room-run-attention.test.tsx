@@ -64,7 +64,11 @@ const failed = {
 function roomOf(
   viewer: typeof ADA,
   routes: Parameters<typeof fakeApiFetch>[0],
-  links: { onOpenRun?: (runId: string) => void; onEditAgent?: (agentId: string) => void } = {},
+  links: {
+    onOpenRun?: (runId: string) => void;
+    onEditAgent?: (agentId: string) => void;
+    onOpenBilling?: () => void;
+  } = {},
 ) {
   const api = fakeApiFetch(routes);
   const realtime = fakeRealtime();
@@ -137,6 +141,61 @@ it("a Run stopped for lack of credits says the workspace is out of credits, with
   const line = await noticeLine();
 
   expect(line).toHaveTextContent(/^Atlas can't start: this workspace is out of creditsTry againDismiss$/);
+});
+
+// fails if: who manages billing is not led from a Run out of credits to Manage → Billing, or a line of another limit
+// leads there (#1340)
+it("a Run out of credits leads who manages billing to Billing, and no other line does", async () => {
+  const refused = {
+    ...failed,
+    payload: {
+      runId: RUN,
+      agentId: ATLAS,
+      triggerSeq: 1,
+      status: "limit_reached",
+      reason: "credit_limit",
+      requestedBy: BEA.id,
+    },
+  };
+  const opened: string[] = [];
+  roomOf(
+    BEA,
+    {
+      [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [request, refused], lastSeq: 2 } },
+      [`/api/rooms/${ROOM_ID}/runs/attention`]: {
+        status: 200,
+        body: {
+          runs: [{ ...refused.payload, canDismiss: true, canRetry: false, canSeeRun: false, canEditAgent: false }],
+        },
+      },
+    },
+    { onOpenBilling: () => opened.push("billing") },
+  );
+
+  const link = within(await noticeLine()).getByRole("link", { name: "Go to Billing" });
+
+  expect(link).toHaveAttribute("href", "/manage/billing");
+  fireEvent.click(link);
+  expect(opened).toEqual(["billing"]);
+});
+
+// fails if: a line of a Run that did not run out of credits offers the way to Billing
+it("a Run that failed for another reason does not lead to Billing", async () => {
+  roomOf(
+    BEA,
+    {
+      [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [request, failed], lastSeq: 2 } },
+      [`/api/rooms/${ROOM_ID}/runs/attention`]: {
+        status: 200,
+        body: {
+          runs: [{ ...failed.payload, canDismiss: true, canRetry: false, canSeeRun: false, canEditAgent: false }],
+        },
+      },
+    },
+    { onOpenBilling: () => undefined },
+  );
+
+  expect(within(await noticeLine()).queryByRole("link", { name: "Go to Billing" })).toBeNull();
 });
 
 // fails if: a run that stopped at a limit does not say, under "couldn't respond", the founder's sentence for that

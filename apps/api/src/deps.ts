@@ -33,7 +33,7 @@ import {
   systemClock,
   withCallExits,
 } from "@agora/domain";
-import { recordProfilePhoto, traceHeaders } from "@agora/telemetry";
+import { recordProfilePhoto, recordUsageEvent, traceHeaders } from "@agora/telemetry";
 import type { loadConfig } from "./config.ts";
 import { tracedToolServer } from "./traced-tool-server.ts";
 
@@ -128,7 +128,8 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
       },
     }),
     agentRequestCaps: config.agentRequestCaps,
-    billing: config.billingEnforcement,
+    // #1339 (ADR-0155): the counter of usage events by source, for a call's minutes the API records.
+    billing: { ...config.billingEnforcement, onUsageEvent: (source) => recordUsageEvent(source, true) },
     // ADR-0124: browser notifications with the configured keys, or the derived pair in development only.
     ...(config.vapid !== undefined && {
       webPush: createWebPush(config.vapid === "development" ? developmentVapidKeys() : config.vapid),

@@ -46,7 +46,7 @@ export function createCallFloor(deps: {
   logger: Logger;
   now: () => number;
   ids: { callId: string };
-  /** #1339 (ADR-0153): `ms` of an agent's reply said by the pipeline's voice, for the call's usage. */
+  /** #1339 (ADR-0155): `ms` of an agent's reply said by the pipeline's voice, for the call's usage. */
   metered?: (agentId: string, ms: number) => void;
 }): CallFloor {
   const heardEnds = new Map<number, number>();

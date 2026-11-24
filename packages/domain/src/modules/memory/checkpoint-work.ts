@@ -1,4 +1,5 @@
 import type { Deps } from "../../deps.ts";
+import { hasModelCredits } from "../billing/index.ts";
 import { dangerouslyFindCheckpointRooms, findRoomMemoryFacts, listEvents } from "../rooms/index.ts";
 import type { MemorySystemActor } from "./admit-room-memory.ts";
 import { latestCheckpoint } from "./checkpoint.repo.ts";
@@ -6,8 +7,14 @@ import { checkpointDelay } from "./checkpoint-timing.ts";
 import { readMaintenance } from "./maintenance.repo.ts";
 import { checkpointNeedsRebuild } from "./room-checkpoint.ts";
 
+/**
+ * #1338: how long a Room whose workspace is out of credits (with the switch on) waits before it is inspected again: the
+ * workflow sleeps at most a minute at a time, and the memory catches up once credits came in.
+ */
+const OUT_OF_CREDITS_DELAY_MS = 60_000;
+
 /** Routing data only; no Room text may enter a workflow history. */
-export async function inspectRoomCheckpoint(deps: Pick<Deps, "db" | "clock">, actor: MemorySystemActor) {
+export async function inspectRoomCheckpoint(deps: Pick<Deps, "db" | "clock" | "billing">, actor: MemorySystemActor) {
   const facts = await findRoomMemoryFacts(deps.db, actor, actor.roomId);
   if (!facts || facts.archived || facts.kind !== "room") return null;
   const previous = await latestCheckpoint(deps.db, actor, actor.roomId);
@@ -47,14 +54,16 @@ export async function inspectRoomCheckpoint(deps: Pick<Deps, "db" | "clock">, ac
         },
         deps.clock.now().getTime(),
       );
+  // #1338: the memory's calls pause out of credits; the delay holds the work until they come in.
+  const paused = !(await hasModelCredits(deps, actor));
   return {
     throughSeq: facts.lastSeq,
     maintenanceThroughSeq: (await readMaintenance(deps.db, actor, actor.roomId))?.processedThroughSeq ?? 0,
-    delayMs,
+    delayMs: paused ? Math.max(delayMs, OUT_OF_CREDITS_DELAY_MS) : delayMs,
   };
 }
 
-export async function discoverRoomCheckpoints(deps: Pick<Deps, "db" | "clock">, after?: string) {
+export async function discoverRoomCheckpoints(deps: Pick<Deps, "db" | "clock" | "billing">, after?: string) {
   const page = await dangerouslyFindCheckpointRooms(deps.db, after, 100);
   const rooms = [];
   for (const target of page) {

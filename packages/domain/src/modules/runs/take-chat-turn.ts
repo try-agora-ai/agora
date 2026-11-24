@@ -1,8 +1,10 @@
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
+import { uuidv7 } from "../../platform/ids.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { findAgentDescriptions, findAgentSummaries } from "../agents/index.ts";
+import { judgeWithCredits, recordModelUsage } from "../billing/index.ts";
 import { findActiveRole, findPeopleNames } from "../identity/index.ts";
 import { decideTurn } from "../participation/index.ts";
 import {
@@ -16,7 +18,10 @@ import {
 import { queueRuns } from "./queue-runs.ts";
 import { hasRunForTrigger } from "./runs.repo.ts";
 
-type ChatTurnDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher" | "turnJudge" | "agentRequestCaps">;
+type ChatTurnDeps = Pick<
+  Deps,
+  "db" | "redis" | "clock" | "logger" | "runLauncher" | "turnJudge" | "agentRequestCaps" | "billing"
+>;
 
 /** Messages read per page while looking back over the hour a request to be quiet lasts. */
 const PAGE = 200;
@@ -39,7 +44,13 @@ type ChatTurnOutcome =
  */
 export async function takeChatTurn(
   deps: ChatTurnDeps,
-  input: { workspaceId: string; roomId: string; seq: number },
+  input: {
+    workspaceId: string;
+    roomId: string;
+    seq: number;
+    /** #1338: the Temporal attempt of the step, the key of the judge's usage event; a fresh id without one. */
+    attempt?: string | undefined;
+  },
 ): Promise<ChatTurnOutcome> {
   const startedAt = deps.clock.now().getTime();
   const scope: WorkspaceScope = { workspaceId: input.workspaceId };
@@ -74,8 +85,10 @@ export async function takeChatTurn(
   const line = lines.find((one) => one.seq === input.seq);
   if (line === undefined) return { status: "skipped", reason: "not_a_person" };
 
+  // #1338: out of credits, the judge pauses: the message stays between the people until credits come in.
+  const judge = await judgeWithCredits(deps, scope, deps.turnJudge);
   const decision = await decideTurn(
-    deps.turnJudge,
+    judge,
     {
       workspaceId: input.workspaceId,
       roomId: input.roomId,
@@ -99,6 +112,19 @@ export async function takeChatTurn(
   if (!decision.ok) {
     deps.logger.warn("chat turn refused", { roomId: toPublicId("room", input.roomId), code: decision.error.code });
     return { status: "decided", runs: 0 };
+  }
+  const { usage, model } = decision.value;
+  if (usage !== undefined && model !== undefined) {
+    await recordModelUsage(deps, scope, {
+      source: "turn_judge",
+      subject: toPublicId("room", input.roomId),
+      attempt: input.attempt ?? uuidv7(deps.clock.now()),
+      call: 1,
+      model,
+      usage,
+      roomId: input.roomId,
+      requestedBy: userId,
+    });
   }
   const decideMs = deps.clock.now().getTime() - startedAt;
   for (const one of decision.value.agents) {

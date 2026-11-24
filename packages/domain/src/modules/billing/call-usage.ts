@@ -3,7 +3,7 @@ import type { Deps } from "../../deps.ts";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { readCreditBalance } from "./billing.repo.ts";
-import { creditsOf, debitUse, shadowReason } from "./usage-debits.ts";
+import { debitUsage, shadowReason } from "./usage-debits.ts";
 import {
   insertUsageEvent,
   selectCallHasUsage,
@@ -11,7 +11,7 @@ import {
   selectLatestCallWindowBefore,
 } from "./usage-event.repo.ts";
 
-// #1339 (ADR-0153): the minutes a call uses. The call's voice bridge and the meeting gateway measure each use by the
+// #1339 (ADR-0155): the minutes a call uses. The call's voice bridge and the meeting gateway measure each use by the
 // minute and report it; each minute of each participant is one usage event, keyed so a minute sent again is one row,
 // and one debit by the same rule as a Run's call (ADR-0151), at the voice or the meeting multiplier.
 
@@ -20,7 +20,7 @@ const CALL_USAGE_SOURCES = ["call_transcription", "call_voice", "call_session", 
 export type CallUsageSource = (typeof CALL_USAGE_SOURCES)[number];
 
 /**
- * ADR-0153 (amending ADR-0145): the price of a minute of each use, in millionths of a dollar, with the model it is the
+ * ADR-0155 (amending ADR-0145): the price of a minute of each use, in millionths of a dollar, with the model it is the
  * price of and where it was read. Changing a price changes the version.
  */
 const AUDIO_PRICES_VERSION = "2026-11-24";
@@ -60,7 +60,7 @@ export type CallWindowUsage = {
   ms: number;
 };
 
-/** ADR-0153: the uses measured as one stretch of time, whose missing minute is a minute lost, not a silence. */
+/** ADR-0155: the uses measured as one stretch of time, whose missing minute is a minute lost, not a silence. */
 const CONTINUOUS: ReadonlySet<CallUsageSource> = new Set(["call_session", "meeting"]);
 /** The most minutes of a gap written as unknown at once: a meeting is attended for 180 minutes at most. */
 const MAX_GAP_MINUTES = 180;
@@ -70,7 +70,7 @@ const participantKey = (participant: CallParticipant, callId: string): string =>
   participant.kind === "call" ? toPublicId("call", callId) : toPublicId(participant.kind, participant.id);
 
 /**
- * ADR-0153: `call_<id>:<source>:<participant>:<minute>`. A minute written as unknown has a key of its own, so the real
+ * ADR-0155: `call_<id>:<source>:<participant>:<minute>`. A minute written as unknown has a key of its own, so the real
  * report that comes late is still written, and the unknown one is never billed.
  */
 const callWindowKey = (input: CallWindowUsage, known: boolean): string =>
@@ -79,7 +79,7 @@ const callWindowKey = (input: CallWindowUsage, known: boolean): string =>
 type CallUsageDeps = Pick<Deps, "db" | "clock" | "logger" | "billing">;
 
 /**
- * ADR-0153: records a minute of a call's use, once, and debits it. For a use measured as one stretch, the minutes
+ * ADR-0155: records a minute of a call's use, once, and debits it. For a use measured as one stretch, the minutes
  * missing between the last one recorded and this one are recorded as unknown usage first: they were used, and their
  * report was lost. True when this write recorded the minute.
  */
@@ -146,13 +146,16 @@ async function writeWindow(
   });
   const log = { source: input.source, callId: toPublicId("call", input.callId), ms: input.ms };
   // ADR-0014: ids, the closed values and the milliseconds only; never a name or a word of the call.
-  if (recorded) deps.logger.info("usage event recorded", { ...log, usageKnown: known });
+  if (recorded) {
+    deps.logger.info("usage event recorded", { ...log, usageKnown: known });
+    deps.billing?.onUsageEvent?.(input.source);
+  }
   // Debited once by its key, whoever writes it: a minute sent again finds its debit, as a retried call of a Run does.
-  await debitUse(deps, scope, {
+  await debitUsage(deps, scope, {
     usageKey,
     runId: null,
-    amountMillicredits: creditsOf(cost, multiplier),
-    free: known ? null : "unknown_usage",
+    multiplier,
+    usage: known ? { known: true, costMicroUsd: cost, billingPath: undefined } : { known: false },
     log,
   });
   return recorded;
@@ -166,7 +169,7 @@ function multiplierOf(deps: Pick<Deps, "billing">, source: CallUsageSource): num
 }
 
 /**
- * ADR-0153: whether the workspace's calls may keep their agents: always in shadow (the switch off, the `internal`
+ * ADR-0155: whether the workspace's calls may keep their agents: always in shadow (the switch off, the `internal`
  * plan), else only with credits left to spend.
  */
 export async function hasCreditsForCall(deps: Pick<Deps, "db" | "billing">, scope: WorkspaceScope): Promise<boolean> {
@@ -175,7 +178,7 @@ export async function hasCreditsForCall(deps: Pick<Deps, "db" | "billing">, scop
   return (balance?.availableMillicredits ?? 0) > 0;
 }
 
-/** ADR-0153: whether any minute of the call was recorded: a call with none has not begun to use. */
+/** ADR-0155: whether any minute of the call was recorded: a call with none has not begun to use. */
 export async function callHasUsage(
   deps: Pick<Deps, "db">,
   scope: WorkspaceScope,

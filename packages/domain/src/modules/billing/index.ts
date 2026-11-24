@@ -1,4 +1,5 @@
 export { CREDIT_GRANT_KINDS, type CreditGrantKind } from "./billing.schema.ts";
+export { getBillingOverview } from "./billing-overview.ts";
 export {
   type CallParticipant,
   type CallUsageSource,
@@ -9,6 +10,13 @@ export {
 } from "./call-usage.ts";
 export { checkCreditBalances, expireDueCredits, findCreditBalance } from "./credit-balance.ts";
 export { adjustCredits, grantCredits } from "./credit-ledger.ts";
+export { creditUsageOf } from "./credit-usage.ts";
+export {
+  judgeWithCredits,
+  recordAssistUsage,
+  recordModelUsage,
+  usageCostBySource,
+} from "./model-usage.ts";
 export { changeWorkspacePlan, openBillingPortal, receivePaymentEvent, startPlanCheckout } from "./payments.ts";
 export { isPlanId, PLAN_CATALOG, PLANS } from "./plan-catalog.ts";
 export {
@@ -17,6 +25,7 @@ export {
   creditsOf,
   debitRunCall,
   hasCreditsForRun,
+  hasModelCredits,
   holdCreditsForRunIn,
   releaseRunIn,
   runCreditsOf,

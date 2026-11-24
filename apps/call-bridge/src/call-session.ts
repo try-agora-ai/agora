@@ -28,7 +28,7 @@ export type BridgeDeps = {
   acknowledge?: boolean;
   logger: Logger;
   now: () => number;
-  /** #1339 (ADR-0153): where the call's usage is counted, by the minute; the bridge reports it. */
+  /** #1339 (ADR-0155): where the call's usage is counted, by the minute; the bridge reports it. */
   meter?: CallMeter;
 };
 

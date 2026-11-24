@@ -83,7 +83,7 @@ export function createGateway(deps: {
           logger.warn("meeting state not reported", { callId, state: next, ...errorFields(error) });
         }
       };
-      // #1339 (ADR-0153): the minutes in the meeting, sent as each one ends and all at the end; a report that fails
+      // #1339 (ADR-0155): the minutes in the meeting, sent as each one ends and all at the end; a report that fails
       // keeps them for the next one (the API writes each minute once).
       const minutes = meetingMinutes();
       let unsent: Array<{ windowStart: string; ms: number }> = [];

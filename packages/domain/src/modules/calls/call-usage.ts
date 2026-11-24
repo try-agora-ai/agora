@@ -20,7 +20,7 @@ import {
   markCallCreditsOut,
 } from "./calls.repo.ts";
 
-// #1339 (ADR-0153): the minutes a call uses, as its voice bridge and its meeting gateway measure them, and what running
+// #1339 (ADR-0155): the minutes a call uses, as its voice bridge and its meeting gateway measure them, and what running
 // out of credits does to it. With billing enforced and no credits, the Room is told once, and 5 minutes later the
 // agents leave and the transcription stops; the people's call goes on. A new call gets no agents.
 
@@ -47,7 +47,7 @@ type CallUsageDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "billing">
 type CallNotFound = { code: "call_not_found" };
 
 /**
- * ADR-0153: records each minute a service reports for a call, once by its key, in any order, and answers whether the
+ * ADR-0155: records each minute a service reports for a call, once by its key, in any order, and answers whether the
  * agents must leave the call now. A call that ended still takes its last minutes. Not found for no call, a minute of a
  * source the reporter does not measure, or an agent that is not of the call.
  */
@@ -84,7 +84,7 @@ export async function receiveCallUsage(
 }
 
 /**
- * ADR-0153: whether the call's agents must be out now. With credits (or in shadow) never, and a mark left by an earlier
+ * ADR-0155: whether the call's agents must be out now. With credits (or in shadow) never, and a mark left by an earlier
  * shortage is cleared. Without: the first time, the call is marked and the Room told; the agents leave 5 minutes after
  * the mark. A call that never used a minute is new, and gets no agents at all.
  */

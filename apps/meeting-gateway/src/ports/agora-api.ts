@@ -17,7 +17,7 @@ export type AgoraApi = {
   /** Tells where the gateway is in the call's meeting; `leave` when the call wants it out (or no longer knows it). */
   report(callId: string, state: GatewayState): Promise<{ leave: boolean }>;
   /**
-   * #1339 (ADR-0153): the gateway's minutes in the call's meeting; `leave` when the call's agents must go (out of
+   * #1339 (ADR-0155): the gateway's minutes in the call's meeting; `leave` when the call's agents must go (out of
    * credits). Null when the API no longer knows the call.
    */
   reportUsage(callId: string, usage: MeetingGatewayUsageBody): Promise<CallUsageResponse | null>;

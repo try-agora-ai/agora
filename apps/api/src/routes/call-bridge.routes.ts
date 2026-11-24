@@ -113,7 +113,7 @@ export const callBridgeRoutes = (deps: Deps) =>
         ms: window.ms,
       }));
       if (callId === undefined || !windows.every(hasParticipant)) return problem(c, notFound);
-      // #1339 (ADR-0153): the call's minutes as the bridge measured them; `leave` once its agents must go.
+      // #1339 (ADR-0155): the call's minutes as the bridge measured them; `leave` once its agents must go.
       const reported = await receiveCallUsage(
         { ...deps, logger: c.get("logger") },
         { callId, reporter: "bridge", windows },

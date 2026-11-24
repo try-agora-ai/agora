@@ -63,6 +63,7 @@ export {
   expireDueCredits,
   findCreditBalance,
   findWorkspacePlan,
+  getBillingOverview,
   grantCredits,
   holdOverduePlans,
   isPlanId,
@@ -72,9 +73,11 @@ export {
   PLAN_CATALOG,
   PLANS,
   receivePaymentEvent,
+  recordAssistUsage,
   runUsageProfile,
   setWorkspacePlan,
   startPlanCheckout,
+  usageCostBySource,
 } from "./modules/billing/index.ts";
 export {
   type CallListing,
@@ -269,6 +272,7 @@ export {
   assistAgent,
   assistSkill,
   declineCreationProposal,
+  rewriteDraftWithCredits,
   writeAgentAssist,
 } from "./modules/metis/index.ts";
 export {
@@ -387,6 +391,7 @@ export {
   expireApproval,
   failAbandonedRuns,
   generateRunReply,
+  getCreditUsage,
   getWorkspaceRun,
   getWorkspaceUsage,
   interruptAction,

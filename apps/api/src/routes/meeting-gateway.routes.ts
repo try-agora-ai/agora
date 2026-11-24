@@ -68,7 +68,7 @@ export const meetingGatewayRoutes = (deps: Deps) =>
       async (c) => {
         const callId = fromPublicId("call", c.req.valid("param").callId);
         if (callId === undefined) return problem(c, notFound);
-        // #1339 (ADR-0153): the gateway's minutes in the meeting; `leave` once the call's agents must go.
+        // #1339 (ADR-0155): the gateway's minutes in the meeting; `leave` once the call's agents must go.
         const reported = await receiveCallUsage(
           { ...deps, logger: c.get("logger") },
           {

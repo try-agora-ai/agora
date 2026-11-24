@@ -4,6 +4,7 @@ import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
+import type { BillingPath } from "../../ports/agent-runtime.ts";
 import { findCreditEntries, listCreditGrants, readCreditBalance, readWorkspacePlan } from "./billing.repo.ts";
 import {
   availableCreditsIn,
@@ -14,7 +15,7 @@ import {
   reserveCreditsIn,
 } from "./credit-ledger.ts";
 import { insertUsageDebit, selectRunUsageDebits } from "./usage-debit.repo.ts";
-import type { UsageDebitReason } from "./usage-event.schema.ts";
+import type { UsageDebitReason, UsageSource } from "./usage-event.schema.ts";
 import { type RunCallUsage, runCallKey } from "./usage-events.ts";
 
 // ADR-0151: each usage event of a Run with known usage becomes a debit in credits, once, keyed as the event is; with
@@ -23,13 +24,17 @@ import { type RunCallUsage, runCallKey } from "./usage-events.ts";
 // reservation at its end; a Run that failed because of the provider gets its debits back.
 
 /**
- * #1332 (ADR-0151): the switch, and what a Run holds from its admission to its end. #1339: the multipliers of a call's
- * minutes (ADR-0145), when the service bills them; 3 when absent.
+ * #1332 (ADR-0151): the switch, and what a Run holds from its admission to its end. #1338: the multiplier of text uses
+ * in force for the calls to the model outside a Run, 3 when left out (ADR-0145), and what counts each usage event
+ * recorded by its source (the counter lives in the app, as the domain imports no telemetry).
  */
 export type BillingEnforcement = {
   enforcement: "off" | "on";
   runReserveMillicredits: number;
+  multiplier?: number | undefined;
+  /** #1339 (ADR-0155): the multipliers of a call's minutes (ADR-0145), voice and meeting; 3 when left out. */
   multipliers?: { voice: number; meeting: number } | undefined;
+  onUsageEvent?: ((source: UsageSource) => void) | undefined;
 };
 
 type DebitDeps = Pick<Deps, "db" | "clock" | "logger" | "billing">;
@@ -72,42 +77,46 @@ export async function debitRunCall(
   input: RunCallUsage,
 ): Promise<{ available: number | null }> {
   const { usage } = input;
-  const billable = usage.known && usage.billingPath !== "subscription";
-  return debitUse(deps, scope, {
+  return debitUsage(deps, scope, {
     usageKey: runCallKey(input.runId, input.attempt, input.call),
     runId: input.runId,
-    amountMillicredits: billable ? creditsOf(usage.costMicroUsd, input.multiplier) : 0,
-    free: !usage.known ? "unknown_usage" : usage.billingPath === "subscription" ? "subscription" : null,
+    multiplier: input.multiplier,
+    usage: usage.known
+      ? { known: true, costMicroUsd: usage.costMicroUsd, billingPath: usage.billingPath }
+      : { known: false },
     log: { runId: toPublicId("run", input.runId), call: input.call },
   });
 }
 
 /**
- * ADR-0151, #1339: debits one use, once, by its usage event's key: in shadow (the switch off, the `internal` plan) it is
- * written with its credits and moves nothing; `free` names why a use costs nothing (its usage unknown, the
- * subscription). The decision and the ledger's movement commit together.
+ * ADR-0151, #1338: the debit of one usage event, by its key, by the same rule for a call of a Run and for one outside a
+ * Run. `log`, the ids the log line names the use by (ADR-0014: ids only).
  */
-export async function debitUse(
+export async function debitUsage(
   deps: DebitDeps,
   scope: WorkspaceScope,
   input: {
     usageKey: string;
     runId: string | null;
-    amountMillicredits: number;
-    free: "unknown_usage" | "subscription" | null;
-    /** Ids and counts for the log line, never content (ADR-0014). */
+    multiplier: number;
+    usage: { known: true; costMicroUsd: number; billingPath: BillingPath | undefined } | { known: false };
     log: Record<string, string | number>;
   },
 ): Promise<{ available: number | null }> {
-  const { usageKey } = input;
-  const amount = input.free === null ? input.amountMillicredits : 0;
+  const { usage, usageKey } = input;
+  const billable = usage.known && usage.billingPath !== "subscription";
+  const amount = billable ? creditsOf(usage.costMicroUsd, input.multiplier) : 0;
   const now = deps.clock.now();
   // The decision and the ledger's movement commit together: a debit row says `applied` only with its entries written.
-  // A use written again (after the switch changed, or by a reader of a dead worker's heartbeat) keeps the decision of
+  // A call written again (after the switch changed, or by a reader of a dead worker's heartbeat) keeps the decision of
   // its first write, so its refund finds what was really taken.
   const { stored, available } = await deps.db.transaction(async (tx) => {
-    let reason: UsageDebitReason | null = input.free ?? (await shadowReason(deps, tx, scope));
-    // A plan set while the use went on, before any grant: there is nothing to take the credits from.
+    let reason: UsageDebitReason | null = !usage.known
+      ? "unknown_usage"
+      : usage.billingPath === "subscription"
+        ? "subscription"
+        : await shadowReason(deps, tx, scope);
+    // A plan set while the Run worked, before any grant: there is nothing to take the credits from.
     if (reason === null && amount > 0 && (await listCreditGrants(tx, scope)).length === 0) reason = "no_grant";
     const row = await insertUsageDebit(tx, scope, {
       id: uuidv7(now),
@@ -137,6 +146,17 @@ export async function debitUse(
     amountMillicredits: stored.amountMillicredits,
   });
   return { available };
+}
+
+/**
+ * #1338: whether the workspace may still spend on a call to the model outside a Run: always in shadow (the switch off,
+ * the `internal` plan); otherwise only with spendable credits left. Out of them, the memory, the judges and the notes
+ * pause, and an assist is refused.
+ */
+export async function hasModelCredits(deps: Pick<Deps, "db" | "billing">, scope: WorkspaceScope): Promise<boolean> {
+  if ((await shadowReason(deps, deps.db, scope)) !== null) return true;
+  const balance = await readCreditBalance(deps.db, scope);
+  return (balance?.availableMillicredits ?? 0) > 0;
 }
 
 /**

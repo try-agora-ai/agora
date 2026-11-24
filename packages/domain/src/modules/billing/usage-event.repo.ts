@@ -3,7 +3,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
-import { usageEvent } from "./usage-event.schema.ts";
+import { type UsageSource, usageDebit, usageEvent } from "./usage-event.schema.ts";
 
 export type UsageEventRow = typeof usageEvent.$inferSelect;
 type CallMinuteColumn = "callId" | "userId" | "quantityMs" | "windowStart";
@@ -37,12 +37,14 @@ export async function selectRunUsageEvents(db: Db, scope: WorkspaceScope, runId:
 
 /**
  * By model, the Runs, the calls and each call's average of the tokens, over the workspace's events of source `run` since
- * `since`. The averages count only the calls whose usage is known; `unknownCalls` says how many were left out.
+ * `since` and, when given, before `until`. The averages count only the calls whose usage is known; `unknownCalls` says
+ * how many were left out.
  */
 export async function selectRunUsageProfile(
   db: Db,
   scope: WorkspaceScope,
   since: Date,
+  until?: Date,
 ): Promise<
   {
     model: string;
@@ -74,10 +76,46 @@ export async function selectRunUsageProfile(
     })
     .from(usageEvent)
     .where(
-      and(inWorkspace(usageEvent.workspaceId, scope), eq(usageEvent.source, "run"), gte(usageEvent.occurredAt, since)),
+      and(
+        inWorkspace(usageEvent.workspaceId, scope),
+        eq(usageEvent.source, "run"),
+        gte(usageEvent.occurredAt, since),
+        until === undefined ? undefined : lt(usageEvent.occurredAt, until),
+      ),
     )
     .groupBy(usageEvent.model)
     .orderBy(asc(usageEvent.model));
+}
+
+/**
+ * #1338: by source, the events since `since`, their cost, and the millicredits of their debits (applied or in shadow)
+ * less their refunds, matched by the event's key in the same workspace.
+ */
+export async function selectUsageBySource(
+  db: Db,
+  scope: WorkspaceScope,
+  since: Date,
+): Promise<Array<{ source: UsageSource; events: number; costMicroUsd: number; millicredits: number }>> {
+  const signed = sql`case when ${usageDebit.kind} = 'refund' then -${usageDebit.amountMillicredits} else ${usageDebit.amountMillicredits} end`;
+  const credits = db
+    .select({ usageKey: usageDebit.usageKey, millicredits: sql<number>`sum(${signed})`.as("millicredits") })
+    .from(usageDebit)
+    .where(inWorkspace(usageDebit.workspaceId, scope))
+    .groupBy(usageDebit.usageKey)
+    .as("credits");
+  return db
+    .select({
+      source: usageEvent.source,
+      events: sql<number>`count(*)::integer`,
+      // bigint sums come back as text through pg; a workspace's spend fits a double exactly.
+      costMicroUsd: sql<number>`coalesce(sum(${usageEvent.costMicroUsd}), 0)::double precision`,
+      millicredits: sql<number>`coalesce(sum(${credits.millicredits}), 0)::double precision`,
+    })
+    .from(usageEvent)
+    .leftJoin(credits, eq(credits.usageKey, usageEvent.idempotencyKey))
+    .where(and(inWorkspace(usageEvent.workspaceId, scope), gte(usageEvent.occurredAt, since)))
+    .groupBy(usageEvent.source)
+    .orderBy(asc(usageEvent.source));
 }
 
 /**
@@ -87,7 +125,7 @@ export async function selectRunUsageProfile(
 export async function selectLatestCallWindowBefore(
   db: Db,
   scope: WorkspaceScope,
-  input: { callId: string; source: string; userId: string | null; agentId: string | null; before: Date },
+  input: { callId: string; source: UsageSource; userId: string | null; agentId: string | null; before: Date },
 ): Promise<Date | null> {
   const [row] = await db
     .select({ windowStart: usageEvent.windowStart })

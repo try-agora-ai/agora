@@ -1,5 +1,6 @@
 import {
   AgentResponse,
+  CreditUsageResponse,
   fromPublicId,
   MeResponse,
   Problem,
@@ -128,4 +129,30 @@ it.each([
   const body = await expectJson(await app.request(`/usage${query}`, { headers: acme.session }), 400, Problem);
 
   expect(body).toMatchObject({ status: 400, code: "validation_failed", title: "Invalid request" });
+});
+
+// fails if: the credits route does not answer in the contract's shape, gives a Manager money, or a member learns it
+// exists (#1340)
+it("Usage in credits: the Owner gets the dollars and the profile by model, a Manager only credits, a member 404", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const acme = await workspaceWithRun(app, deps, ada, "Acme", 120_000);
+  const workspaceId = fromPublicId("workspace", acme.workspaceId) ?? "";
+  const beaSession = await signIn(deps, "google", bea);
+  await joinWorkspace(deps, beaSession, workspaceId, "manager");
+  const zedSession = await signIn(deps, "google", zed);
+  await joinWorkspace(deps, zedSession, workspaceId, "member");
+  const credits = `/usage/credits${JANUARY}`;
+
+  const owner = await expectJson(await app.request(credits, { headers: acme.session }), 200, CreditUsageResponse);
+  const manager = await expectJson(await app.request(credits, { headers: beaSession }), 200, CreditUsageResponse);
+
+  const none = { total: { count: 0, millicredits: 0 }, days: [], agents: [], people: [], sources: [] };
+  expect(owner).toEqual({ ...none, costMicroUsd: 0, models: [] });
+  expect(manager).toEqual(none);
+  expect((await expectJson(await app.request(`/usage${JANUARY}`, { headers: beaSession }), 404, Problem)).code).toBe(
+    "not_found",
+  );
+  expect((await expectJson(await app.request(credits, { headers: zedSession }), 404, Problem)).code).toBe("not_found");
+  expect((await app.request(credits)).status).toBe(401);
 });

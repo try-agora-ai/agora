@@ -4,7 +4,7 @@ import { ADA, ATLAS, bridgeWith, CALL, NOVA, RATE, silence, tone } from "./testi
 import { FakeSpeechTranscriber } from "./testing/fake-speech-transcriber.ts";
 import { FakeSpeechToSpeech } from "./testing/fake-voice-session.ts";
 
-// #1339 (ADR-0153): the bridge measures what a call uses by the minute (a person's speech sent to the transcription,
+// #1339 (ADR-0155): the bridge measures what a call uses by the minute (a person's speech sent to the transcription,
 // an agent's reply said by the pipeline, an agent's voice session open) and reports each minute once it ends. The
 // scene's clock starts at 1,000,000 ms: 16 min 40 s past the epoch, 20 s before a minute ends.
 

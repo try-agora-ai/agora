@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { createCallMeter } from "./call-meter.ts";
 
-// #1339 (ADR-0153): the bridge's meter of a call, by the minute (UTC).
+// #1339 (ADR-0155): the bridge's meter of a call, by the minute (UTC).
 
 const T0 = Date.parse("2026-11-24T10:00:00.000Z");
 

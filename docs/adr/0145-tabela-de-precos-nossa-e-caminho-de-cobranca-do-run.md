@@ -2,7 +2,7 @@
 
 Status: proposta
 Data: 2026-11-24
-Origem: #1313, primeira fatia da cobrança por créditos (discovery `~/brain/20-agora/agora/raw/2026-11-24-discovery-billing.md`, §1 e §9, fatia 1; rodada 2 de mercado, §A.3 e §D). Emenda o ADR-0038 (o que o Run grava) e o ADR-0076 (o caminho pela assinatura só no span). Emendado pelo [ADR-0153](0153-minutos-da-call-por-janela-e-saida-por-falta-de-credito.md) (#1339): os preços por minuto da call e da reunião, e os multiplicadores de voz e de reunião lidos também pela API.
+Origem: #1313, primeira fatia da cobrança por créditos (discovery `~/brain/20-agora/agora/raw/2026-11-24-discovery-billing.md`, §1 e §9, fatia 1; rodada 2 de mercado, §A.3 e §D). Emenda o ADR-0038 (o que o Run grava) e o ADR-0076 (o caminho pela assinatura só no span). Emendado pelo [ADR-0155](0155-minutos-da-call-por-janela-e-saida-por-falta-de-credito.md) (#1339): os preços por minuto da call e da reunião, e os multiplicadores de voz e de reunião lidos também pela API.
 
 ## Contexto
 

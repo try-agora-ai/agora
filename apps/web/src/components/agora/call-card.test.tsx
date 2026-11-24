@@ -263,7 +263,7 @@ it("a call with no line shows the system's line that there was nothing to summar
   expect(await within(conversation).findByText("Nothing to summarize: no one spoke in this call")).toBeTruthy();
 });
 
-// fails if: the Room does not show the system's line of a call whose workspace ran out of credits (#1339, ADR-0153)
+// fails if: the Room does not show the system's line of a call whose workspace ran out of credits (#1339, ADR-0155)
 it("a call out of credits shows the system's line that its agents leave", async () => {
   openRoom([
     started(1, CALL_1),

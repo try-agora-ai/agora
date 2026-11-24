@@ -63,7 +63,7 @@ export function listenToPeople(
     now: () => number;
     /** #1219: the names the people are likely to say (the call's agents), read when a session opens. */
     vocabulary?: () => readonly string[];
-    /** #1339 (ADR-0153): `ms` of a person's audio sent to the transcription, for the call's usage. */
+    /** #1339 (ADR-0155): `ms` of a person's audio sent to the transcription, for the call's usage. */
     metered?: (identity: string, ms: number) => void;
   },
   onTurn: (turn: HeardTurn) => void,

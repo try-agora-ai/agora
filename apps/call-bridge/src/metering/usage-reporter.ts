@@ -2,7 +2,7 @@ import { errorFields, type Logger } from "@agora/domain/logger";
 import type { AgoraApi } from "../ports/agora-api.ts";
 import type { CallMeter, MeteredMinute } from "./call-meter.ts";
 
-// #1339 (ADR-0153): sends a call's minutes to the API as they end. A report that fails keeps its minutes for the next
+// #1339 (ADR-0155): sends a call's minutes to the API as they end. A report that fails keeps its minutes for the next
 // one: each minute has a key of its own on the API's side, so sending it again, or out of order, is written once.
 
 /**
@@ -27,7 +27,7 @@ export function createUsageReporter(deps: {
   meter: CallMeter;
   logger: Logger;
   now: () => number;
-  /** The API answered that the call's agents must be out (out of credits, ADR-0153). */
+  /** The API answered that the call's agents must be out (out of credits, ADR-0155). */
   onLeave: () => void;
 }): UsageReporter {
   let waiting: MeteredMinute[] = [];

@@ -95,7 +95,7 @@ export function createVoiceFront(deps: {
    * reply, which is in the Room's log; on waits for the founder's decision (ADR-0139).
    */
   acknowledge: boolean;
-  /** #1339 (ADR-0153): an agent's session opened or ended, for the call's usage: billed by the minute it is open. */
+  /** #1339 (ADR-0155): an agent's session opened or ended, for the call's usage: billed by the minute it is open. */
   session?: (agentId: string, open: boolean) => void;
 }): VoiceFront {
   const agents = new Map<string, Agent>();

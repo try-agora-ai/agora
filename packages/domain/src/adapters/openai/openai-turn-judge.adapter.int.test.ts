@@ -32,6 +32,18 @@ const input = {
     { speaker: "Bruno", text: `can one of you pull the launch date ${CANARY}` },
   ],
 };
+/** #1338: the fake's usage, 100 tokens in and 10 out, priced by Agora's table for GPT-6 Luna. */
+const LUNA_USAGE = {
+  inputTokens: 100,
+  outputTokens: 10,
+  reasoningTokens: 0,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 0,
+  totalTokens: 110,
+  costUsd: 0.000015,
+  billingPath: "api",
+  priceVersion: "2026-11-24",
+};
 const signal = () => new AbortController().signal;
 
 // fails if: the call does not go to the Responses API with the key, the model, a strict structured output, nothing
@@ -41,9 +53,25 @@ it("asks the configured model which agent answers the line, and reads it back", 
   const { openai, judge } = await fakeOpenAi({
     kind: "json",
     text: '{"reason":"agent_expertise","respond":true,"agents":[1]}',
+    usage: { input: 1000, cached: 200, output: 50, reasoning: 20 },
   });
 
-  expect(await judge.judge(input, { signal: signal() })).toEqual({ agents: ["Nova"], reason: "agent_expertise" });
+  // #1338: the cached tokens apart from the input, the reasoning within the output, priced by Agora's table.
+  expect(await judge.judge(input, { signal: signal() })).toEqual({
+    agents: ["Nova"],
+    reason: "agent_expertise",
+    usage: {
+      inputTokens: 1000,
+      outputTokens: 50,
+      reasoningTokens: 20,
+      cacheReadTokens: 200,
+      cacheWriteTokens: 0,
+      totalTokens: 1250,
+      costUsd: 0.000127,
+      billingPath: "api",
+      priceVersion: "2026-11-24",
+    },
+  });
   expect(judge.model).toBe("gpt-6-luna");
   const [request] = openai.requests;
   expect(request?.path).toBe("/v1/responses");
@@ -79,14 +107,22 @@ it("reads back every agent a line asks, once each", async () => {
     text: '{"reason":"to_an_agent","respond":true,"agents":[1,0,1]}',
   });
 
-  expect(await judge.judge(input, { signal: signal() })).toEqual({ agents: ["Nova", "Atlas"], reason: "to_an_agent" });
+  expect(await judge.judge(input, { signal: signal() })).toEqual({
+    agents: ["Nova", "Atlas"],
+    reason: "to_an_agent",
+    usage: LUNA_USAGE,
+  });
 });
 
 // fails if: a line the model judged to be between people is answered by an agent
 it("reads a line between people as no agent", async () => {
   const { judge } = await fakeOpenAi({ kind: "json", text: '{"reason":"between_people","respond":false,"agents":[]}' });
 
-  expect(await judge.judge(input, { signal: signal() })).toEqual({ agents: [], reason: "between_people" });
+  expect(await judge.judge(input, { signal: signal() })).toEqual({
+    agents: [],
+    reason: "between_people",
+    usage: LUNA_USAGE,
+  });
 });
 
 // fails if: a refusal, an agent outside the list or an answer off the schema passes as a judgement, or the error
@@ -126,4 +162,20 @@ it("an aborted signal stops a call that never answers", async () => {
   const failure = await judge.judge(input, { signal: AbortSignal.timeout(100) }).catch((error: unknown) => error);
 
   expect(failure).toMatchObject({ message: "The judge's call failed without an HTTP status" });
+});
+
+// fails if: a judge is created for a model Agora's price table does not know, whose calls could not be billed (#1338)
+it("refuses to be created for a model without a price", () => {
+  expect(() => createOpenAiTurnJudge({ apiKey: "test-key", model: "gpt-unpriced" })).toThrow(
+    "No price in model-prices.ts for: gpt-unpriced",
+  );
+});
+
+// fails if: a refused answer, which the provider charged, loses its usage (#1338)
+it("a refused answer still carries what the call cost", async () => {
+  const { judge } = await fakeOpenAi({ kind: "refusal" });
+
+  const failure = await judge.judge(input, { signal: signal() }).catch((error: unknown) => error);
+
+  expect(failure instanceof TurnJudgeError ? failure.usage : failure).toEqual(LUNA_USAGE);
 });

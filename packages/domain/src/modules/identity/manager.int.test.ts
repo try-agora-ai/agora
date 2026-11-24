@@ -4,7 +4,7 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { changeWorkspaceRole } from "../library/index.ts";
 import { createRoom, getRoom, listRoomEvents, removeFromWorkspace } from "../rooms/index.ts";
-import { getWorkspaceUsage } from "../runs/index.ts";
+import { getCreditUsage, getWorkspaceUsage } from "../runs/index.ts";
 import { invitePerson } from "./invite-person.ts";
 import { listMembers } from "./list-members.ts";
 import { resendInvite, revokeInvite } from "./manage-invite.ts";
@@ -151,16 +151,18 @@ it("a Manager removing the only person of a Room does not inherit it: the oldest
   expect(kept.value.members.map((person) => `${person.name}:${person.role}`)).toEqual(["Ada:admin"]);
 });
 
-// fails if: a Manager is refused Usage, which the founder gave them, or a member gets it (ADR-0107)
-it("a Manager reads the workspace's Usage, and a member is refused it", async () => {
+// fails if: a Manager is refused Usage, which the founder gave them, or a member gets it (ADR-0107); or a Manager gets
+// it in dollars, which only whoever sees billing gets (#1340)
+it("a Manager reads the workspace's Usage in credits, never in dollars, and a member is refused it", async () => {
   const deps = makeTestDeps();
   const { manager, member } = await acme(deps);
   const january = { from: new Date("2026-01-01T00:00:00Z"), to: new Date("2026-02-01T00:00:00Z"), timeZone: "UTC" };
 
-  const seen = await getWorkspaceUsage(deps, manager, january);
+  const seen = await getCreditUsage(deps, manager, january);
 
-  expect(seen.ok && seen.value.total.count).toBe(0);
-  expect(await getWorkspaceUsage(deps, member, january)).toEqual({ ok: false, error: { code: "forbidden" } });
+  expect(seen.ok && [seen.value.total.count, seen.value.money]).toEqual([0, null]);
+  expect(await getCreditUsage(deps, member, january)).toEqual({ ok: false, error: { code: "forbidden" } });
+  expect(await getWorkspaceUsage(deps, manager, january)).toEqual({ ok: false, error: { code: "forbidden" } });
 });
 
 const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };

@@ -19,6 +19,7 @@ it("counts usage events by source and by known usage", async () => {
   recordUsageEvent("run", true);
   recordUsageEvent("run", true);
   recordUsageEvent("run", false);
+  recordUsageEvent("memory", true);
   const { resourceMetrics } = await reader.collect();
   const recorded = resourceMetrics.scopeMetrics.flatMap((scope) => scope.metrics);
   expect(
@@ -34,6 +35,8 @@ it("counts usage events by source and by known usage", async () => {
       points: [
         { attributes: { "agora.usage.source": "run", "agora.usage.known": true }, value: 2 },
         { attributes: { "agora.usage.source": "run", "agora.usage.known": false }, value: 1 },
+        // #1338: a call to the model outside a Run, counted by its own source.
+        { attributes: { "agora.usage.source": "memory", "agora.usage.known": true }, value: 1 },
       ],
     },
   ]);

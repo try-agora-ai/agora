@@ -91,7 +91,7 @@ export async function recordRunCallUsage(
   return recorded;
 }
 
-/** #1321: a usage event as the domain reads it. */
+/** #1321: a usage event of a Run as the domain reads it. */
 export type UsageEvent = Omit<UsageEventRow, "workspaceId" | "createdAt" | "callIndex"> & { callIndex: number };
 
 /** #1321: the usage events of one Run of the workspace, in the order they happened; none for a Run of another. */
@@ -101,21 +101,24 @@ export async function listRunUsageEvents(
   input: { runId: string },
 ): Promise<UsageEvent[]> {
   const rows = await selectRunUsageEvents(deps.db, scope, input.runId);
-  return rows.map(({ workspaceId: _workspace, createdAt: _created, ...event }) => {
-    // #1339: `usage_event_run_shape_check` gives every event of a Run its call's position.
-    if (event.callIndex === null) throw new Error("A Run's usage event has no call index");
-    return { ...event, callIndex: event.callIndex };
-  });
+  // `usage_event_run_shape_check`: a Run's event always has its call's position.
+  return rows.map(({ workspaceId: _workspace, createdAt: _created, ...event }) => ({
+    ...event,
+    callIndex: event.callIndex ?? 0,
+  }));
 }
+
+type RunUsageProfile = Awaited<ReturnType<typeof selectRunUsageProfile>>;
 
 /**
  * #1321: the "typical Run" of the workspace since `since`, by model: how many Runs and calls, and each call's average of
- * input, cache read, cache written, output and reasoning tokens, over the calls whose usage is known.
+ * input, cache read, cache written, output and reasoning tokens, over the calls whose usage is known. #1340: Manage →
+ * Usage reads it for a period, up to `until`.
  */
 export async function runUsageProfile(
   deps: Pick<Deps, "db">,
   scope: WorkspaceScope,
-  input: { since: Date },
-): Promise<Awaited<ReturnType<typeof selectRunUsageProfile>>> {
-  return selectRunUsageProfile(deps.db, scope, input.since);
+  input: { since: Date; until?: Date },
+): Promise<RunUsageProfile> {
+  return selectRunUsageProfile(deps.db, scope, input.since, input.until);
 }
