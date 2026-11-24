@@ -168,13 +168,10 @@ function BillingContent({
 }
 
 /**
- * #1352 (ADR-0157): a Trial is over when its credits ran out or its 30 days did; new Runs stop then (ADR-0151), and
- * the way on is a plan.
+ * #1352 (ADR-0157): a Trial is over when its credits no longer cover a new Run, by what is left or by its 30 days;
+ * new Runs stop then (ADR-0151), and the way on is a plan. The server decides it by the admission's rule.
  */
-const trialOver = (overview: Overview) =>
-  overview.status === "trial" &&
-  (overview.credits.availableMillicredits <= 0 ||
-    (overview.cycle !== null && new Date(overview.cycle.endsAt).getTime() <= Date.now()));
+const trialOver = (overview: Overview) => overview.status === "trial" && !overview.credits.coversNewRun;
 
 /** What the plan's status asks of the Owner, if anything. */
 function statusNotice(overview: Overview): string | null {
@@ -184,7 +181,9 @@ function statusNotice(overview: Overview): string | null {
     case "trial":
       if (trialOver(overview))
         return "The trial is over, so agents can't start new runs. Subscribe to a plan to continue.";
-      return ends ? `The trial ends on ${ends}. Subscribe to a plan to keep agents working after it.` : null;
+      // In shadow a Trial past its days still starts Runs: nothing to warn of then.
+      if (overview.cycle === null || new Date(overview.cycle.endsAt).getTime() <= Date.now()) return null;
+      return `The trial ends on ${ends}. Subscribe to a plan to keep agents working after it.`;
     case "past_due":
       return `A payment failed${since ? ` on ${since}` : ""}. Update the card in the billing portal before the grace period ends.`;
     case "held":

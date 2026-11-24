@@ -30,6 +30,7 @@ const ACTIVE: BillingOverviewResponse = {
     reservedMillicredits: 5_000,
     cycleGrantedMillicredits: 10_000_000,
     cycleUsedMillicredits: 2_500_000,
+    coversNewRun: true,
   },
   grants: [
     {
@@ -53,7 +54,13 @@ const INTERNAL: BillingOverviewResponse = {
   status: "active",
   cycle: null,
   pastDueSince: null,
-  credits: { availableMillicredits: 0, reservedMillicredits: 0, cycleGrantedMillicredits: 0, cycleUsedMillicredits: 0 },
+  credits: {
+    availableMillicredits: 0,
+    reservedMillicredits: 0,
+    cycleGrantedMillicredits: 0,
+    cycleUsedMillicredits: 0,
+    coversNewRun: true,
+  },
   grants: [],
   storage: { storedFileBytes: 0, storedFileBytesLimit: null, indexedChunks: 0, indexedChunksLimit: null },
   payments: null,
@@ -231,13 +238,20 @@ it("a running Trial says when it ends and that a plan keeps the agents working",
   expect(screen.getByRole("button", { name: "Subscribe to Starter" })).toBeEnabled();
 });
 
-// fails if: a Trial over, by its credits or by its 30 days, does not warn that new runs stopped and point to the
-// plans (#1352)
+// fails if: a Trial whose credits no longer cover a new Run, by what is left or by its 30 days, does not warn that new
+// runs stopped and point to the plans, even with credits left below a Run's reservation (#1352, ADR-0157)
 it.each<[string, BillingOverviewResponse]>([
-  ["its credits ran out", { ...TRIAL, credits: { ...TRIAL.credits, availableMillicredits: 0 } }],
+  [
+    "its credits no longer cover a Run",
+    { ...TRIAL, credits: { ...TRIAL.credits, availableMillicredits: 1_000, coversNewRun: false } },
+  ],
   [
     "its days are over",
-    { ...TRIAL, cycle: { startedAt: "2026-12-10T09:00:00.000Z", endsAt: "2027-01-09T09:00:00.000Z" } },
+    {
+      ...TRIAL,
+      cycle: { startedAt: "2026-12-10T09:00:00.000Z", endsAt: "2027-01-09T09:00:00.000Z" },
+      credits: { ...TRIAL.credits, coversNewRun: false },
+    },
   ],
 ])("a Trial over because %s warns that agents stopped and offers the plans", async (_, overview) => {
   renderBilling({ "/api/billing": ok(overview) });
@@ -246,4 +260,19 @@ it.each<[string, BillingOverviewResponse]>([
     "The trial is over, so agents can't start new runs. Subscribe to a plan to continue.",
   );
   expect(screen.getByRole("button", { name: "Subscribe to Starter" })).toBeEnabled();
+});
+
+// fails if: a Trial past its days, while billing is not enforced (new Runs still start), says agents stopped (#1352)
+it("a Trial past its days whose credits still cover a Run, in shadow, warns of nothing", async () => {
+  renderBilling({
+    "/api/billing": ok({
+      ...TRIAL,
+      cycle: { startedAt: "2026-12-10T09:00:00.000Z", endsAt: "2027-01-09T09:00:00.000Z" },
+      credits: { ...TRIAL.credits, availableMillicredits: 0 },
+    }),
+  });
+
+  expect(await screen.findByRole("heading", { name: "Subscribe to a plan" })).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByText(/^The trial/)).toBeNull();
 });
