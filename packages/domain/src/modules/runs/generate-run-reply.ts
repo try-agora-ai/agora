@@ -335,7 +335,11 @@ async function generate(
         steps.onProgress();
         input.onProgress();
       },
-      onModelTiming: steps.onModelTiming,
+      onModelTiming: (event) => {
+        // #1321: a request in flight is the call a dead worker or an abort leaves without usage.
+        if (event === "request") recorder?.request();
+        return steps.onModelTiming(event);
+      },
       tools,
       ...(resume !== undefined && {
         resume: {

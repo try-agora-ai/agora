@@ -1,13 +1,13 @@
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
-import { makeTestDeps } from "../../testing/deps.ts";
+import { makeTestDeps, unreachableDb } from "../../testing/deps.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
 import { roomWithAgent } from "../../testing/runs.ts";
 import { listRunUsageEvents, recordRunCallUsage } from "../billing/index.ts";
 import { generateRunReply } from "./generate-run-reply.ts";
 import { listWorkspaceRuns } from "./list-workspace-runs.ts";
 import { queueRuns } from "./queue-runs.ts";
-import { recordLostRunCalls } from "./run-usage-events.ts";
+import { attemptUsageRecorder, pendingCallsOf, recordLostRunCalls } from "./run-usage-events.ts";
 
 // #1321 (ADR-0148): a usage event per call to the model of a Run, written by the model's turn as each call ends.
 
@@ -152,29 +152,51 @@ it("no word of the conversation or of the reply reaches a usage event or the log
   expect(JSON.stringify(deps.logger.lines)).not.toContain(canary);
 });
 
-// fails if: the call a dead worker left open is lost, a call it had recorded is recorded again, or reading its
+/** A call's usage as the runtime reports it. */
+const knownUsageOfRuntime = {
+  inputTokens: 1000,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 0,
+  outputTokens: 100,
+  totalTokens: 1100,
+  costUsd: 0.003,
+  billingPath: "api" as const,
+  priceVersion: "2026-11-24",
+};
+
+const knownUsage = {
+  known: true as const,
+  inputTokens: 1000,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 0,
+  outputTokens: 100,
+  reasoningTokens: 0,
+  costMicroUsd: 3000,
+  priceVersion: "2026-11-24",
+  billingPath: "api" as const,
+};
+
+// fails if: the request a dead worker left in flight is lost, a call it had recorded is recorded again, or reading its
 // heartbeat twice (the next attempt and the Run's end) records the open call twice
-it("the calls a dead worker's attempt left are recorded unknown once, beside the ones it had recorded", async () => {
+it("the request a dead worker's attempt left in flight is recorded unknown once, beside the calls it had recorded", async () => {
   const deps = makeTestDeps();
   const { owner, roomId, agentId, runId } = await queuedRun(deps);
   const facts = { runId, agentId, roomId, requestedBy: owner.userId, model: "test-small", multiplier: 3 };
-  const knownUsage = {
-    known: true as const,
-    inputTokens: 1000,
-    cacheReadTokens: 0,
-    cacheWriteTokens: 0,
-    outputTokens: 100,
-    reasoningTokens: 0,
-    costMicroUsd: 3000,
-    priceVersion: "2026-11-24",
-    billingPath: "api" as const,
-  };
-  // The dead attempt recorded its first call; the write of the second died with it; the third was open.
+  // The dead attempt recorded its first call; the write of the second died with it; the third was in flight.
   await recordRunCallUsage(deps, owner, { ...facts, attempt: "wf:1:1", call: 1, usage: knownUsage });
-  const lost = { runId, attempt: "wf:1:1", calls: 2, nextInputTokens: 2500, multiplier: 3 };
+  const lost = {
+    runId,
+    attempt: "wf:1:1",
+    calls: 2,
+    nextInputTokens: 2500,
+    requestOpen: true,
+    pending: [],
+    workerDied: true,
+    multiplier: 3,
+  };
 
-  expect(await recordLostRunCalls(deps, owner, lost)).toBe(2);
-  expect(await recordLostRunCalls(deps, owner, lost)).toBe(0);
+  expect(await recordLostRunCalls(deps, owner, lost)).toEqual({ known: 0, unknown: 2 });
+  expect(await recordLostRunCalls(deps, owner, lost)).toEqual({ known: 0, unknown: 0 });
 
   expect(await listRunUsageEvents(deps, owner, { runId })).toMatchObject([
     { callIndex: 1, usageKnown: true, inputTokens: 1000, costMicroUsd: 3000 },
@@ -183,14 +205,111 @@ it("the calls a dead worker's attempt left are recorded unknown once, beside the
   ]);
 });
 
+// fails if: a worker that died between two requests (a tool running, the context being read, the reply being
+// finished) gets an event for a call the provider never received (review of #1321, round 1)
+it("a worker that died with no request in flight leaves no event for a call that never happened", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, runId } = await queuedRun(deps);
+  const facts = { runId, agentId, roomId, requestedBy: owner.userId, model: "test-small", multiplier: 3 };
+  await recordRunCallUsage(deps, owner, { ...facts, attempt: "wf:1:1", call: 1, usage: knownUsage });
+
+  await recordLostRunCalls(deps, owner, {
+    runId,
+    attempt: "wf:1:1",
+    calls: 1,
+    nextInputTokens: 2500,
+    requestOpen: false,
+    pending: [],
+    workerDied: true,
+    multiplier: 3,
+  });
+
+  expect(await listRunUsageEvents(deps, owner, { runId })).toMatchObject([{ callIndex: 1, usageKnown: true }]);
+});
+
+// fails if: a call whose event failed to write is recorded by the retry under another key, or as unknown, so the paid
+// call of the first attempt has no event and the events add up to less than the Run's cost (review of #1321, round 1)
+it("a call whose write failed is recorded later under its own key, with the usage it had", async () => {
+  const deps = makeTestDeps();
+  const { owner, runId } = await queuedRun(deps);
+  const states: Array<{ pending: unknown[] }> = [];
+  // The Postgres is down for the write of the attempt's only call, and back for what comes after.
+  const failing = attemptUsageRecorder(
+    { ...deps, db: unreachableDb() },
+    owner,
+    { runId, agentId: "", roomId: "", requestedBy: owner.userId, model: "test-small" },
+    { attempt: "wf:1:1", multiplier: 3, onCalls: (state) => states.push(state) },
+    500,
+  );
+  failing.request();
+  failing.known({ ...knownUsageOfRuntime, costUsd: 0.003 });
+  await expect(failing.settled()).rejects.toThrow();
+  const last = states.at(-1);
+  expect(last).toMatchObject({ calls: 1, requestOpen: false, pending: [{ call: 1, usage: { known: true } }] });
+
+  // What the attempt's last heartbeat carries, read back as Temporal hands it over; its turn ended, its worker alive.
+  const pending = pendingCallsOf(JSON.parse(JSON.stringify(last?.pending)));
+  expect(
+    await recordLostRunCalls(deps, owner, {
+      runId,
+      attempt: "wf:1:1",
+      calls: 1,
+      nextInputTokens: 0,
+      requestOpen: false,
+      pending,
+      workerDied: false,
+      multiplier: 3,
+    }),
+  ).toEqual({ known: 1, unknown: 0 });
+
+  expect(await listRunUsageEvents(deps, owner, { runId })).toMatchObject([
+    {
+      callIndex: 1,
+      usageKnown: true,
+      inputTokens: 1000,
+      outputTokens: 100,
+      costMicroUsd: 3000,
+      billingPath: "api",
+      idempotencyKey: `run_${runId}:attempt:wf:1:1:call:1`,
+    },
+  ]);
+});
+
+// fails if: an abort while no request is in flight (a tool running) is recorded as a call whose usage never arrived
+it("an abort between two requests records no call", async () => {
+  const deps = makeTestDeps();
+  const { owner, runId } = await queuedRun(deps);
+  const recorder = attemptUsageRecorder(
+    deps,
+    owner,
+    { runId, agentId: "", roomId: "", requestedBy: owner.userId, model: "test-small" },
+    { attempt: "wf:1:1", multiplier: 3 },
+    500,
+  );
+
+  recorder.aborted();
+  await recorder.settled();
+
+  expect(await listRunUsageEvents(deps, owner, { runId })).toEqual([]);
+});
+
 // fails if: the lost calls of one workspace's Run can be recorded through another workspace
 it("another workspace records no lost call of a Run that is not its own", async () => {
   const deps = makeTestDeps();
   const acme = await queuedRun(deps);
   const { owner: globex } = await roomWithAgent(deps, linus);
-  const lost = { runId: acme.runId, attempt: "wf:1:1", calls: 0, nextInputTokens: 10, multiplier: 3 };
+  const lost = {
+    runId: acme.runId,
+    attempt: "wf:1:1",
+    calls: 0,
+    nextInputTokens: 10,
+    requestOpen: true,
+    pending: [],
+    workerDied: true,
+    multiplier: 3,
+  };
 
-  expect(await recordLostRunCalls(deps, globex, lost)).toBe(0);
+  expect(await recordLostRunCalls(deps, globex, lost)).toEqual({ known: 0, unknown: 0 });
 
   expect(await listRunUsageEvents(deps, acme.owner, { runId: acme.runId })).toEqual([]);
   expect(await listRunUsageEvents(deps, globex, { runId: acme.runId })).toEqual([]);

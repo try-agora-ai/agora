@@ -40,7 +40,7 @@ export { readRunReplyText } from "./run-reply-text.ts";
 export { runSpentSoFar } from "./run-spent.ts";
 export { readRunStart } from "./run-start.ts";
 export { takeRunSteering } from "./run-steering.ts";
-export { recordLostRunCalls } from "./run-usage-events.ts";
+export { pendingCallsOf, recordLostRunCalls } from "./run-usage-events.ts";
 export { findRunsOfRequests, hasRequestedRun, type RunOutcome, type RunStatusValue } from "./runs.repo.ts";
 export { startRunWorking } from "./start-run-working.ts";
 export { stopRun } from "./stop-run.ts";

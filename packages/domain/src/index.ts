@@ -52,7 +52,6 @@ export {
   restoreAgent,
   saveModelSettings,
 } from "./modules/agents/index.ts";
-export { listRunUsageEvents, runUsageProfile } from "./modules/billing/index.ts";
 export {
   adjustCredits,
   CREDIT_GRANT_KINDS,
@@ -61,6 +60,8 @@ export {
   expireDueCredits,
   findCreditBalance,
   grantCredits,
+  listRunUsageEvents,
+  runUsageProfile,
 } from "./modules/billing/index.ts";
 export {
   type CallListing,
@@ -384,6 +385,7 @@ export {
   listWaitingOnYou,
   listWorkspaceRuns,
   type PendingAction,
+  pendingCallsOf,
   postMessageAndRequestRuns,
   postRunReply,
   proposeCreation,

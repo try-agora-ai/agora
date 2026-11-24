@@ -275,7 +275,7 @@ export class FakeAgentRuntime implements AgentRuntime {
       afterModelCall,
       mayCallModelAgain,
       onProgress,
-      onModelTiming: _timing,
+      onModelTiming,
       takeSteering,
       onUnpostedText,
       tools = [],
@@ -297,6 +297,8 @@ export class FakeAgentRuntime implements AgentRuntime {
     // As pi does: the callback hears each call as it ends, and a no stops the loop before the next one.
     const callModel = (count: number, usage: AgentUsage): number => {
       for (let made = 1; made <= count; made++) {
+        // As pi: each request to the provider is told as it starts (#1321).
+        onModelTiming?.("request");
         this.modelCalls++;
         for (const notify of this.modelCalled) notify();
         if (!afterModelCall(usage) && made < count) return made;
@@ -316,6 +318,7 @@ export class FakeAgentRuntime implements AgentRuntime {
         const tool = tools.find((offered) => offered.name === call.tool);
         if (!tool) throw new Error(`FakeAgentRuntime: the tool ${call.tool} was not offered`);
         await call.before?.();
+        onModelTiming?.("request");
         this.modelCalls++;
         for (const notify of this.modelCalled) notify();
         if (!afterModelCall(step.usage)) return { kind: "stopped", usage: times(step.usage, index + 1) };
@@ -330,6 +333,7 @@ export class FakeAgentRuntime implements AgentRuntime {
       const tool = tools.find((offered) => offered.name === step.tool);
       if (!tool) throw new Error(`FakeAgentRuntime: the tool ${step.tool} was not offered`);
       await step.before?.();
+      onModelTiming?.("request");
       this.modelCalls++;
       for (const notify of this.modelCalled) notify();
       if (!afterModelCall(step.usage)) return { kind: "stopped", usage: step.usage };
@@ -370,6 +374,8 @@ export class FakeAgentRuntime implements AgentRuntime {
       return { kind: "finished", text: step.write(resume.result), usage: step.usage };
     }
     if (step.kind === "endless") callModel(step.calls, step.usage);
+    // #1321: the request that never ends is in flight until the abort.
+    if (step.kind === "endless" || step.kind === "gated" || step.kind === "streaming") onModelTiming?.("request");
     const aborted = new Promise<"aborted">((resolve) => {
       if (signal.aborted) resolve("aborted");
       signal.addEventListener("abort", () => resolve("aborted"), { once: true });

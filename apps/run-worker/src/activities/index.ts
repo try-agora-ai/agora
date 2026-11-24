@@ -21,6 +21,7 @@ import {
   isAgentRuntimeFailureReason,
   type OutputChecker,
   type PendingAction,
+  pendingCallsOf,
   postRunReply,
   type ResumedReply,
   type RetrievedSource,
@@ -131,6 +132,8 @@ type Heartbeat = RunSpent & {
   attempt?: string | undefined;
   calls: number;
   nextInputTokens: number;
+  requestOpen: boolean;
+  pending: ReturnType<typeof pendingCallsOf>;
 };
 
 /**
@@ -623,12 +626,15 @@ function heartbeatOf(details: unknown): Heartbeat {
     attempt: typeof attempt === "string" && attempt !== "" ? attempt : undefined,
     calls: value("calls"),
     nextInputTokens: value("nextInputTokens"),
+    requestOpen: field("requestOpen") === true,
+    pending: pendingCallsOf(field("pending")),
   };
 }
 
 /**
- * #1321 (ADR-0148): the usage events of the calls the attempt that kept `heartbeat` left open, when its worker died:
- * recorded once, whether the next attempt or the Run's end reads it first.
+ * #1321 (ADR-0148): the usage events the attempt that kept `heartbeat` could not record: the writes it did not see
+ * committed, and, when its worker died with the turn open, the request it left in flight. Recorded once, whether the
+ * next attempt or the Run's end reads it first.
  */
 async function recordLostCalls(
   deps: ActivityDeps,
@@ -636,15 +642,21 @@ async function recordLostCalls(
   request: RunRequest,
   heartbeat: Heartbeat,
 ): Promise<void> {
-  if (!heartbeat.callOpen || heartbeat.attempt === undefined) return;
+  if (heartbeat.attempt === undefined) return;
+  if (!heartbeat.callOpen && heartbeat.pending.length === 0) return;
   const recorded = await recordLostRunCalls(deps, authOf(request), {
     runId: request.runId,
     attempt: heartbeat.attempt,
     calls: heartbeat.calls,
     nextInputTokens: heartbeat.nextInputTokens,
+    requestOpen: heartbeat.requestOpen,
+    pending: heartbeat.pending,
+    // `stopped()` closes the turn in the last heartbeat of an attempt that ended; still open, its worker died.
+    workerDied: heartbeat.callOpen,
     multiplier: settings.billingMultiplier,
   });
-  for (let each = 0; each < recorded; each++) recordUsageEvent("run", false);
+  for (let each = 0; each < recorded.known; each++) recordUsageEvent("run", true);
+  for (let each = 0; each < recorded.unknown; each++) recordUsageEvent("run", false);
 }
 
 /**
@@ -718,7 +730,12 @@ async function modelTurn(
   let spentAt = deps.clock.now().getTime();
   let callOpen = false;
   const attempt = attemptOf(context);
-  let attemptCalls = { calls: 0, nextInputTokens: 0 };
+  let attemptCalls: Pick<Heartbeat, "calls" | "nextInputTokens" | "requestOpen" | "pending"> = {
+    calls: 0,
+    nextInputTokens: 0,
+    requestOpen: false,
+    pending: [],
+  };
   const details = (now: RunSpent): Heartbeat => ({ ...now, unknownUsageCalls, callOpen, attempt, ...attemptCalls });
   // A call to the model can outlast many beats without telling `onSpent`: each beat adds the time worked since
   // the last `spent`, so a worker that dies in the middle of the call does not give it back (ADR-0036).
