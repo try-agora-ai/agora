@@ -99,3 +99,32 @@ export async function usageCostBySource(
 ): Promise<Array<{ source: UsageSource; events: number; costMicroUsd: number; millicredits: number }>> {
   return selectUsageBySource(deps.db, scope, input.since);
 }
+
+/**
+ * #1338: each call to the model an assist made, a usage event of the workspace, keyed by the ask's own id: an ask is
+ * taken from Valkey once, so its calls are written once. `room`, the Room of a draft's rewrite.
+ */
+export async function recordAssistUsage(
+  deps: Pick<Deps, "db" | "clock" | "logger" | "billing">,
+  ask: { workspaceId: string; userId: string; requestId: string; roomId?: string | undefined },
+  calls: { model: string | null; used: AgentUsage[] },
+): Promise<void> {
+  const { model, used } = calls;
+  if (model === null) return;
+  for (const [index, usage] of used.entries()) {
+    await recordModelUsage(
+      deps,
+      { workspaceId: ask.workspaceId },
+      {
+        source: "assist",
+        subject: `user_${ask.userId}`,
+        attempt: ask.requestId,
+        call: index + 1,
+        model,
+        usage,
+        requestedBy: ask.userId,
+        roomId: ask.roomId,
+      },
+    );
+  }
+}

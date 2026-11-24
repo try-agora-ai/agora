@@ -149,7 +149,7 @@ function checked(suggestions: unknown[], choices: Choices): { kept: Suggestion[]
  * may choose. Nothing is saved, and neither the draft, the conversation nor the answer is logged (ADR-0014).
  */
 export async function assistAgent(
-  deps: Pick<Deps, "db" | "logger" | "redis" | "clock" | "modelProviders" | "agentAssistant">,
+  deps: Pick<Deps, "db" | "billing" | "logger" | "redis" | "clock" | "modelProviders" | "agentAssistant">,
   auth: AuthContext,
   input: AssistInput,
 ): Promise<Result<{ text: string; suggestions: Suggestion[] }, AssistError>> {

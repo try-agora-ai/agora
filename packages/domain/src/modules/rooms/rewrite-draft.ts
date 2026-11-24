@@ -5,6 +5,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findAssistantModel } from "../agents/index.ts";
+import { hasModelCredits } from "../billing/index.ts";
 import { canRewriteDraft } from "../policy/index.ts";
 import { DRAFT_TTL_SECONDS, draftKey, rewriteKey } from "./draft-rewrites.ts";
 import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
@@ -20,14 +21,16 @@ type RewriteError =
   | { code: "not_a_member" }
   | { code: "room_archived" }
   | { code: "rate_limited"; retryAfterSeconds: number }
-  | { code: "draft_rewrite_unavailable" };
+  | { code: "draft_rewrite_unavailable" }
+  /** #1338: the workspace is out of credits with the billing switch on. */
+  | { code: "out_of_credits" };
 
 /**
  * Who may write in the Room has the workspace's model rewrite a draft of it, in `style`. The draft goes to Valkey for
  * two minutes under a new id, the Run Worker rewrites it there, and the rewrite comes back; neither stays nor is logged.
  */
 export async function rewriteDraft(
-  deps: Pick<Deps, "db" | "logger" | "redis" | "clock" | "modelProviders" | "draftRewriter">,
+  deps: Pick<Deps, "db" | "billing" | "logger" | "redis" | "clock" | "modelProviders" | "draftRewriter">,
   auth: AuthContext,
   input: { roomId: string; text: string; style: DraftRewriteStyle },
 ): Promise<Result<{ text: string }, RewriteError>> {
@@ -43,6 +46,11 @@ export async function rewriteDraft(
   if (model === undefined) {
     deps.logger.info("draft rewrite", { ...ids, outcome: "no_model" });
     return err({ code: "draft_rewrite_unavailable" });
+  }
+  // #1338: the rewrite's call is billed to the workspace; out of credits, it is refused before the model is asked.
+  if (!(await hasModelCredits(deps, auth))) {
+    deps.logger.info("draft rewrite", { ...ids, outcome: "out_of_credits" });
+    return err({ code: "out_of_credits" });
   }
   const ask = {
     workspaceId: auth.workspaceId,

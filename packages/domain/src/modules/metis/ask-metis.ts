@@ -3,6 +3,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
+import { hasModelCredits } from "../billing/index.ts";
 import type { RunSkill } from "../library/index.ts";
 import { ASK_TTL_SECONDS, answerKey, askKey } from "./agent-assists.ts";
 import { METIS_PLATFORM_SKILLS } from "./platform-skills.ts";
@@ -23,7 +24,9 @@ export const metisSkills = (entries: ReadonlyArray<{ skill: RunSkill }> = METIS_
 export type AssistError =
   | { code: "not_found" }
   | { code: "rate_limited"; retryAfterSeconds: number }
-  | { code: "agent_assist_unavailable" };
+  | { code: "agent_assist_unavailable" }
+  /** #1338: the workspace is out of credits with the billing switch on. */
+  | { code: "out_of_credits" };
 
 /** How many times a person asks Metis in a minute, at most, in both editors together, as the draft's rewrite. */
 const PER_MINUTE = 10;
@@ -70,7 +73,7 @@ async function answerOf(reply: string): Promise<{ text: string; suggestions: unk
  * choose. Without a model, or with no answer in time, `agent_assist_unavailable`.
  */
 export async function askModel(
-  deps: Pick<Deps, "logger" | "redis" | "clock" | "agentAssistant">,
+  deps: Pick<Deps, "db" | "billing" | "logger" | "redis" | "clock" | "agentAssistant">,
   auth: AuthContext,
   log: AskLog,
   input: { model: string | undefined; systemPrompt: string; messages: string[] },
@@ -78,6 +81,11 @@ export async function askModel(
   if (input.model === undefined) {
     deps.logger.info("metis assist", { ...log, outcome: "no_model" });
     return err({ code: "agent_assist_unavailable" });
+  }
+  // #1338: the assist's calls are billed to the workspace; out of credits, it is refused before the model is asked.
+  if (!(await hasModelCredits(deps, auth))) {
+    deps.logger.info("metis assist", { ...log, outcome: "out_of_credits" });
+    return err({ code: "out_of_credits" });
   }
   const ask = { workspaceId: auth.workspaceId, userId: auth.userId, requestId: uuidv7(deps.clock.now()) };
   const stored = JSON.stringify({ model: input.model, systemPrompt: input.systemPrompt, messages: input.messages });

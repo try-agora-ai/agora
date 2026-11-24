@@ -44,7 +44,7 @@ export async function maintainRoomMemory(
     throughSeq: number;
     signal?: AbortSignal;
     /** #1338: the Temporal attempt of the step, the key of its calls' usage events. */
-    attempt?: string;
+    attempt?: string | undefined;
   },
 ) {
   const { roomId } = actor;

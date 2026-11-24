@@ -70,9 +70,11 @@ export {
   PLAN_CATALOG,
   PLANS,
   receivePaymentEvent,
+  recordAssistUsage,
   runUsageProfile,
   setWorkspacePlan,
   startPlanCheckout,
+  usageCostBySource,
 } from "./modules/billing/index.ts";
 export {
   type CallListing,

@@ -1,7 +1,8 @@
 import { type DraftRewriteStyle, StoredDraftRewrite } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
-import type { AgentRuntime } from "../../ports/agent-runtime.ts";
+import type { AgentRuntime, AgentUsage } from "../../ports/agent-runtime.ts";
 import type { DraftRewriteAsk } from "../../ports/draft-rewriter.ts";
+import type { AssistCalls } from "../metis/index.ts";
 
 // #709 (d), ADR-0084: the Run Worker's half of a draft's rewrite. The draft and the rewrite pass by Valkey under ids,
 // for a short time; neither goes to Temporal's history nor to a log.
@@ -33,11 +34,12 @@ const STYLES: Record<DraftRewriteStyle, string> = {
 export async function writeDraftRewrite(
   deps: Pick<Deps, "redis"> & { agentRuntime: AgentRuntime },
   ask: DraftRewriteAsk,
-): Promise<void> {
+): Promise<AssistCalls> {
   const stored = await deps.redis.take(draftKey(ask));
-  if (stored === null) return;
+  if (stored === null) return { model: null, used: [] };
   const draft = StoredDraftRewrite.parse(JSON.parse(stored));
   let reply: Awaited<ReturnType<AgentRuntime["reply"]>>;
+  const used: AgentUsage[] = [];
   try {
     reply = await deps.agentRuntime.reply({
       workspaceId: ask.workspaceId,
@@ -45,16 +47,21 @@ export async function writeDraftRewrite(
       messages: [draft.text],
       model: draft.model,
       signal: AbortSignal.timeout(MODEL_DEADLINE_MS),
-      afterModelCall: () => true,
+      afterModelCall: (usage) => {
+        used.push(usage);
+        return true;
+      },
       mayCallModelAgain: () => false,
       onProgress: () => undefined,
     });
   } catch {
     // ADR-0014: the error is not kept, since the provider's message may quote the draft; no rewrite is left.
-    return;
+    return { model: draft.model, used };
   }
   const text = reply.kind === "finished" ? reply.text.trim() : "";
   // The API leaves an empty mark where the rewrite goes while it waits, and takes it when it stops waiting: a rewrite
   // that comes later finds no mark and is not left behind. An empty rewrite leaves the mark as it was: no rewrite.
   await deps.redis.replaceExpiring(rewriteKey(ask), text, DRAFT_TTL_SECONDS);
+  // #1338: the rewrite's call, an assist of the workspace, billed as Metis's are.
+  return { model: draft.model, used };
 }

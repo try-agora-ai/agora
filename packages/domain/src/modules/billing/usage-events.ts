@@ -91,8 +91,8 @@ export async function recordRunCallUsage(
   return recorded;
 }
 
-/** #1321: a usage event as the domain reads it. */
-export type UsageEvent = Omit<UsageEventRow, "workspaceId" | "createdAt">;
+/** #1321: a usage event of a Run as the domain reads it. */
+export type UsageEvent = Omit<UsageEventRow, "workspaceId" | "createdAt" | "callIndex"> & { callIndex: number };
 
 /** #1321: the usage events of one Run of the workspace, in the order they happened; none for a Run of another. */
 export async function listRunUsageEvents(
@@ -101,7 +101,11 @@ export async function listRunUsageEvents(
   input: { runId: string },
 ): Promise<UsageEvent[]> {
   const rows = await selectRunUsageEvents(deps.db, scope, input.runId);
-  return rows.map(({ workspaceId: _workspace, createdAt: _created, ...event }) => event);
+  // `usage_event_run_shape_check`: a Run's event always has its call's position.
+  return rows.map(({ workspaceId: _workspace, createdAt: _created, ...event }) => ({
+    ...event,
+    callIndex: event.callIndex ?? 0,
+  }));
 }
 
 /**

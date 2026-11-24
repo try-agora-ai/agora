@@ -79,7 +79,7 @@ function checked(suggestions: unknown[], tools: Map<string, string>): { kept: Sk
  * answered as for nothing there. Nothing is saved, and neither the draft, the conversation nor the answer is logged.
  */
 export async function assistSkill(
-  deps: Pick<Deps, "db" | "logger" | "redis" | "clock" | "modelProviders" | "agentAssistant">,
+  deps: Pick<Deps, "db" | "billing" | "logger" | "redis" | "clock" | "modelProviders" | "agentAssistant">,
   auth: AuthContext,
   input: { draft: Draft; messages: Array<{ from: "person" | "metis"; text: string }> },
 ): Promise<Result<{ text: string; suggestions: SkillSuggestion[] }, AssistError>> {

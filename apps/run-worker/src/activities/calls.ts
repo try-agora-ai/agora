@@ -1,5 +1,6 @@
 import type { CallSessionStart } from "@agora/contracts";
 import { type CallTurn, giveUpCallRun, speakCallReply, takeCallTurn, writeCallNotes } from "@agora/domain";
+import { currentAttempt } from "./attempt.ts";
 import type { ActivityDeps } from "./index.ts";
 
 /**
@@ -7,7 +8,7 @@ import type { ActivityDeps } from "./index.ts";
  * goes into the workflow's history (ADR-0014), only ids, seqs and what to do next.
  */
 type CallActivities = {
-  writeCallNotes(input: CallSessionStart): Promise<{ status: "written" | "already" | "skipped" }>;
+  writeCallNotes(input: CallSessionStart): ReturnType<typeof writeCallNotes>;
   takeCallTurn(
     input: CallSessionStart & { seq: number | null; mayStart: boolean; people?: string[] },
   ): Promise<CallTurn>;
@@ -18,16 +19,22 @@ type CallActivities = {
 };
 
 export function createCallActivities(
-  deps: Pick<ActivityDeps, "db" | "redis" | "clock" | "logger" | "runLauncher" | "messageAttachments" | "calls">,
+  deps: Pick<
+    ActivityDeps,
+    "db" | "redis" | "clock" | "logger" | "runLauncher" | "messageAttachments" | "calls" | "billing"
+  >,
 ): CallActivities {
   return {
     async writeCallNotes(input: CallSessionStart) {
-      return writeCallNotes(deps, input);
+      // #1338: the step's attempt keys the notes' usage event.
+      const attempt = currentAttempt();
+      return writeCallNotes(deps, { ...input, ...(attempt && { attempt }) });
     },
     async takeCallTurn(
       input: CallSessionStart & { seq: number | null; mayStart: boolean; people?: string[] },
     ): Promise<CallTurn> {
-      return takeCallTurn(deps, input);
+      const attempt = currentAttempt();
+      return takeCallTurn(deps, { ...input, ...(attempt && { attempt }) });
     },
     async speakCallReply(input: CallSessionStart & { callAgentId: string; runId: string; replyBy: number }) {
       return speakCallReply(deps, input);

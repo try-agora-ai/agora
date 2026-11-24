@@ -41,6 +41,12 @@ const REWRITE_PROBLEMS: Record<RewriteErrorCode, ProblemInput<ContentfulStatusCo
     title: "Rewrite unavailable",
     detail: "The draft could not be rewritten now. Try again in a moment.",
   },
+  out_of_credits: {
+    status: 402,
+    code: "out_of_credits",
+    title: "Out of credits",
+    detail: "This workspace is out of credits. Add credits to rewrite with AI again.",
+  },
 };
 
 /**
