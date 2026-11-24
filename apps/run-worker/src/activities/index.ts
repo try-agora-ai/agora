@@ -350,19 +350,23 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
 
     /**
      * The run works, and the Room sees its agent writing. #387: a run a person removed from the queue never works, and
-     * fails this step with `RUN_REMOVED_FROM_QUEUE`, which a workflow from `STOP_PATCH` on reads as its end.
+     * fails this step with `RUN_REMOVED_FROM_QUEUE`, which a workflow from `STOP_PATCH` on reads as its end. #1369
+     * (ADR-0164): with as many Runs of the workspace working as its limit allows, the run stays queued and the step
+     * answers `waiting`; the workflow asks again later. A run that became working answers nothing, as before.
      */
-    async markRunWorking(request: RunRequest): Promise<void> {
+    async markRunWorking(request: RunRequest): Promise<{ waiting: true } | undefined> {
       const moved = await startRunWorking(deps, authOf(request), { runId: request.runId });
       // Neither comes right on another try: the run is gone from the workspace, or a step ran out of order.
       if (!moved.ok) throw ApplicationFailure.nonRetryable("The run could not become working", moved.error.code);
       if (moved.value.removed) {
         throw ApplicationFailure.nonRetryable("The run was removed from the queue", RUN_REMOVED_FROM_QUEUE);
       }
+      if (moved.value.waiting) return { waiting: true };
       // #383: its wait in the Room's schedule, counted once, when it first became working.
-      if (moved.value.resent) return;
+      if (moved.value.resent) return undefined;
       const start = await readRunStart(deps, authOf(request), request.runId);
       if (start) recordRunStarted(start);
+      return undefined;
     },
 
     /**

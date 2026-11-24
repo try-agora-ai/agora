@@ -1,16 +1,21 @@
 import {
+  AgentCreditCapBody,
+  AgentCreditCapParam,
+  type AgentCreditCapsResponse,
   AutoTopUpBody,
   type AutoTopUpResponse,
   type BillingOverviewResponse,
   type BillingPortalResponse,
   CheckoutReturnQuery,
   type CreditWarningResponse,
+  fromPublicId,
   PlanChangeBody,
   type PlanChangeResponse,
   PlanCheckoutBody,
   type PlanCheckoutResponse,
   TopUpCheckoutBody,
   type TopUpCheckoutResponse,
+  toPublicId,
 } from "@agora/contracts";
 import {
   changeWorkspacePlan,
@@ -18,8 +23,10 @@ import {
   findAutoTopUp,
   findCreditWarning,
   getBillingOverview,
+  listAgentCreditCaps,
   openBillingPortal,
   removeAutoTopUp,
+  setAgentCreditCap,
   setAutoTopUp,
   startPlanCheckout,
   startTopUpCheckout,
@@ -126,6 +133,35 @@ export const billingRoutes = (deps: Deps) =>
       const body: CreditWarningResponse = { threshold: result.value.threshold };
       return c.json(body, 200);
     })
+    // #1369 (ADR-0164): each agent's credit caps and what it spent, for an Owner (`canSeeBilling`); anyone else, 404.
+    .get("/agent-caps", async (c) => {
+      const result = await listAgentCreditCaps(deps, c.get("auth"));
+      if (!result.ok) return problem(c, { status: 404, code: "not_found", title: "Not found" });
+      const body: AgentCreditCapsResponse = {
+        agents: result.value.map((agent) => ({
+          agentId: toPublicId("agent", agent.agentId),
+          name: agent.name,
+          cap: agent.cap,
+          spentTodayCredits: agent.spentTodayCredits,
+          spentInCycleCredits: agent.spentInCycleCredits,
+        })),
+      };
+      return c.json(body, 200);
+    })
+    // #1369 (ADR-0164): an Owner sets an agent's caps (`canManageBilling`); anyone else, or another workspace's agent, 404.
+    .put(
+      "/agent-caps/:agentId",
+      validate("param", AgentCreditCapParam),
+      validate("json", AgentCreditCapBody),
+      async (c) => {
+        const set = await setAgentCreditCap(deps, c.get("auth"), {
+          agentId: fromPublicId("agent", c.req.valid("param").agentId) ?? "",
+          ...c.req.valid("json"),
+        });
+        if (!set.ok) return problem(c, { status: 404, code: "not_found", title: "Not found" });
+        return c.body(null, 204);
+      },
+    )
     .post("/checkout", validate("json", PlanCheckoutBody), async (c) => {
       const started = await startPlanCheckout(deps, c.get("auth"), {
         plan: c.req.valid("json").plan,

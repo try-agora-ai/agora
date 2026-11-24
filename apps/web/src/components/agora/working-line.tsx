@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils.ts";
 import { Avatar } from "./avatar.tsx";
 import { WorkingDots } from "./working-dots.tsx";
 
-type Limit = "step_limit" | "active_time_limit" | "cost_limit" | "credit_limit" | "plan_held";
+type Limit = "step_limit" | "active_time_limit" | "cost_limit" | "credit_limit" | "plan_held" | "agent_cap";
 
 /** #648: a place the line leads to, at its own address, opened in the app without reloading it. */
 type Destination = { href: string; open: () => void };
@@ -103,11 +103,18 @@ const OUT_OF_CREDITS = "can't start: this workspace is out of credits";
 /** #1349 (ADR-0152): the workspace's plan is held, its payment not made after the grace; nothing was posted. */
 const PLAN_HELD = "can't start: this workspace's plan is on hold, pending payment";
 
+/** #1369 (ADR-0164): the agent reached a usage limit whoever manages Billing set for it; nothing was posted. */
+const AGENT_CAP = "can't start: it reached its usage limit";
+
 /** The limits of billing, which say their own sentence in place of "couldn't respond", and none under it. */
-type BillingLimit = "credit_limit" | "plan_held";
-const BILLING_SENTENCE: Record<BillingLimit, string> = { credit_limit: OUT_OF_CREDITS, plan_held: PLAN_HELD };
+type BillingLimit = "credit_limit" | "plan_held" | "agent_cap";
+const BILLING_SENTENCE: Record<BillingLimit, string> = {
+  credit_limit: OUT_OF_CREDITS,
+  plan_held: PLAN_HELD,
+  agent_cap: AGENT_CAP,
+};
 const isBillingLimit = (limit: Limit | undefined): limit is BillingLimit =>
-  limit === "credit_limit" || limit === "plan_held";
+  limit === "credit_limit" || limit === "plan_held" || limit === "agent_cap";
 
 /**
  * #320: what the line says of each step, in place of "is writing…". Never what the tool was asked. #522 (ADR-0079, as

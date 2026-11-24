@@ -623,8 +623,9 @@ const runOf = { runId: RunId, agentId: AgentId, triggerSeq: z.number().int().pos
 const LimitReachedRun = z.strictObject({
   ...runOf,
   status: z.literal("limit_reached"),
-  // #1349 (ADR-0152): `plan_held`, refused at its admission because the workspace's plan is held.
-  reason: z.enum(["step_limit", "active_time_limit", "cost_limit", "credit_limit", "plan_held"]),
+  // #1349 (ADR-0152): `plan_held`, refused at its admission because the workspace's plan is held. #1369 (ADR-0164):
+  // `agent_cap`, refused at its admission because the agent reached a `hard` credit cap.
+  reason: z.enum(["step_limit", "active_time_limit", "cost_limit", "credit_limit", "plan_held", "agent_cap"]),
   requestedBy: UserId,
 });
 

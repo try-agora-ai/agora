@@ -15,6 +15,7 @@ export {
   findAgentVersionById,
   holdAgentRow,
   isAgoraAgent,
+  listAgentNames,
 } from "./agents.repo.ts";
 export { agent, agentVersion } from "./agents.schema.ts";
 export { archiveAgent } from "./archive-agent.ts";

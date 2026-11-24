@@ -1,4 +1,5 @@
 import {
+  AgentCreditCapsResponse,
   BillingOverviewResponse,
   BillingPortalResponse,
   CreditWarningResponse,
@@ -7,7 +8,7 @@ import {
   Problem,
   toPublicId,
 } from "@agora/contracts";
-import { adjustCredits, findCreditBalance, findWorkspacePlan, setWorkspacePlan } from "@agora/domain";
+import { adjustCredits, createAgent, findCreditBalance, findWorkspacePlan, setWorkspacePlan } from "@agora/domain";
 import {
   FAKE_PAYMENT_SIGNATURE,
   FakePaymentProvider,
@@ -391,4 +392,58 @@ it("GET /billing/warning gives an Owner and a Manager the share of the pool reac
   const refused = await warning(member.headers);
   expect(refused.status).toBe(404);
   expect(Problem.parse(await refused.json()).code).toBe("not_found");
+});
+
+// fails if: someone but the Owner reads or sets an agent's caps, a cap reaches another workspace's agent, a cap of zero
+// credits is accepted, or what was set is not what is read (#1369, ADR-0164)
+it("an Owner sets and reads an agent's credit caps; a Manager, a member and another workspace get 404", async () => {
+  const s = setup();
+  const owner = await ownerOfNewWorkspace(s.deps, ada);
+  const other = await ownerOfNewWorkspace(s.deps, linus, "Globex");
+  const manager = await personIn(s.deps, owner.auth.workspaceId, grace, "manager");
+  const member = await personIn(s.deps, owner.auth.workspaceId, bob, "member");
+  const atlas = await createAgent(s.deps, owner.auth, {
+    name: "Atlas",
+    description: "Summarizes the Room",
+    instructions: "Answer in one sentence.",
+    model: "test-small",
+  });
+  if (!atlas.ok) throw new Error(atlas.error.code);
+  const agentId = toPublicId("agent", atlas.value.id);
+  const put = (headers: Headers, body: unknown, id = agentId) =>
+    s.app.request(`/billing/agent-caps/${id}`, { method: "PUT", headers: asJson(headers), body: JSON.stringify(body) });
+  const cap = { mode: "hard", dailyCredits: 50, cycleCredits: null };
+
+  expect((await put(owner.headers, cap)).status).toBe(204);
+  for (const headers of [manager.headers, member.headers]) {
+    await expectJson(await put(headers, { ...cap, dailyCredits: 1 }), 404, Problem);
+    await expectJson(await s.app.request("/billing/agent-caps", { headers }), 404, Problem);
+  }
+  await expectJson(await put(other.headers, { ...cap, dailyCredits: 1 }), 404, Problem);
+  expect(
+    await expectJson(
+      await s.app.request("/billing/agent-caps", { headers: other.headers }),
+      200,
+      AgentCreditCapsResponse,
+    ),
+  ).toEqual({ agents: [] });
+  await expectJson(await put(owner.headers, { ...cap, dailyCredits: 0 }), 400, Problem);
+
+  expect(
+    await expectJson(
+      await s.app.request("/billing/agent-caps", { headers: owner.headers }),
+      200,
+      AgentCreditCapsResponse,
+    ),
+  ).toEqual({
+    agents: [
+      {
+        agentId,
+        name: "Atlas",
+        cap: { mode: "hard", dailyCredits: 50, cycleCredits: null },
+        spentTodayCredits: 0,
+        spentInCycleCredits: 0,
+      },
+    ],
+  });
 });

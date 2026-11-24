@@ -127,6 +127,14 @@ const STOP_PATCH = "stop-387";
 /** #387, review round 1: an old history still schedules its action after a stop during resumeAfterDecision. */
 const STOP_EFFECTS_PATCH = "stop-effects-387";
 
+/**
+ * #1369 (ADR-0164): with as many Runs of the workspace working as its limit allows, the run waits queued and asks
+ * again every `WORKSPACE_PLACE_CHECK`. The marker is written only when a run first waits: every other run keeps the
+ * history it had.
+ */
+const WORKSPACE_LIMIT_PATCH = "workspace-working-limit-1369";
+const WORKSPACE_PLACE_CHECK = "3 seconds";
+
 const approvalDecided = defineSignal<[string]>(APPROVAL_DECIDED_SIGNAL);
 const slotGranted = defineSignal<[park?: number]>(SLOT_GRANTED_SIGNAL);
 const stopSignal = defineSignal(STOP_RUN_SIGNAL);
@@ -539,8 +547,14 @@ async function runBefore305(request: RunRequest): Promise<RunEnd> {
  */
 async function startWorking(request: RunRequest, stops: boolean, locally = false): Promise<boolean> {
   try {
-    await (locally ? localStart.markRunWorking : markRunWorking)(request);
-    return true;
+    for (;;) {
+      const started = await (locally ? localStart.markRunWorking : markRunWorking)(request);
+      // A run that never waited writes no marker: its history is the one it had before #1369.
+      if (started?.waiting !== true || !patched(WORKSPACE_LIMIT_PATCH)) return true;
+      // Still queued: it asks again after a while. A person who removes it from the queue meanwhile is found by the
+      // next ask, which answers removed (the limit holds only a run still queued).
+      await sleep(WORKSPACE_PLACE_CHECK);
+    }
   } catch (error) {
     // Local activities return their ApplicationFailure directly; remote ones wrap it in ActivityFailure.
     const cause = error instanceof ActivityFailure ? error.cause : error;

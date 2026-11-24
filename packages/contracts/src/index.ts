@@ -33,6 +33,9 @@ export {
   WaitingOnYouResponse,
 } from "./attention.ts";
 export {
+  AgentCreditCapBody,
+  AgentCreditCapParam,
+  AgentCreditCapsResponse,
   AutoTopUpBody,
   AutoTopUpResponse,
   BillingOverviewResponse,

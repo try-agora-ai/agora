@@ -696,3 +696,39 @@ it("a Run refused for a held plan says the plan is on hold and leads who manages
   fireEvent.click(within(line).getByRole("link", { name: "Go to Billing" }));
   expect(opened).toEqual(["billing"]);
 });
+
+// fails if: a Run refused because its agent reached its credit cap says "couldn't respond" or the workspace is out of
+// credits, or does not lead who manages billing to Billing (#1369, ADR-0164)
+it("a Run refused for its agent's credit cap says the cap is reached and leads who manages billing to Billing", async () => {
+  const refused = {
+    ...failed,
+    payload: {
+      runId: RUN,
+      agentId: ATLAS,
+      triggerSeq: 1,
+      status: "limit_reached",
+      reason: "agent_cap",
+      requestedBy: BEA.id,
+    },
+  };
+  const opened: string[] = [];
+  roomOf(
+    BEA,
+    {
+      [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [request, refused], lastSeq: 2 } },
+      [`/api/rooms/${ROOM_ID}/runs/attention`]: {
+        status: 200,
+        body: {
+          runs: [{ ...refused.payload, canDismiss: true, canRetry: false, canSeeRun: false, canEditAgent: false }],
+        },
+      },
+    },
+    { onOpenBilling: () => opened.push("billing") },
+  );
+
+  const line = await noticeLine();
+
+  expect(line).toHaveTextContent(/^Atlas can't start: it reached its usage limitGo to BillingDismiss$/);
+  fireEvent.click(within(line).getByRole("link", { name: "Go to Billing" }));
+  expect(opened).toEqual(["billing"]);
+});

@@ -5,6 +5,7 @@ import type { Db } from "../../platform/db/create-db.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import type { BillingPath } from "../../ports/agent-runtime.ts";
+import { agentCapIn } from "./agent-credit-caps.ts";
 import { findCreditEntries, listCreditGrants, readCreditBalance, readWorkspacePlan } from "./billing.repo.ts";
 import {
   availableCreditsIn,
@@ -35,6 +36,11 @@ export type BillingEnforcement = {
   /** #1339 (ADR-0155): the multipliers of a call's minutes (ADR-0145), voice and meeting; 3 when left out. */
   multipliers?: { voice: number; meeting: number } | undefined;
   onUsageEvent?: ((source: UsageSource) => void) | undefined;
+  /**
+   * #1369 (ADR-0164): how many Runs of a workspace with a plan of its own work at once; the others wait queued. No
+   * limit when left out.
+   */
+  workspaceMaxWorkingRuns?: number | undefined;
 };
 
 type DebitDeps = Pick<Deps, "db" | "clock" | "logger" | "billing">;
@@ -72,15 +78,29 @@ async function spendGate(
   deps: Pick<Deps, "billing">,
   db: Db | Tx,
   scope: WorkspaceScope,
-): Promise<{ shadow: UsageDebitReason | null; held: boolean }> {
+): Promise<{ shadow: UsageDebitReason; held: false } | { shadow: null; held: boolean; cycleStartedAt: Date }> {
   if (deps.billing?.enforcement !== "on") return { shadow: "enforcement_off", held: false };
   const plan = await readWorkspacePlan(db, scope);
   if (plan === null || plan.plan === "internal") return { shadow: "internal_plan", held: false };
-  return { shadow: null, held: plan.status === "held" };
+  return { shadow: null, held: plan.status === "held", cycleStartedAt: plan.cycleStartedAt };
 }
 
-/** #1349: why a new Run is refused: out of credits, or a held plan (ADR-0152). */
-export type RunRefusal = "credit_limit" | "plan_held";
+/**
+ * #1369 (ADR-0164): how many Runs of the workspace may work at once, or `null` when nothing holds them: the switch
+ * off, the `internal` plan, or no limit configured.
+ */
+export async function workingRunLimitOf(deps: Pick<Deps, "db" | "billing">, scope: WorkspaceScope) {
+  const limit = deps.billing?.workspaceMaxWorkingRuns;
+  if (limit === undefined || (await shadowReason(deps, deps.db, scope)) !== null) return null;
+  return limit;
+}
+
+/**
+ * #1349: why the workspace starts no new Run: out of credits, or a held plan (ADR-0152). #1369 (ADR-0164): a Run is
+ * also refused when its agent reached a `hard` credit cap.
+ */
+export type WorkspaceRefusal = "credit_limit" | "plan_held";
+export type RunRefusal = WorkspaceRefusal | "agent_cap";
 
 /**
  * ADR-0151: debits one call of a Run, once, whoever writes its usage event (the attempt, or a reader of a dead worker's
@@ -210,12 +230,15 @@ export async function admitRunIn(
   tx: Tx,
   deps: Pick<Deps, "clock" | "logger" | "billing">,
   scope: WorkspaceScope,
-  input: { runId: string },
+  input: { runId: string; agentId: string },
 ): Promise<RunRefusal | null> {
   const gate = await spendGate(deps, tx, scope);
   if (!deps.billing || gate.shadow !== null) return null;
   // #1349 (ADR-0152): a held plan refuses before the balance, which may still have credits.
   if (gate.held) return "plan_held";
+  // #1369 (ADR-0164): the agent's own cap, before the workspace's balance is locked for the reservation.
+  const capped = await agentCapIn(tx, deps, scope, { agentId: input.agentId, cycleStartedAt: gate.cycleStartedAt });
+  if (capped === "refuse") return "agent_cap";
   const reserved = await reserveCreditsIn(tx, deps, scope, {
     idempotencyKey: reservationKey(input.runId),
     amountMillicredits: deps.billing.runReserveMillicredits,
@@ -252,7 +275,7 @@ export async function holdCreditsForRunIn(
   tx: Tx,
   deps: Pick<Deps, "clock" | "logger" | "billing">,
   scope: WorkspaceScope,
-): Promise<RunRefusal | null> {
+): Promise<WorkspaceRefusal | null> {
   const gate = await spendGate(deps, tx, scope);
   if (!deps.billing || gate.shadow !== null) return null;
   if (gate.held) return "plan_held";
@@ -268,7 +291,7 @@ export async function holdCreditsForRunIn(
 export async function runRefusalNow(
   deps: Pick<Deps, "db" | "billing">,
   scope: WorkspaceScope,
-): Promise<RunRefusal | null> {
+): Promise<WorkspaceRefusal | null> {
   const gate = await spendGate(deps, deps.db, scope);
   if (!deps.billing || gate.shadow !== null) return null;
   if (gate.held) return "plan_held";

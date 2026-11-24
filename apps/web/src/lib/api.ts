@@ -8,6 +8,8 @@ import {
   type AgentAssistBody,
   AgentAssistResponse,
   type AgentBody,
+  type AgentCreditCapBody,
+  AgentCreditCapsResponse,
   AgentKnowledgeImpactResponse,
   AgentListResponse,
   AgentResponse,
@@ -893,6 +895,14 @@ export const fetchBillingOverview = (client: ApiClient, signal?: AbortSignal) =>
  */
 export const fetchCreditWarning = (client: ApiClient, signal?: AbortSignal) =>
   read(() => client.billing.warning.$get({}, { init: { signal } }), 200, CreditWarningResponse);
+
+/** #1369 (ADR-0164): each agent's credit caps and what it spent; the API answers 404 to anyone but an Owner. */
+export const fetchAgentCreditCaps = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.billing["agent-caps"].$get({}, { init: { signal } }), 200, AgentCreditCapsResponse);
+
+/** #1369 (ADR-0164): sets an agent's credit caps; an agent gone, or a person who is not an Owner, is refused. */
+export const saveAgentCreditCap = (client: ApiClient, agentId: string, cap: AgentCreditCapBody) =>
+  act(() => client.billing["agent-caps"][":agentId"].$put({ param: { agentId }, json: cap }), noContent);
 
 /** ADR-0150: the payment provider's checkout of a paid plan, where the browser goes next. */
 export const startPlanCheckout = (client: ApiClient, plan: PlanCheckoutBody["plan"]) =>

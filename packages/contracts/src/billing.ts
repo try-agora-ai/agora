@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AgentId } from "./ids.ts";
 
 // ADR-0150: an Owner buys a paid plan on the payment provider's hosted checkout; the card never passes through the
 // Agora. Without a payment provider configured, these routes answer 404.
@@ -150,3 +151,34 @@ export const CreditWarningResponse = z.strictObject({
   threshold: z.union([z.literal(50), z.literal(80), z.literal(100)]).nullable(),
 });
 export type CreditWarningResponse = z.infer<typeof CreditWarningResponse>;
+
+/** #1369 (ADR-0164): an agent's credit caps, in whole credits; `null`, no cap for that period. */
+const AgentCreditCap = z.strictObject({
+  mode: z.enum(["hard", "warn"]),
+  dailyCredits: z.number().int().positive().max(100_000_000).nullable(),
+  cycleCredits: z.number().int().positive().max(100_000_000).nullable(),
+});
+
+/**
+ * #1369 (ADR-0164): response of `GET /billing/agent-caps`: each active agent of the workspace, its caps (`null`, none
+ * set) and what it spent today (UTC) and in the plan's cycle, in whole credits. Only an Owner; anyone else gets 404.
+ */
+export const AgentCreditCapsResponse = z.strictObject({
+  agents: z.array(
+    z.strictObject({
+      agentId: AgentId,
+      name: z.string(),
+      cap: AgentCreditCap.nullable(),
+      spentTodayCredits: z.number().int().nonnegative(),
+      spentInCycleCredits: z.number().int().nonnegative(),
+    }),
+  ),
+});
+export type AgentCreditCapsResponse = z.infer<typeof AgentCreditCapsResponse>;
+
+/** #1369: path of `PUT /billing/agent-caps/:agentId`. */
+export const AgentCreditCapParam = z.strictObject({ agentId: AgentId });
+
+/** #1369: body of `PUT /billing/agent-caps/:agentId`, answered 204; an agent not of the workspace, or anyone but an Owner, gets 404. */
+export const AgentCreditCapBody = AgentCreditCap;
+export type AgentCreditCapBody = z.infer<typeof AgentCreditCapBody>;

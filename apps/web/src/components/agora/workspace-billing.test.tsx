@@ -69,7 +69,8 @@ const INTERNAL: BillingOverviewResponse = {
 const ok = (body: unknown) => ({ status: 200, body });
 
 function renderBilling(routes: Parameters<typeof fakeApiFetch>[0], checkoutOutcome: string | null = null) {
-  const api = fakeApiFetch(routes);
+  // #1369: a plan of its own also reads the agents' caps; a test about them scripts its own.
+  const api = fakeApiFetch({ "/api/billing/agent-caps": ok({ agents: [] }), ...routes });
   const visited: string[] = [];
   render(
     <WorkspaceBilling
@@ -278,6 +279,62 @@ it("a Trial past its days whose credits still cover a Run, in shadow, warns of n
   expect(await screen.findByRole("heading", { name: "Subscribe to a plan" })).toBeVisible();
   expect(screen.queryByRole("alert")).toBeNull();
   expect(screen.queryByText(/^The trial/)).toBeNull();
+});
+
+// fails if: an Owner does not see each agent's caps and spend, or a saved cap does not reach the API as typed; or a
+// workspace without a plan of its own shows caps that hold nothing (#1369, ADR-0164)
+it("an Owner sees each agent's caps and spend, and saves a cap", async () => {
+  const { api } = renderBilling({
+    "/api/billing": ok(ACTIVE),
+    "/api/billing/agent-caps": ok({
+      agents: [
+        {
+          agentId: "agent_0198c0de-0000-7000-8000-00000000000a",
+          name: "Atlas",
+          cap: { mode: "warn", dailyCredits: 50, cycleCredits: null },
+          spentTodayCredits: 12,
+          spentInCycleCredits: 340,
+        },
+      ],
+    }),
+    "PUT /api/billing/agent-caps/agent_0198c0de-0000-7000-8000-00000000000a": { status: 204, body: null },
+  });
+
+  const atlas = await screen.findByRole("listitem", { name: "Atlas" });
+  expect(atlas).toHaveTextContent("Spent 12 credits today, 340 credits this cycle");
+  expect(within(atlas).getByLabelText("Daily usage limit")).toHaveValue("50");
+  expect(within(atlas).getByLabelText("When reached")).toHaveValue("warn");
+  fireEvent.change(within(atlas).getByLabelText("Cycle usage limit"), { target: { value: "1000" } });
+  fireEvent.change(within(atlas).getByLabelText("When reached"), { target: { value: "hard" } });
+  fireEvent.click(within(atlas).getByRole("button", { name: "Save" }));
+
+  expect(await within(atlas).findByRole("status")).toHaveTextContent("Saved.");
+  expect(api.bodies).toEqual([{ mode: "hard", dailyCredits: 50, cycleCredits: 1000 }]);
+});
+
+// fails if: a cap that is not a whole number of credits above zero is sent
+it("a cap of zero is not sent, and says why", async () => {
+  const { api } = renderBilling({
+    "/api/billing": ok(ACTIVE),
+    "/api/billing/agent-caps": ok({
+      agents: [
+        {
+          agentId: "agent_0198c0de-0000-7000-8000-00000000000a",
+          name: "Atlas",
+          cap: null,
+          spentTodayCredits: 0,
+          spentInCycleCredits: 0,
+        },
+      ],
+    }),
+  });
+
+  const atlas = await screen.findByRole("listitem", { name: "Atlas" });
+  fireEvent.change(within(atlas).getByLabelText("Daily usage limit"), { target: { value: "0" } });
+  fireEvent.click(within(atlas).getByRole("button", { name: "Save" }));
+
+  expect(within(atlas).getByRole("alert")).toHaveTextContent("A usage limit is a whole number of credits above zero.");
+  expect(api.bodies).toEqual([]);
 });
 
 // fails if: the Owner is not told that a charge whose fate the provider never told holds the automatic top-up, or is

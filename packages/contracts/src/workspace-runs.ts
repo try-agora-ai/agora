@@ -19,6 +19,8 @@ const RunOutcome = z.enum([
   "credit_limit",
   // #1349 (ADR-0152): the workspace's plan is held.
   "plan_held",
+  // #1369 (ADR-0164): the agent reached a `hard` credit cap.
+  "agent_cap",
   "model_unavailable",
   "model_refused",
   "timeout",

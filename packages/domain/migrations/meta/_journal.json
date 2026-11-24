@@ -799,6 +799,13 @@
       "when": 1795521827025,
       "tag": "0113_auto_top_up",
       "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1795522455880,
+      "tag": "0114_agent_credit_cap",
+      "breakpoints": true
     }
   ]
 }
