@@ -378,8 +378,12 @@ model {
           ProactivityClassifier, que só propõe motivo e nota: levanta a mão a partir
           de 0,80 e fala a partir de 0,95, salvo a configuração do agent. Falha fecha
           em silêncio, sem nova tentativa. Função pura sobre um retrato autorizado
-          pelo chamador; sem texto em log. Ainda não ligada a Rooms nem a calls
-          (#1052, #540).
+          pelo chamador; sem texto em log. Na call, regra própria de conversa natural
+          (#1307): uma pessoa só, toda fala tem resposta; chamado pelo nome, cumprimento
+          ou pergunta ao grupo sem resposta em ~2 s, responde; o resto, com duas
+          pessoas ou mais, vai à porta CallTurnJudge (modelo pequeno, uma chamada por
+          linha), que diz se a fala é para os agents ou entre pessoas. Um agent por vez.
+          Ainda não ligada a Rooms (#540).
         '''
       }
 

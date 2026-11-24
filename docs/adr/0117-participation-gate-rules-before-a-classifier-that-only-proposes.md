@@ -3,6 +3,7 @@
 Status: proposta
 Data: 2026-11-12
 Origem: #1045
+Revisão proposta: #1307 (2026-11-23), a voz da call
 
 ## Contexto
 
@@ -31,6 +32,8 @@ O épico #1043 (agent em call do Meet) e o épico #526 (agent proativo nas Rooms
   | `room` | 10 min | 3 por hora | 5 min | 1 h |
   | `call` | 90 s | 4 em 30 min | 10 s | 10 min |
 
+  Desde a #1307, a linha `call` só vale para o silêncio pedido (10 min); o resto da call segue a seção abaixo.
+
 - **Classificador.** O que as regras deixam aberto vai à porta `ProactivityClassifier`, que propõe um motivo (`has_needed_fact`, `contradicts_record`, `unanswered_question`, `corrects_mistake` ou `nothing_to_add`) e uma nota de 0 a 1.
   - A nota vira mão levantada a partir de 0,80 e fala a partir de 0,95.
   - A primeira implementação é a OpenAI (`gpt-6-luna`) pela Responses API, com saída estruturada estrita, `store: false` e erro sem conteúdo (ADR-0014).
@@ -40,7 +43,25 @@ O épico #1043 (agent em call do Meet) e o épico #526 (agent proativo nas Rooms
   - `raise_hand`: entrada sem chamado nunca passa de levantar a mão;
   - `off`: só fala quando é chamado.
   - Chamado pelo nome, o agent sempre responde.
-- **Decisões do fundador (2026-11-12):** o agent pode falar sozinho, e o pedido de silêncio vale por um tempo, não até o próximo chamado.
+- **Decisões do fundador (2026-11-12):** o agent pode falar sozinho, e o pedido de silêncio vale por um tempo, não até o próximo chamado. Desde a #1307, a regra de só entrar sem chamado com algo concreto a acrescentar (fundamentação e classificador) vale **só no chat escrito**.
+
+### A voz da call: conversa natural (#1307, proposta)
+
+Numa call de staging em 2026-11-23, com uma pessoa e dois agents, nenhum respondeu a 11 falas, nem a "alguém me ouve?": o classificador do chat respondeu `nothing_to_add` e a pergunta ficou esperando. O fundador trocou a regra da voz por **conversa natural**. Na call, `decideCallTurn` (função pura do módulo `participation`) substitui `decideParticipation`:
+
+1. linha de agent nunca aciona agent;
+2. chamado pelo nome, tolerando erro de legenda (`callsByName`), responde; pedido de silêncio na mesma linha vence e vale 10 min;
+3. fala que chama outra pessoa ou outro agent da call é dele;
+4. em silêncio pedido, ou com `CALL_PROACTIVITY=off`, só responde quando chamado;
+5. **uma pessoa só na call:** toda fala completa recebe resposta;
+6. **duas pessoas ou mais:** cumprimento ao grupo recebe resposta; pergunta espera `CALL_QUESTION_WAIT_MS` (padrão 2000 ms) por uma pessoa; sem resposta, a claramente dirigida ao grupo ("alguém sabe…", "does anyone…") é respondida pela regra, e a outra vai ao juiz (um "você" nela pode ser a outra pessoa), que lê a pergunta pelo `seq`, não a última mensagem da Room;
+7. qualquer outra fala, com duas pessoas ou mais, vai à porta `CallTurnJudge`: um modelo pequeno (`CALL_JUDGE_MODEL`, padrão `gpt-6-luna`), chamado uma vez por linha, diz se a fala é para os agents (e qual responde) ou entre pessoas. O viés é responder; só a conversa claramente entre pessoas fica sem resposta. Falha ou demora acima de 3 s fecha em silêncio, sem nova tentativa.
+
+Toda fala de pessoa tira a pergunta pendente, inclusive a dirigida a outra pessoa. O nome dito exatamente vence o parecido ("Alice" chama Alice, não Alise). Só contam e só podem ser chamadas as pessoas que estão na call: a API, que já fala com o servidor de mídia, lê quem está na call a cada fala e manda os ids ao workflow junto com a linha; se a mídia não responder, conta quem já falou na call.
+
+Sem intervalo depois de falar, sem teto e sem exigência de prontuário na voz. Um agent por vez: chamado pelo nome vence; depois o escolhido pelo juiz; depois o que já conversava com as pessoas; depois o primeiro trazido. Os outros ficam em silêncio (`floor_taken`), sem levantar a mão.
+
+O motivo de cada decisão fica no log `call turn decided` (`reason`, `via` `rules` ou `judge`, `peopleInCall`, `decideMs`), sem fala nem nomes; a contagem por motivo e por call sai desse log.
 
 ## Alternativas rejeitadas
 
@@ -59,14 +80,15 @@ O épico #1043 (agent em call do Meet) e o épico #526 (agent proativo nas Rooms
 
 ## Como é conferido
 
-- **Testes de unidade, em tabela:** `addressing.unit.test.ts`, `decide-by-rules.unit.test.ts` e `decide-participation.unit.test.ts`, cada regra com seu limite exato.
+- **Testes de unidade, em tabela:** `addressing.unit.test.ts`, `decide-by-rules.unit.test.ts`, `decide-participation.unit.test.ts` e, para a voz, `decide-call-turn.unit.test.ts`, cada regra com seu limite exato.
+- **A voz de ponta a ponta no domínio:** `call-speech.int.test.ts` (uma pessoa e dois agents, duas pessoas com pergunta e com juiz, juiz que falha) e `openai-call-turn-judge.adapter.int.test.ts`.
 - **Adaptador:** `openai-proactivity-classifier.adapter.int.test.ts`, contra a OpenAI simulada, com canário de conteúdo nos erros.
 - **Modelo real:** `bun run evals:participation`, com 20 cenas em português e inglês, de call e de Room, e três passadas. A rodada de 2026-11-12 deu:
   - zero entradas indevidas;
   - 21 de 21 entradas esperadas;
   - p95 de 0,12 ms pelas regras e de 1,99 s pelo classificador;
   - US$ 0,007 nas três passadas.
-- **Ainda não ligado a Rooms nem a calls:** isso é da #1052 (call) e da #540 (Room).
+- **Ainda não ligado a Rooms:** isso é da #540. A call usa a regra da voz desde a #1307.
 
 ## Quando rever
 

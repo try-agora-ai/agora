@@ -4,6 +4,7 @@ import {
   type ProactivityProposal,
   type ProactivityReason,
 } from "../../ports/proactivity-classifier.ts";
+import { contentOf, field, parse } from "./openai-structured-output.ts";
 
 // #1045 (#539): the ProactivityClassifier on an OpenAI model, called over HTTP on the Responses API with a strict
 // structured output: no SDK, so no dependency. It only proposes; the rules before it and the thresholds after it
@@ -121,32 +122,4 @@ function proposalOf(body: unknown): ProactivityProposal {
     throw new ProactivityClassifierError("The classifier's model answered off the schema");
   }
   return { reason, score };
-}
-
-/** The parts of the response's messages. */
-function contentOf(body: unknown): unknown[] {
-  const output = field(body, "output");
-  if (!Array.isArray(output)) return [];
-  return output.flatMap((item) => {
-    const content = field(item, "content");
-    return field(item, "type") === "message" && Array.isArray(content) ? content : [];
-  });
-}
-
-function field(value: unknown, name: string): unknown {
-  return typeof value === "object" && value !== null ? Reflect.get(value, name) : undefined;
-}
-
-/** The JSON of the answer; a model may still wrap it in a code fence, which is read past rather than refused. */
-function parse(text: unknown): unknown {
-  if (typeof text !== "string") return undefined;
-  const unfenced = text
-    .trim()
-    .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```$/, "");
-  try {
-    return JSON.parse(unfenced);
-  } catch {
-    return undefined;
-  }
 }
