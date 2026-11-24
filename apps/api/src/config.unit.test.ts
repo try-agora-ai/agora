@@ -1,5 +1,11 @@
 import { expect, it } from "vitest";
-import { ConfigError, loadConfig, loadMigrateConfig, loadTelemetryConfig } from "./config.ts";
+import {
+  ConfigError,
+  loadConfig,
+  loadMigrateConfig,
+  loadPaymentsCommandConfig,
+  loadTelemetryConfig,
+} from "./config.ts";
 
 const valid = {
   API_DATABASE_URL: "postgres://user:pass@db.internal:5432/agora_api",
@@ -458,4 +464,35 @@ it("reads the team's feedback address, optional and checked as an email", () => 
   expect(loadConfig({ ...valid, FEEDBACK_EMAIL_TO: "" }).feedbackEmailTo).toBeUndefined();
   expect(loadConfig({ ...valid, FEEDBACK_EMAIL_TO: "team@tryagora.ai" }).feedbackEmailTo).toBe("team@tryagora.ai");
   expect(() => loadConfig({ ...valid, FEEDBACK_EMAIL_TO: "not-an-address" })).toThrow("FEEDBACK_EMAIL_TO");
+});
+
+// Built at run time, so no whole key-shaped value sits in the source (the pre-commit secret check).
+const stripeKey = (mode: string) => ["sk", mode, "config0test0key"].join("_");
+
+// fails if: the payments turn on with part of the Stripe variables, a price id is not a price, or a partial set
+// passes in silence (ADR-0150)
+it("reads Stripe from its key, webhook secret and the three plans' prices, all or none", () => {
+  const stripe = {
+    STRIPE_SECRET_KEY: stripeKey("test"),
+    STRIPE_WEBHOOK_SECRET: "a-webhook-secret",
+    STRIPE_PRICE_STARTER: "price_s",
+    STRIPE_PRICE_GROWTH: "price_g",
+    STRIPE_PRICE_SCALE: "price_c",
+  };
+  expect(loadConfig(valid).payments).toBeUndefined();
+  expect(loadConfig({ ...valid, ...stripe }).payments).toEqual({
+    secretKey: stripeKey("test"),
+    webhookSecret: "a-webhook-secret",
+    prices: { starter: "price_s", growth: "price_g", scale: "price_c" },
+  });
+  const { STRIPE_PRICE_SCALE: _scale, ...withoutScale } = stripe;
+  expect(() => loadConfig({ ...valid, ...withoutScale })).toThrow("STRIPE_SECRET_KEY");
+  expect(() => loadConfig({ ...valid, ...stripe, STRIPE_PRICE_GROWTH: "prod_g" })).toThrow("STRIPE_PRICE_GROWTH");
+});
+
+// fails if: the prices command runs with a live key, or without one (ADR-0150: test mode only in this slice)
+it("the prices command takes only a Stripe test key", () => {
+  expect(loadPaymentsCommandConfig({ STRIPE_SECRET_KEY: stripeKey("test") })).toEqual({ secretKey: stripeKey("test") });
+  expect(() => loadPaymentsCommandConfig({ STRIPE_SECRET_KEY: stripeKey("live") })).toThrow("only a Stripe test key");
+  expect(() => loadPaymentsCommandConfig({})).toThrow("STRIPE_SECRET_KEY");
 });

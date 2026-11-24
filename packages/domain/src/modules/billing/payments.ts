@@ -29,7 +29,7 @@ export async function startPlanCheckout(
   if (payments === undefined || !canManageBilling(auth)) return err({ code: "not_found" });
   const customerId = await customerOf(deps, payments, auth);
   const workspaceRef = toPublicId("workspace", auth.workspaceId);
-  return ok(await payments.startCheckout({ customerId, plan: input.plan, workspaceRef, ...input }));
+  return ok(await payments.startCheckout({ customerId, workspaceRef, ...input }));
 }
 
 /**
