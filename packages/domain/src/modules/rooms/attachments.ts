@@ -37,13 +37,24 @@ type UploadError =
   | { code: "room_archived" }
   | { code: "file_too_large" }
   | { code: "file_name_too_long" }
-  | { code: "file_type_not_supported" };
+  | { code: "file_type_not_supported" }
+  // ADR-0159 (#1350): the file would take the workspace past its plan's limit of files kept.
+  | { code: "storage_limit_reached" };
 
 /** Who may write in the Room sends a file to it, before the message that names it. */
 export async function uploadAttachment(
   deps: Pick<Deps, "db" | "logger" | "messageAttachments">,
   auth: AuthContext,
-  input: { roomId: string; name: string; content: Uint8Array<ArrayBuffer> },
+  input: {
+    roomId: string;
+    name: string;
+    content: Uint8Array<ArrayBuffer>;
+    /**
+     * ADR-0159 (#1350): whether the workspace's plan keeps `bytes` more of files; handed in by the billing module, which
+     * imports this module's tables and is not imported back.
+     */
+    allowsStorage?: (bytes: number) => Promise<boolean>;
+  },
 ): Promise<Result<MessageAttachment, UploadError>> {
   const access = await requireRoomAccess(deps, auth, input.roomId);
   if (!access.ok) return access;
@@ -53,6 +64,9 @@ export async function uploadAttachment(
   if (input.name.length > ATTACHMENT_MAX_NAME_LENGTH) return err({ code: "file_name_too_long" });
   const kind = KINDS.get(/\.([^.]+)$/.exec(input.name.toLowerCase())?.[1]);
   if (kind === undefined) return err({ code: "file_type_not_supported" });
+  if (input.allowsStorage !== undefined && !(await input.allowsStorage(input.content.byteLength))) {
+    return err({ code: "storage_limit_reached" });
+  }
   return ok(
     await deps.messageAttachments.storeAttachment({
       workspaceId: auth.workspaceId,

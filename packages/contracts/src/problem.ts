@@ -62,6 +62,9 @@ export const ProblemCode = z.enum([
   "agent_assist_unavailable",
   // #1338: the workspace is out of credits with the billing switch on: an assist of an editor is refused.
   "out_of_credits",
+  // ADR-0159 (#1350): with the billing switch on, a file that would take the workspace past its plan's limit of files
+  // kept is refused.
+  "storage_limit_reached",
   // #1043: a Room has one call at a time; and calls need a meeting bot configured.
   "call_in_progress",
   "calls_unavailable",

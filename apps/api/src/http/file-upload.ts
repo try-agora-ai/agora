@@ -25,6 +25,19 @@ export const fileTypeNotSupported = (c: Context) =>
     detail: "file: Send a Markdown (.md) or text (.txt) file.",
   });
 
+/**
+ * ADR-0159 (#1350): the file would take the workspace past its plan's limit of files kept. 402, as running out of
+ * credits: what frees it is a bigger plan or removing files, not sending again.
+ */
+export const STORAGE_LIMIT_REACHED = {
+  status: 402,
+  code: "storage_limit_reached",
+  title: "Storage limit reached",
+  detail: "file: This workspace reached its plan's storage limit. Remove files or upgrade the plan to upload more.",
+} as const;
+
+export const storageLimitReached = (c: Context) => problem(c, STORAGE_LIMIT_REACHED);
+
 /** A body past the limit is refused before it is read whole; the use case checks the file itself. */
 export const fileBodyLimit = (deps: Pick<Deps, "libraryUpload">) =>
   bodyLimit({

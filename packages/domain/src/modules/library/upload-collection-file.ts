@@ -10,9 +10,9 @@ import { ensureFilesConnection } from "./files-connection.ts";
 import { insertItems } from "./library.repo.ts";
 import { logCollectionChange } from "./library-log.ts";
 import type { LibraryFileView } from "./list-library-files.ts";
-import { acceptedKind } from "./upload-library-file.ts";
+import { acceptedKind, type StorageRefusal } from "./upload-library-file.ts";
 
-type UploadError = ChangeRefusal | { code: "file_too_large" } | { code: "file_type_not_supported" };
+type UploadError = ChangeRefusal | { code: "file_too_large" } | { code: "file_type_not_supported" } | StorageRefusal;
 
 /**
  * #911 (ADR-0101, amended): whoever maintains a Collection, or an Owner, sends a file straight to it. The file goes to
@@ -26,7 +26,15 @@ export async function uploadCollectionFile(
   deps: Pick<Deps, "db" | "clock" | "logger" | "libraryIndex" | "librarySources" | "libraryUpload">,
   auth: AuthContext,
   collectionId: string,
-  input: { name: string; content: Uint8Array<ArrayBuffer> },
+  input: {
+    name: string;
+    content: Uint8Array<ArrayBuffer>;
+    /**
+     * ADR-0159 (#1350): whether the workspace's plan keeps `bytes` more of files; handed in by the billing module, which
+     * imports this module's tables and is not imported back.
+     */
+    allowsStorage?: (bytes: number) => Promise<boolean>;
+  },
 ): Promise<Result<LibraryFileView, UploadError>> {
   // A person who cannot send learns it before the file is looked at; read without a lock, checked again under it.
   const seen = await findVisibleCollection(deps.db, auth, collectionId);
@@ -35,6 +43,9 @@ export async function uploadCollectionFile(
     return err({ code: "forbidden" });
   const kind = acceptedKind(deps, input);
   if (!kind.ok) return kind;
+  if (input.allowsStorage !== undefined && !(await input.allowsStorage(input.content.byteLength))) {
+    return err({ code: "storage_limit_reached" });
+  }
 
   // ADR-0101 (#911): the file goes to the Collection's own folder, which no other Collection can choose.
   const connection = await ensureFilesConnection(

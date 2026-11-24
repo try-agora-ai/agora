@@ -41,12 +41,12 @@ import {
   revokeAccess,
   revokeGroupAccess,
   setCollectionItems,
-  uploadCollectionFile,
+  uploadCollectionFileWithinPlan,
 } from "@agora/domain";
 import { recordGrantChange, recordLibraryUpload, recordMemberAccessChanges } from "@agora/telemetry";
 import type { Context } from "hono";
 import { factory } from "../http/factory.ts";
-import { fileBodyLimit, fileTooLarge, fileTypeNotSupported } from "../http/file-upload.ts";
+import { fileBodyLimit, fileTooLarge, fileTypeNotSupported, storageLimitReached } from "../http/file-upload.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
@@ -259,7 +259,7 @@ export const collectionRoutes = (deps: Deps) =>
       validate("form", UploadLibraryFileForm),
       async (c) => {
         const { file } = c.req.valid("form");
-        const result = await uploadCollectionFile(
+        const result = await uploadCollectionFileWithinPlan(
           { ...deps, logger: c.get("logger") },
           c.get("auth"),
           collectionIdOf(c.req.valid("param")),
@@ -276,6 +276,9 @@ export const collectionRoutes = (deps: Deps) =>
           case "file_type_not_supported":
             recordLibraryUpload(result.error.code);
             return fileTypeNotSupported(c);
+          case "storage_limit_reached":
+            recordLibraryUpload(result.error.code);
+            return storageLimitReached(c);
           default:
             // Who does not see the Collection is counted as refused, as whoever cannot send.
             recordLibraryUpload("forbidden");

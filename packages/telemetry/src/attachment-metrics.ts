@@ -13,7 +13,9 @@ export type AttachmentUploadOutcome =
   | "room_archived"
   | "file_too_large"
   | "file_name_too_long"
-  | "file_type_not_supported";
+  | "file_type_not_supported"
+  // ADR-0159 (#1350): past the plan's limit of files kept.
+  | "storage_limit_reached";
 
 /** A file sent with a message, counted by its outcome only: no workspace, Room, name nor size (ADR-0014). */
 export function recordAttachmentUpload(outcome: AttachmentUploadOutcome): void {

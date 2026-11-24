@@ -77,6 +77,9 @@ export {
   runUsageProfile,
   setWorkspacePlan,
   startPlanCheckout,
+  uploadAttachmentWithinPlan,
+  uploadCollectionFileWithinPlan,
+  uploadLibraryFileWithinPlan,
   usageCostBySource,
 } from "./modules/billing/index.ts";
 export {
@@ -235,8 +238,6 @@ export {
   startToolReconnection,
   type ToolView,
   toolAccountLabels,
-  uploadCollectionFile,
-  uploadLibraryFile,
   withAgentLibrary,
 } from "./modules/library/index.ts";
 export {
@@ -352,7 +353,6 @@ export {
   searchWork,
   signalTyping,
   startAgentStep,
-  uploadAttachment,
   writeDraftRewrite,
 } from "./modules/rooms/index.ts";
 export { changeReaction, listReactions } from "./modules/rooms/reactions.ts";
