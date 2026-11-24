@@ -121,6 +121,12 @@ test("the seven steps of the demo", async ({ browser }) => {
 
   // fails if: a message reaches the other person late, out of order, or without "is typing" while it is written
   await test.step("3. both exchange messages and see them in the same order, with who is typing", async () => {
+    // #1343: the lines the turn's judge is asked about, by their text: the worker may still judge another Room's line.
+    const judged: string[] = [];
+    model.willJudge(({ lines }) => {
+      judged.push(lines.at(-1)?.text ?? "");
+      return { agents: [], reason: "between_people" };
+    });
     await composer(igor.page).pressSequentially("We ship on Friday");
     await expect(julia.page.getByRole("status", { name: "Typing" })).toContainText("Igor Santos");
     await composer(igor.page).press("Enter");
@@ -135,7 +141,7 @@ test("the seven steps of the demo", async ({ browser }) => {
     await expect.poll(() => messagesOf(igor.page)).toEqual(expected);
     await expect.poll(() => messagesOf(julia.page)).toEqual(expected);
     // #1328: no line names Atlas, so the turn asked the judge of each, which kept them between the people (#1343).
-    await expect.poll(() => model.judged).toBe(3);
+    await expect.poll(() => expected.filter((line) => judged.includes(line))).toEqual(expected);
     expect(model.received).toBe(0);
     expect(await agentMessagesOf(igor.page)).toEqual([]);
   });

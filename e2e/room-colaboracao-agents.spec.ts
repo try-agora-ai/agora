@@ -248,17 +248,19 @@ test("a question to the group without a mention gets one answer from the agent t
   const { owner, member, agents } = await sharedRoom(signIn, 2);
   const chosen = agents[1] ?? "";
   const QUESTION = "Does anyone know when the launch ships?";
-  model.willJudge(({ lines }) =>
-    lines.at(-1)?.text === QUESTION
-      ? { agents: [chosen], reason: "to_the_group" }
-      : { agents: [], reason: "between_people" },
-  );
+  // #1343: the lines the judge is asked about, by their text: the worker may still judge a line of an earlier test.
+  const judged: string[] = [];
+  model.willJudge(({ lines }) => {
+    const text = lines.at(-1)?.text ?? "";
+    judged.push(text);
+    return text === QUESTION ? { agents: [chosen], reason: "to_the_group" } : { agents: [], reason: "between_people" };
+  });
   model.willAnswer({ kind: "reply", text: "The launch ships on Friday morning." });
 
   await send(member.page, "Lunch was great today");
-  await expect.poll(() => model.judged).toBe(1);
+  await expect.poll(() => judged.includes("Lunch was great today")).toBe(true);
   await send(owner.page, QUESTION);
-  await expect.poll(() => model.judged).toBe(2);
+  await expect.poll(() => judged.includes(QUESTION)).toBe(true);
   for (const { page } of [owner, member]) {
     await expect(replies(page).getByTestId("message-text")).toHaveText(["The launch ships on Friday morning."]);
     await expect(replies(page)).toContainText(chosen);
