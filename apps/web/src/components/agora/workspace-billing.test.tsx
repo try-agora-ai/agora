@@ -210,3 +210,40 @@ it("Billing says it loads, then that it failed, and Try again reads it again", a
 
   expect(await screen.findByRole("region", { name: "Plan" })).toBeVisible();
 });
+
+const TRIAL: BillingOverviewResponse = {
+  ...ACTIVE,
+  plan: "trial",
+  status: "trial",
+  cycle: { startedAt: "2027-01-10T09:00:00.000Z", endsAt: "2027-02-09T09:00:00.000Z" },
+  credits: { ...ACTIVE.credits, availableMillicredits: 1_500_000, cycleGrantedMillicredits: 2_000_000 },
+  payments: { customer: false, subscribedPlan: null, plans: [...PLANS] },
+};
+
+// fails if: an Owner on a running Trial is not told when it ends and that subscribing keeps the agents working (#1352)
+it("a running Trial says when it ends and that a plan keeps the agents working", async () => {
+  renderBilling({ "/api/billing": ok(TRIAL) });
+
+  expect(
+    await screen.findByText("The trial ends on Feb 9. Subscribe to a plan to keep agents working after it."),
+  ).toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByRole("button", { name: "Subscribe to Starter" })).toBeEnabled();
+});
+
+// fails if: a Trial over, by its credits or by its 30 days, does not warn that new runs stopped and point to the
+// plans (#1352)
+it.each<[string, BillingOverviewResponse]>([
+  ["its credits ran out", { ...TRIAL, credits: { ...TRIAL.credits, availableMillicredits: 0 } }],
+  [
+    "its days are over",
+    { ...TRIAL, cycle: { startedAt: "2026-12-10T09:00:00.000Z", endsAt: "2027-01-09T09:00:00.000Z" } },
+  ],
+])("a Trial over because %s warns that agents stopped and offers the plans", async (_, overview) => {
+  renderBilling({ "/api/billing": ok(overview) });
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "The trial is over, so agents can't start new runs. Subscribe to a plan to continue.",
+  );
+  expect(screen.getByRole("button", { name: "Subscribe to Starter" })).toBeEnabled();
+});
