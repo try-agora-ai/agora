@@ -85,7 +85,9 @@ it("queues and launches the run of the agent the judge chose, with the message a
     people: expect.arrayContaining(["Ada", "Bea"]),
     mustAnswer: false,
   });
-  expect(scene.judge.calls[0]?.agents.map((agent) => agent.name)).toEqual(["Atlas", "Nova"]);
+  // Both agents, each with its description; their order is the Room's, which a test's fixed clock leaves to the ids.
+  expect(scene.judge.calls[0]?.agents.map((agent) => agent.name).toSorted()).toEqual(["Atlas", "Nova"]);
+  expect(scene.judge.calls[0]?.agents.every((agent) => agent.description.length > 0)).toBe(true);
   expect(scene.judge.calls[0]?.lines.at(-1)).toEqual({
     speaker: "Bea",
     text: "I need a query with the churn per month",
