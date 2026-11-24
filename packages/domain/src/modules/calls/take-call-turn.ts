@@ -40,11 +40,11 @@ const TICK_MARGIN_MS = 250;
 const JUDGE_TIMEOUT_MS = 3_000;
 
 /**
- * #1043, #1307: the turn of the call for one line (or a tick of time, for a question nobody answered), as a natural
- * conversation (founder's decision, 2026-11-23). The rules of `decideCallTurn` decide each agent at no latency; a line
- * they leave open (two or more people, no agent named) goes once to the call's judge, which names the agent to answer
- * or none. Then the floor: one agent speaks at a time. Called by name wins; otherwise the one the judge named, or the
- * one already talking with the people, or the first brought. The others stay silent. The winner's run is queued with
+ * #1043, #1307, #1328: the turn of the call for one line (or a tick of time, for a question nobody answered), as a
+ * natural conversation, by the chat's own decider (`decideTurn`, channel "voice", ADR-0117): its rules decide the plain
+ * cases at no latency, and a line they leave open goes once to the turn's judge, which names the agent to answer or
+ * none. Then the floor: one agent speaks at a time. Called by name wins; otherwise the one already talking with the
+ * people, or the first the decider chose. The others stay silent. The winner's run is queued with
  * the line as its trigger and the person who started the call as its requester. `mayStart` false (a line older than
  * the newest one the workflow holds) still moves every agent's state, but starts no run: that moment has passed.
  */

@@ -8,6 +8,7 @@
 //   bun run evals:turn-taking --decider mentions    # the chat before #1328: only an @mention calls an agent
 import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
+import { createOpenAiTurnJudge, decideTurn } from "@agora/domain";
 import { AGENTS, CASES } from "./turn-taking-cases.mjs";
 
 /** USD per million tokens of gpt-6-luna on the Responses API, from pi-ai's model registry (1.1.0). */
@@ -121,7 +122,7 @@ export function p95(values) {
  * The unified decider of #1328 on one case: the rules first, the judge for what they leave open. A question in a call
  * that waits for a person is played on: nobody answers it, so the decider is asked again once its wait is over.
  */
-export function unifiedDecider(decideTurn, judge) {
+export function unifiedDecider(judge) {
   return async (turnCase) => {
     const lines = linesOf(turnCase);
     const line = lines.at(-1);
@@ -247,7 +248,6 @@ async function main() {
   let decide;
   if (deciderName === "mentions") decide = mentionsDecider();
   else if (deciderName === "unified") {
-    const { createOpenAiTurnJudge, decideTurn } = await import("@agora/domain");
     let judge = offlineJudge;
     if (!offline) {
       const apiKey = readKey();
@@ -258,7 +258,7 @@ async function main() {
       countUsage(usage);
       judge = createOpenAiTurnJudge({ apiKey, model });
     }
-    decide = unifiedDecider(decideTurn, judge);
+    decide = unifiedDecider(judge);
   } else {
     process.stderr.write(`turn-taking eval: unknown decider ${deciderName} (unified, mentions)\n`);
     process.exit(1);
