@@ -150,6 +150,19 @@ export async function listAgentRecords(db: Db, auth: AuthContext): Promise<Agent
   return rows.map(toRecord);
 }
 
+/** #1369: the workspace's own agents, by name, with whether each is archived: what Billing lists caps for. */
+export async function listAgentNames(
+  db: Db | Tx,
+  auth: AuthContext,
+): Promise<Array<{ id: string; name: string; archived: boolean }>> {
+  const rows = await db
+    .select({ id: agent.id, name: agent.name, status: agent.status })
+    .from(agent)
+    .where(and(inWorkspace(agent.workspaceId, auth), eq(agent.origin, "workspace")))
+    .orderBy(asc(sql`lower(${agent.name})`), asc(agent.id));
+  return rows.map((row) => ({ id: row.id, name: row.name, archived: asStatus(row.status) === "archived" }));
+}
+
 /** The agent of the caller's workspace; `undefined` when there is none with this id in it. */
 export async function findAgentRecord(
   db: Db | Tx,

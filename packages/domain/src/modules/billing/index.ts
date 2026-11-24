@@ -1,3 +1,4 @@
+export { type AgentCreditCapView, listAgentCreditCaps, setAgentCreditCap } from "./agent-credit-caps.ts";
 export { CREDIT_GRANT_KINDS, type CreditGrantKind } from "./billing.schema.ts";
 export { getBillingOverview } from "./billing-overview.ts";
 export {
@@ -49,6 +50,7 @@ export {
   runCreditsOf,
   runRefusalNow,
   settleRunCredits,
+  workingRunLimitOf,
 } from "./usage-debits.ts";
 export { listRunUsageEvents, recordRunCallUsage, runUsageProfile } from "./usage-events.ts";
 export { findWorkspacePlan, holdOverduePlans, setWorkspacePlan } from "./workspace-plan.ts";

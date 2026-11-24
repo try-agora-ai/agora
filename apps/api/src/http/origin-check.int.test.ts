@@ -239,6 +239,8 @@ const WRITE_ROUTES = [
   "POST /billing/top-ups/checkout",
   "PUT /billing/auto-top-up",
   "DELETE /billing/auto-top-up",
+  // ADR-0164: an Owner sets an agent's usage limits.
+  "PUT /billing/agent-caps/:agentId",
   "POST /internal/payments/webhooks",
   // #1216: the call's voice bridge, with its own token and no session.
   "POST /internal/call-bridge/calls/:callId/join",

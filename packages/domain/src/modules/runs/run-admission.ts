@@ -25,7 +25,7 @@ export async function admitQueuedRunIn(
   auth: AuthContext,
   run: AdmittedRun,
 ): Promise<{ seq: number; reason: RunRefusal } | undefined> {
-  const reason = await admitRunIn(tx, deps, auth, { runId: run.runId });
+  const reason = await admitRunIn(tx, deps, auth, { runId: run.runId, agentId: run.agentId });
   if (reason === null) return undefined;
   const moved = await transitionRun(tx, auth, {
     runId: run.runId,

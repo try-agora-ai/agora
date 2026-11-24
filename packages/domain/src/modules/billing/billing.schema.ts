@@ -12,7 +12,8 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { workspace } from "../identity/index.ts";
+import { agent } from "../agents/index.ts";
+import { workspace, workspaceMember } from "../identity/index.ts";
 import type { PlanId, PlanStatus } from "./plan-catalog.ts";
 
 // ADR-0146: the credit ledger. Amounts are whole millicredits (1 credit = 1,000), never floating point.
@@ -361,5 +362,49 @@ export const creditWarning = pgTable(
       table.threshold,
     ),
     check("credit_warning_threshold_check", sql`${table.threshold} in (50, 80, 100)`),
+  ],
+);
+
+/** #1369 (ADR-0164): what an agent's credit cap does once reached; the closed list `agent_credit_cap_mode_check` repeats. */
+export const AGENT_CAP_MODES = ["hard", "warn"] as const;
+export type AgentCapMode = (typeof AGENT_CAP_MODES)[number];
+
+/**
+ * #1369 (ADR-0164): an agent's credit caps, set by whoever manages Billing: in credits, per UTC day and per cycle of
+ * the plan, each optional. `hard` refuses the agent's new Runs once a cap is reached; `warn` only records it. One row
+ * per agent, changed in place: the log line of each change is its record.
+ */
+export const agentCreditCap = pgTable(
+  "agent_credit_cap",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id),
+    agentId: uuid("agent_id").notNull(),
+    mode: text("mode").$type<AgentCapMode>().notNull(),
+    dailyCredits: integer("daily_credits"),
+    cycleCredits: integer("cycle_credits"),
+    updatedBy: uuid("updated_by").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("agent_credit_cap_workspace_id_agent_id_key").on(table.workspaceId, table.agentId),
+    foreignKey({
+      name: "agent_credit_cap_agent_fk",
+      columns: [table.workspaceId, table.agentId],
+      foreignColumns: [agent.workspaceId, agent.id],
+    }),
+    foreignKey({
+      name: "agent_credit_cap_updated_by_fk",
+      columns: [table.workspaceId, table.updatedBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    check("agent_credit_cap_mode_check", sql`${table.mode} in ('hard', 'warn')`),
+    check(
+      "agent_credit_cap_credits_check",
+      sql`(${table.dailyCredits} is null or ${table.dailyCredits} > 0) and (${table.cycleCredits} is null or ${table.cycleCredits} > 0)`,
+    ),
   ],
 );
