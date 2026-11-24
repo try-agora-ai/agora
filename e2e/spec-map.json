@@ -157,7 +157,7 @@
       "paths": [
         "^apps/web/src/components/agora/workspace-(billing|usage)",
         "^apps/web/src/lib/credits",
-        "^apps/api/src/routes/(billing|usage)\\\\.routes",
+        "^apps/api/src/routes/(billing|usage)\\.routes",
         "^packages/contracts/src/(billing|workspace-usage)",
         "^packages/domain/src/modules/billing/(billing-overview|credit-usage)"
       ],

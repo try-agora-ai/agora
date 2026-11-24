@@ -5,9 +5,6 @@ import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import { usageDebit, usageEvent } from "./usage-event.schema.ts";
 
-/** #1340: the uses of a period and what they cost in millicredits, refunds taken out. */
-export type CreditSum = { count: number; millicredits: number };
-
 export type CreditPeriod = { from: Date; to: Date };
 
 const refund = alias(usageDebit, "usage_refund");

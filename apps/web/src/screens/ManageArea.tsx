@@ -3,7 +3,6 @@ import { type ReactNode, Suspense } from "react";
 import { AllRooms } from "@/components/agora/all-rooms.tsx";
 import { AreaLoading } from "@/components/agora/area-loading.tsx";
 import { WorkspaceRuns } from "@/components/agora/workspace-runs.tsx";
-import { WorkspaceUsage } from "@/components/agora/workspace-usage.tsx";
 import type { ApiClient, ApiFailure } from "@/lib/api.ts";
 import { lazyArea } from "@/lib/lazy-area.tsx";
 import { type ManagePage, RUNS_PATH, roomPath } from "@/lib/route.ts";
@@ -17,7 +16,11 @@ const { Area: WorkspaceModels } = lazyArea("workspace-models", () =>
   import("@/components/agora/workspace-models.tsx").then((module) => module.WorkspaceModels),
 );
 
-// #1340: Billing, as Models, is only an Owner's page of Manage: it downloads the first time it opens.
+// #1340: Usage, now in credits, and Billing download the first time they open, as Models: Work's chunk stays under its
+// budget (check:bundle).
+const { Area: WorkspaceUsage } = lazyArea("workspace-usage", () =>
+  import("@/components/agora/workspace-usage.tsx").then((module) => module.WorkspaceUsage),
+);
 const { Area: WorkspaceBilling } = lazyArea("workspace-billing", () =>
   import("@/components/agora/workspace-billing.tsx").then((module) => module.WorkspaceBilling),
 );
@@ -132,14 +135,16 @@ export function ManageArea({
   }
   if (page.page === "usage") {
     return (
-      <WorkspaceUsage
-        client={client}
-        workspaceName={workspace.name}
-        onSignedOut={onSignedOut}
-        banner={banner}
-        // ADR-0107: Runs read the Rooms; a Manager sees Usage without the way on to them.
-        {...(workspace.role === "owner" ? { onOpenRuns: () => go(RUNS_PATH) } : {})}
-      />
+      <Suspense fallback={<AreaLoading className="m-7 h-13 animate-pulse rounded-md bg-muted" />}>
+        <WorkspaceUsage
+          client={client}
+          workspaceName={workspace.name}
+          onSignedOut={onSignedOut}
+          banner={banner}
+          // ADR-0107: Runs read the Rooms; a Manager sees Usage without the way on to them.
+          {...(workspace.role === "owner" ? { onOpenRuns: () => go(RUNS_PATH) } : {})}
+        />
+      </Suspense>
     );
   }
   return (
