@@ -210,6 +210,13 @@ function UsageContent({ usage, month }: { usage: CreditUsageResponse; month: Ret
           </section>
         )}
       </div>
+      {usage.estimated.count > 0 && (
+        <p role="note" aria-label="Estimated usage" className="text-xs text-muted-foreground">
+          {creditsText(usage.estimated.millicredits)} of this month, from{" "}
+          {usage.estimated.count.toLocaleString("en-US")} {usage.estimated.count === 1 ? "run" : "runs"}, are estimated
+          from what each run spent: they ran before Agora recorded each model call. A run counts as one model call.
+        </p>
+      )}
       {usage.total.count === 0 ? (
         <div className="flex h-50 flex-col items-center justify-center gap-2 rounded-xl border border-border text-sm text-muted-foreground">
           <ChartColumn aria-hidden className="size-5" />

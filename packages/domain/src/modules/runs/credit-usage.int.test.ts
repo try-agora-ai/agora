@@ -1,8 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { personIn } from "../../testing/people.ts";
-import { ATLAS, roomWithAgent } from "../../testing/runs.ts";
+import { ATLAS, mentionOf, roomWithAgent } from "../../testing/runs.ts";
 import { editAgent } from "../agents/index.ts";
 import {
   debitRunCall,
@@ -13,7 +14,9 @@ import {
   setWorkspacePlan,
 } from "../billing/index.ts";
 import { createCollection, grantAccess } from "../library/index.ts";
+import { postMessage } from "../rooms/index.ts";
 import { queueRuns } from "./queue-runs.ts";
+import { recordRunSpent } from "./runs.repo.ts";
 import { getCreditUsage } from "./workspace-usage.ts";
 
 // #1340: Manage → Usage in credits, from the usage events (ADR-0148) and their debits (ADR-0151).
@@ -215,4 +218,98 @@ it("a use of the Room memory counts in the total and its source, never as an age
     agents: [],
     people: [],
   });
+});
+
+/**
+ * #1348: a Run as Runs were before the usage events (ADR-0148): a message of the Owner, the Run that answers it, and
+ * what it spent recorded on the Run only.
+ */
+async function runBeforeUsageEvents(
+  deps: TestDeps,
+  run: { owner: AuthContext; roomId: string; agentId: string },
+  spent: { costMicroUsd: number; billingPath: "api" | "subscription" } | null,
+) {
+  const text = "@Atlas once more";
+  const message = await postMessage(deps, run.owner, {
+    roomId: run.roomId,
+    eventId: randomUUID(),
+    text,
+    ...mentionOf(text, run.agentId),
+  });
+  if (!message.ok) throw new Error(message.error.code);
+  const [queued] = await queueRuns(deps, run.owner, {
+    roomId: run.roomId,
+    triggerSeq: message.value.event.seq,
+    agentIds: [run.agentId],
+  });
+  if (!queued) throw new Error("no run was queued");
+  if (spent === null) return;
+  await recordRunSpent(deps.db, run.owner, {
+    runId: queued.runId,
+    spent: { steps: 2, activeMs: 1_000, costMicroUsd: spent.costMicroUsd },
+    inputTokens: 1_000,
+    outputTokens: 100,
+    unknownUsageCalls: 0,
+    billingPath: spent.billingPath,
+  });
+}
+
+// fails if: a Run from before the usage events is left out of Usage, counts on a day, agent or person other than its
+// own, is billed other than its cost at the multiplier rounded up once (a Run by the subscription at none), counts
+// twice when it also has usage events, debits the ledger, or counts in another workspace
+it("a Run from before the usage events counts in Usage, estimated from the Run, once and with no debit", async () => {
+  const { deps, at } = depsAt("2026-03-05T12:00:00.000Z");
+  const run = await workspaceWithRun(deps, ada);
+  const { owner } = run;
+  await runBeforeUsageEvents(deps, run, { costMicroUsd: 10_001, billingPath: "api" }); // 3,001 millicredits
+  at("2026-03-07T02:00:00.000Z"); // still March 6 in São Paulo
+  await runBeforeUsageEvents(deps, run, { costMicroUsd: 5_000, billingPath: "subscription" }); // none
+  await runBeforeUsageEvents(deps, run, null); // never called the model: no use
+  at("2026-03-10T12:00:00.000Z");
+  // Each of the four Runs holds its reserve of 5,000 (ADR-0151).
+  const before = (await findCreditBalance(deps, owner))?.availableMillicredits;
+  // The Run of the workspace (queued on March 5) has usage events and what it spent on its row as well.
+  await spend(deps, owner, run, 1, 6_100); // 1,830
+  await recordRunSpent(deps.db, owner, {
+    runId: run.runId,
+    spent: { steps: 1, activeMs: 1_000, costMicroUsd: 6_100 },
+    inputTokens: 1_000,
+    outputTokens: 500,
+    unknownUsageCalls: 0,
+    billingPath: "api",
+  });
+  const other = await workspaceWithRun(deps, linus);
+  await runBeforeUsageEvents(deps, other, { costMicroUsd: 90_000, billingPath: "api" });
+
+  const usage = await creditUsage(deps, owner);
+
+  expect(usage.total).toEqual({ count: 3, millicredits: 4_831 });
+  expect(usage.estimated).toEqual({ count: 2, millicredits: 3_001 });
+  expect(usage.days).toEqual([
+    { day: "2026-03-05", count: 1, millicredits: 3_001 },
+    { day: "2026-03-06", count: 1, millicredits: 0 },
+    { day: "2026-03-10", count: 1, millicredits: 1_830 },
+  ]);
+  expect(usage.agents).toEqual([{ agentId: run.agentId, agentName: "Atlas", count: 3, millicredits: 4_831 }]);
+  expect(usage.people).toEqual([{ userId: owner.userId, name: "Ada", count: 3, millicredits: 4_831 }]);
+  expect(usage.sources).toEqual([{ source: "run", count: 3, millicredits: 4_831 }]);
+  expect(usage.money?.costMicroUsd).toBe(21_101);
+  expect(await creditUsage(deps, owner)).toEqual(usage);
+  // Only the call with a usage event was debited.
+  expect(before).toBe(9_980_000);
+  expect((await findCreditBalance(deps, owner))?.availableMillicredits).toBe(9_980_000 - 1_830);
+  expect((await creditUsage(deps, other.owner)).estimated).toEqual({ count: 1, millicredits: 27_000 });
+});
+
+// fails if: a Run from before the usage events is billed at a multiplier other than the one in force
+it("a Run from before the usage events is estimated at the multiplier in force", async () => {
+  const deps = makeTestDeps({
+    clock: { now: () => new Date("2026-03-05T12:00:00.000Z") },
+    billing: { ...ON, multiplier: 2.5 },
+  });
+  const run = await workspaceWithRun(deps, ada);
+
+  await runBeforeUsageEvents(deps, run, { costMicroUsd: 1_001, billingPath: "api" }); // 250.25, rounded up
+
+  expect((await creditUsage(deps, run.owner)).estimated).toEqual({ count: 1, millicredits: 251 });
 });

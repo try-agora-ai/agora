@@ -121,6 +121,7 @@ it("uses the defaults when only the required variables are set", () => {
     billingEnforcement: {
       enforcement: "off",
       runReserveMillicredits: 5_000,
+      multiplier: 3,
       multipliers: { voice: 3, meeting: 3 },
     },
     libraryUpload: { maxBytes: 52_428_800, kinds: ["md", "txt", "pdf", "docx", "pptx", "csv"] },
@@ -514,4 +515,14 @@ it("reads the voice and meeting multipliers over the general one, and refuses on
   ).toEqual({ voice: 2, meeting: 4.5 });
   expect(() => loadConfig({ ...valid, BILLING_MULTIPLIER_VOICE: "11" })).toThrow("BILLING_MULTIPLIER_VOICE");
   expect(() => loadConfig({ ...valid, BILLING_MULTIPLIER: "0.5" })).toThrow("BILLING_MULTIPLIER");
+});
+
+// fails if: the API estimates a Run from before the usage events at another multiplier than the Run Worker's for text
+// (#1348, ADR-0156)
+it("reads the text multiplier over the general one, as the Run Worker does", () => {
+  expect(loadConfig({ ...valid, BILLING_MULTIPLIER: "2" }).billingEnforcement.multiplier).toBe(2);
+  expect(
+    loadConfig({ ...valid, BILLING_MULTIPLIER: "2", BILLING_MULTIPLIER_TEXT: "2.5" }).billingEnforcement.multiplier,
+  ).toBe(2.5);
+  expect(() => loadConfig({ ...valid, BILLING_MULTIPLIER_TEXT: "11" })).toThrow("BILLING_MULTIPLIER_TEXT");
 });

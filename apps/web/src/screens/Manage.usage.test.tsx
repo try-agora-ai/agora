@@ -22,6 +22,7 @@ const OCTOBER = `/api/usage/credits?${new URLSearchParams({
 })}`;
 const CREDITS = {
   total: { count: 3, millicredits: 4_500_000 },
+  estimated: { count: 0, millicredits: 0 },
   agents: [
     { agentId: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", agentName: "Echo", count: 1, millicredits: 3_000_000 },
     { agentId: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d2", agentName: "Atlas", count: 2, millicredits: 1_500_000 },
@@ -60,6 +61,7 @@ const EMPTY = {
   status: 200,
   body: {
     total: { count: 0, millicredits: 0 },
+    estimated: { count: 0, millicredits: 0 },
     agents: [],
     people: [],
     sources: [],
@@ -101,6 +103,7 @@ it("Manage leads an Owner to Usage in credits, with each day, the top agents, pe
   expect(used).toHaveTextContent("Credits used4,500October 2026");
   expect(screen.getByRole("region", { name: "Model calls this month" })).toHaveTextContent("Model calls3");
   expect(screen.getByRole("region", { name: "Model cost" })).toHaveTextContent("Model cost$1.50");
+  expect(screen.queryByRole("note", { name: "Estimated usage" })).toBeNull();
   expect(items("Top agents")).toEqual([
     "Echo: 3,000 credits, 1 model call, 67%",
     "Atlas: 1,500 credits, 2 model calls, 33%",
@@ -147,10 +150,22 @@ it("a day that used little still shows a sliver of a bar, to the hundredth of a 
   ]);
 });
 
+// fails if: Usage does not say which part of the month was estimated from the Runs from before the usage events
+// (#1348, ADR-0156), or says so of a month all of whose use was recorded call by call
+it("Usage says how much of the month was estimated from the Runs from before each call was recorded", async () => {
+  const estimated = { count: 2, millicredits: 1_500_000 };
+  renderApp({ "/api/me": SIGNED_IN, [OCTOBER]: { status: 200, body: { ...USAGE.body, estimated } } }, "/manage/usage");
+
+  expect(await screen.findByRole("note", { name: "Estimated usage" })).toHaveTextContent(
+    "1,500 credits of this month, from 2 runs, are estimated from what each run spent: they ran before Agora recorded each model call. A run counts as one model call.",
+  );
+});
+
 // fails if: uses that cost nothing (by the subscription, or refunded) draw bars of no number instead of empty ones
 it("uses that cost no credits draw empty bars", async () => {
   const free = {
     total: { count: 2, millicredits: 0 },
+    estimated: { count: 0, millicredits: 0 },
     agents: [{ agentId: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", agentName: "Echo", count: 2, millicredits: 0 }],
     people: [],
     sources: [],

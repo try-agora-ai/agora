@@ -25,9 +25,10 @@ export const usageRoutes = (deps: Deps) =>
         timeZone: query.timeZone,
       });
       if (!result.ok) return problem(c, { status: 404, code: "not_found", title: "Not found" });
-      const { total, days, agents, people, sources, money } = result.value;
+      const { total, estimated, days, agents, people, sources, money } = result.value;
       const body: CreditUsageResponse = {
         total,
+        estimated,
         days,
         agents: agents.map(({ agentId, agentName, count, millicredits }) => ({
           agentId: toPublicId("agent", agentId),
