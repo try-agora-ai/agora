@@ -319,6 +319,23 @@ const planColumns = {
   planChangedAt: workspacePlan.planChangedAt,
 };
 
+/**
+ * ADR-0157: whether the workspace was ever granted the Trial's credits: under the one trial key, or under a Trial
+ * cycle's key (`plan_cycle:trial:…`), as the operator granted it before.
+ */
+export async function hasTrialGrant(db: Db | Tx, scope: WorkspaceScope, trialKey: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: creditGrant.id })
+    .from(creditGrant)
+    .where(
+      and(
+        inWorkspace(creditGrant.workspaceId, scope),
+        or(eq(creditGrant.idempotencyKey, trialKey), sql`${creditGrant.idempotencyKey} like 'plan_cycle:trial:%'`),
+      ),
+    );
+  return row !== undefined;
+}
+
 /** Whether the workspace already has the grant of this key (ADR-0149: a plan's cycle is granted once). */
 export async function hasCreditGrant(db: Db | Tx, scope: WorkspaceScope, idempotencyKey: string): Promise<boolean> {
   const [row] = await db

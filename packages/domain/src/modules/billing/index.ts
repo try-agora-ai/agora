@@ -20,6 +20,7 @@ export {
 } from "./model-usage.ts";
 export { changeWorkspacePlan, openBillingPortal, receivePaymentEvent, startPlanCheckout } from "./payments.ts";
 export { isPlanId, PLAN_CATALOG, PLANS } from "./plan-catalog.ts";
+export { startTrialIn, type TrialStarted } from "./trial.ts";
 export {
   admitRunIn,
   type BillingEnforcement,

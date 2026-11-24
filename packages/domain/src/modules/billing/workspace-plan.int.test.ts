@@ -6,6 +6,7 @@ import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { canIndexKnowledge, canStoreFile, canUseModel } from "../policy/index.ts";
 import { takeStorageSnapshots } from "../storage/index.ts";
 import { findCreditBalance } from "./credit-balance.ts";
+import { grantCredits } from "./credit-ledger.ts";
 import { PLAN_CATALOG } from "./plan-catalog.ts";
 import { findPlanFacts, findWorkspacePlan, setWorkspacePlan } from "./workspace-plan.ts";
 
@@ -278,4 +279,29 @@ it("the plan's history refuses update and delete", async () => {
   await expect(
     deps.db.$client.query("delete from workspace_plan_change where workspace_id = $1", [acme.workspaceId]),
   ).rejects.toThrow("workspace_plan_change only receives inserts: DELETE refused");
+});
+
+// fails if: a workspace granted the Trial under the cycle's key, before ADR-0157, is granted it again under the one
+// trial key, in the same cycle or after it (#1352)
+it("a Trial granted under the cycle's key before ADR-0157 is not granted again", async () => {
+  const { deps, moveTo } = movableDeps();
+  const acme = await workspace(deps);
+  const legacy = await grantCredits(deps, acme, {
+    kind: "promotional",
+    amountMillicredits: 2_000_000,
+    expiresAt: new Date("2027-02-09T09:00:00.000Z"),
+    source: "plan",
+    actor: "operator:gabriel",
+    idempotencyKey: `plan_cycle:trial:${START.toISOString()}`,
+  });
+  expect(legacy.ok).toBe(true);
+
+  const same = await setWorkspacePlan(deps, acme, { plan: "trial", ...byGabriel });
+  moveTo(new Date("2027-03-01T09:00:00.000Z"));
+  const after = await setWorkspacePlan(deps, acme, { plan: "trial", ...byGabriel });
+
+  expect([same, after].map((set) => set.ok && set.value.grantedMillicredits)).toEqual([0, 0]);
+  expect((await balanceOf(deps, acme)).grants).toEqual([
+    ["promotional", 2_000_000, "2027-02-09T09:00:00.000Z", "operator:gabriel"],
+  ]);
 });

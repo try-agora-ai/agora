@@ -7,7 +7,7 @@ import {
   RoomListResponse,
   WorkspaceResponse,
 } from "@agora/contracts";
-import { setWorkspacePlan } from "@agora/domain";
+import { adjustCredits, setWorkspacePlan } from "@agora/domain";
 import { joinWorkspace, makeTestDeps, signIn } from "@agora/domain/testing";
 import { recordMetricsInMemory } from "@agora/telemetry/testing/metrics";
 import { expect, it } from "vitest";
@@ -45,6 +45,22 @@ async function generalOf(app: App, deps: TestDeps, account: typeof ada, name: st
 
 const rewrite = (app: App, session: Headers, roomId: string, body: unknown) =>
   postJson(app, session, `/rooms/${roomId}/draft-rewrites`, body);
+
+/**
+ * The workspace out of credits: on a plan of its own with no grant (`enterprise`), and the Trial's promotional credits
+ * it was created with (#1352, ADR-0157) spent.
+ */
+async function outOfCredits(deps: ReturnType<typeof makeTestDeps>, workspaceId: string) {
+  const scope = { workspaceId: workspaceId.slice("workspace_".length) };
+  await setWorkspacePlan(deps, scope, { plan: "enterprise", actor: "operator:test" });
+  const spent = await adjustCredits(deps, scope, {
+    idempotencyKey: "trial-spent",
+    amountMillicredits: -2_000_000,
+    actor: "operator:test",
+    reason: "the trial spent",
+  });
+  if (!spent.ok) throw new Error(spent.error.code);
+}
 
 // fails if: the rewrite does not come back in the contract's shape, or its count is not recorded by outcome
 it("a draft comes back rewritten, and the rewrite is counted by its outcome", async () => {
@@ -187,14 +203,7 @@ it("out of credits with the switch on, a rewrite is refused with out_of_credits 
   const deps = makeTestDeps({ billing: { enforcement: "on", runReserveMillicredits: 5_000 } });
   const app = createApp(deps);
   const { session, roomId, workspaceId } = await generalOf(app, deps, ada, "Acme");
-  await setWorkspacePlan(
-    deps,
-    { workspaceId: workspaceId.slice("workspace_".length) },
-    {
-      plan: "enterprise",
-      actor: "operator:test",
-    },
-  );
+  await outOfCredits(deps, workspaceId);
 
   const refused = await expectJson(
     await rewrite(app, session, roomId, { text: "we ship friday", style: "fix" }),
@@ -212,14 +221,7 @@ it("out of credits, a Room of another workspace still answers 404", async () => 
   const app = createApp(deps);
   const { session, workspaceId } = await generalOf(app, deps, ada, "Acme");
   const other = await generalOf(app, deps, linus, "Globex");
-  await setWorkspacePlan(
-    deps,
-    { workspaceId: workspaceId.slice("workspace_".length) },
-    {
-      plan: "enterprise",
-      actor: "operator:test",
-    },
-  );
+  await outOfCredits(deps, workspaceId);
 
   const refused = await expectJson(
     await rewrite(app, session, other.roomId, { text: "we ship friday", style: "fix" }),

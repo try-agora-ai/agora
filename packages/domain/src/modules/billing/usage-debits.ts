@@ -277,6 +277,21 @@ export async function runRefusalNow(
 }
 
 /**
+ * ADR-0157: whether a Run asked for now would be admitted, for the Owner's Billing, read without writing: the balance
+ * less what is left of the grants past their expiry, which the admission expires first (the sweep may not have run).
+ * Always true in shadow.
+ */
+export async function coversNewRun(deps: Pick<Deps, "db" | "clock" | "billing">, scope: WorkspaceScope) {
+  if (!deps.billing || (await shadowReason(deps, deps.db, scope)) !== null) return true;
+  const [balance, due] = await Promise.all([
+    readCreditBalance(deps.db, scope),
+    listCreditGrants(deps.db, scope, { dueAt: deps.clock.now() }),
+  ]);
+  const expiring = due.reduce((sum, grant) => sum + Math.max(grant.remainingMillicredits, 0), 0);
+  return (balance?.availableMillicredits ?? 0) - expiring >= deps.billing.runReserveMillicredits;
+}
+
+/**
  * ADR-0151: a Run ended. Its reservation goes back to the balance, once; a Run that failed because of the provider
  * (`refund`) gets back each debit it made, once, and its shadow debits are refunded in shadow too.
  */

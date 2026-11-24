@@ -8,6 +8,7 @@ import { findStoredTotals } from "../storage/index.ts";
 import {
   dangerouslyListPlansPastDueSince,
   hasCreditGrant,
+  hasTrialGrant,
   insertPlanChange,
   insertWorkspacePlan,
   listPlanChanges,
@@ -183,7 +184,12 @@ export async function holdOverduePlans(
  * checked against the balance's limit: its terms were those of the day it was made.
  */
 async function grantOnce(deps: PlanDeps, scope: WorkspaceScope, grant: PlanGrant, source: string, actor: string) {
-  if (await hasCreditGrant(deps.db, scope, grant.idempotencyKey)) return ok({ grantedMillicredits: 0, entries: {} });
+  // ADR-0157: the Trial is granted once per workspace, also when it was granted under a cycle's key before.
+  const already =
+    grant.plan === "trial"
+      ? await hasTrialGrant(deps.db, scope, grant.idempotencyKey)
+      : await hasCreditGrant(deps.db, scope, grant.idempotencyKey);
+  if (already) return ok({ grantedMillicredits: 0, entries: {} });
   const granted = await grantCredits(deps, scope, {
     kind: grant.kind,
     amountMillicredits: grant.millicredits,

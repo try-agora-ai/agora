@@ -39,3 +39,18 @@ test("an Owner opens Billing and sees the plan's credits, then Usage in credits"
   await expect(page.getByRole("heading", { level: 1, name: "Usage", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Credits used", exact: true })).toBeVisible();
 });
+
+// fails if: an Owner on the Trial is not told when it ends nor offered a way to subscribe (#1352, ADR-0157)
+test("an Owner on the Trial sees its promotional credits and when it ends", async ({ page }) => {
+  await page.goto(stackInfo().webUrl);
+  await page.getByRole("button", { name: /^Ana Lima Acme/ }).click();
+  const me = await page.evaluate(async () => (await fetch("/api/me")).json());
+  // With BILLING_ENFORCEMENT off (the stack's default) the credits always cover a new Run: the Trial is running.
+  await setPlan(me.workspace.id, "trial");
+
+  await openSidebarPage(page, "Manage", "Billing");
+
+  await expect(page.getByRole("region", { name: "Plan", exact: true })).toContainText("Trial");
+  await expect(page.getByRole("region", { name: "Plan", exact: true })).toContainText(/The trial ends on .+\./);
+  await expect(page.getByRole("list", { name: "Credit grants", exact: true })).toContainText("Promotional");
+});
