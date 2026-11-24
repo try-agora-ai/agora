@@ -22,11 +22,13 @@ export function recordingCallSessions() {
     kind: "watch" | "line" | "speech_ended" | "ended";
     callId: string;
     seq?: number;
+    people?: string[];
     runId?: string;
   }> = [];
   const sessions: CallSessions = {
     watch: async ({ callId }) => void told.push({ kind: "watch", callId }),
-    tellLine: async ({ callId, seq }) => void told.push({ kind: "line", callId, seq }),
+    tellLine: async ({ callId, seq, people }) =>
+      void told.push({ kind: "line", callId, seq, ...(people && { people }) }),
     tellSpeechEnded: async ({ callId, runId }) => void told.push({ kind: "speech_ended", callId, runId }),
     tellEnded: async ({ callId }) => void told.push({ kind: "ended", callId }),
   };

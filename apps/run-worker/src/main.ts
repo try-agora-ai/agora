@@ -6,9 +6,9 @@ import {
   createDb,
   createJsonLogger,
   createMcpToolServer,
+  createOpenAiCallTurnJudge,
   createOpenAiMeetingNotesWriter,
   createOpenAiOutputChecker,
-  createOpenAiProactivityClassifier,
   createRedis,
   createTemporalCallSessions,
   createTemporalRoomCheckpointLauncher,
@@ -94,12 +94,12 @@ const deps = {
   }),
   // For the sweep that launches again a run whose launch by the API was lost (ADR-0034).
   runLauncher: createTemporalRunLauncher(config.temporal),
-  // #1043, #1217: the agents in the calls inside a Room: the participation gate's classifier and the notes.
+  // #1043, #1217, #1307: the agents in the calls inside a Room: the judge of an open line, the wait of a question to
+  // the group, and the notes.
   ...(config.calls && {
     calls: {
-      ...(config.calls.classifierModel !== undefined && {
-        classifier: createOpenAiProactivityClassifier({ ...config.openai, model: config.calls.classifierModel }),
-      }),
+      judge: createOpenAiCallTurnJudge({ ...config.openai, model: config.calls.judgeModel }),
+      questionWaitMs: config.calls.questionWaitMs,
       proactivity: config.calls.proactivity,
       notesWriter: createOpenAiMeetingNotesWriter({ ...config.openai, model: config.calls.notesModel }),
     },

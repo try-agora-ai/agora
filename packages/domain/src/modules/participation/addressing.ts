@@ -21,32 +21,33 @@ function words(text: string): string[] {
     .filter((word) => word.length > 0);
 }
 
-function sameName(word: string, name: string): boolean {
+function sameName(word: string, name: string, exact = false): boolean {
   if (word === name) return true;
+  if (exact) return false;
   // Captions misspell by one letter; short names would then match ordinary words, so only names of 5 letters or more.
   return name.length >= 5 && Math.abs(word.length - name.length) <= 1 && editDistance(word, name) <= 1;
 }
 
 /** Whether `found`, a run of words of the line, is the agent's name, word by word. */
-function sameWords(found: string[], target: string[]): boolean {
-  return found.length === target.length && target.every((word, i) => sameName(found[i] ?? "", word));
+function sameWords(found: string[], target: string[], exact = false): boolean {
+  return found.length === target.length && target.every((word, i) => sameName(found[i] ?? "", word, exact));
 }
 
-/** Whether the line calls the agent named `name`. */
-export function callsByName(text: string, name: string): boolean {
+/** Whether the line calls the agent named `name`; `exact` (#1307) takes no caption error, only accents and case. */
+export function callsByName(text: string, name: string, { exact = false } = {}): boolean {
   const target = words(name);
   if (target.length === 0) return false;
   const all = words(text);
   let start = 0;
   while (start < all.length && GREETINGS.has(all[start] ?? "")) start += 1;
-  if (sameWords(all.slice(start, start + target.length), target)) return true;
-  if (all.length >= target.length && sameWords(all.slice(-target.length), target)) return true;
+  if (sameWords(all.slice(start, start + target.length), target, exact)) return true;
+  if (all.length >= target.length && sameWords(all.slice(-target.length), target, exact)) return true;
   return text
     .split(",")
     .slice(0, -1)
     .some((part) => {
       const before = words(part);
-      return before.length >= target.length && sameWords(before.slice(-target.length), target);
+      return before.length >= target.length && sameWords(before.slice(-target.length), target, exact);
     });
 }
 
@@ -91,6 +92,72 @@ export function isQuestion(text: string): boolean {
   if (text.trim().endsWith("?")) return true;
   const start = words(text).slice(0, 2).join(" ");
   return QUESTION_STARTS.some((opening) => start === opening || start.startsWith(`${opening} `));
+}
+
+const GREETING_STARTS = [
+  "oi",
+  "ola",
+  "ei",
+  "e ai",
+  "salve",
+  "bom dia",
+  "boa tarde",
+  "boa noite",
+  "hey",
+  "hi",
+  "hello",
+  "good morning",
+  "good afternoon",
+  "good evening",
+];
+
+/** #1307: whether the line opens with a greeting; the caller has already ruled out one addressed to someone. */
+export function isGreeting(text: string): boolean {
+  const start = words(text).slice(0, 2).join(" ");
+  return GREETING_STARTS.some((opening) => start === opening || start.startsWith(`${opening} `));
+}
+
+/** Words that put a question to everyone present, not to one person: "does anyone…", "alguém sabe…", "vocês…". */
+const TO_THE_GROUP = new Set([
+  "anyone",
+  "anybody",
+  "someone",
+  "somebody",
+  "everyone",
+  "everybody",
+  "guys",
+  "folks",
+  "alguem",
+  "voces",
+  "pessoal",
+  "galera",
+  "gente",
+]);
+
+/** Words that call on everyone at a question's end, after a comma: "…, guys?", "…, pessoal?". */
+const VOCATIVES = new Set(["guys", "folks", "everyone", "everybody", "all", "pessoal", "galera", "gente", "voces"]);
+
+/** Words that may open a question before its subject: "does anyone…", "can someone…". */
+const AUXILIARIES = new Set(["does", "do", "is", "are", "can", "could", "will", "would", "has", "have", "did"]);
+
+/**
+ * #1307: whether the line is a question plainly put to everyone present, not one a "you" may aim at one person. The
+ * group word must be its subject ("anyone know…", "does anyone…", "alguém sabe…") or call on the group at its end
+ * ("…, guys?"); one elsewhere is an object ("did you tell anyone?") and leaves the question to the judge.
+ */
+export function isGroupQuestion(text: string): boolean {
+  if (!isQuestion(text)) return false;
+  const all = words(text);
+  const [first = "", second = ""] = all;
+  return TO_THE_GROUP.has(first) || (AUXILIARIES.has(first) && TO_THE_GROUP.has(second)) || calledAtEnd(text);
+}
+
+/** Whether the question ends calling on everyone, set apart by a comma ("…, guys?"), not with an object ("tell anyone?"). */
+function calledAtEnd(text: string): boolean {
+  const comma = text.lastIndexOf(",");
+  if (comma < 0) return false;
+  const after = words(text.slice(comma + 1));
+  return after.length > 0 && after.length <= 2 && VOCATIVES.has(after.at(-1) ?? "");
 }
 
 /** Whether the line asks to be quiet, in Portuguese or English. */
