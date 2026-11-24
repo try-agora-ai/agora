@@ -5,7 +5,7 @@ export const FAKE_PAYMENT_SIGNATURE = "fake-payment-signature";
 
 /**
  * The payment provider in memory: it keeps the customers and checkouts it was asked for, answers the invoices a test
- * wrote, and reads a webhook whose body is the `PaymentEvent` itself, signed with `FAKE_PAYMENT_SIGNATURE`.
+ * wrote, and reads the webhooks it wrote (`webhookBody`), signed with `FAKE_PAYMENT_SIGNATURE`.
  */
 export class FakePaymentProvider implements PaymentProvider {
   readonly customers: Array<{ customerId: string; workspaceRef: string; idempotencyKey: string }> = [];
@@ -32,9 +32,20 @@ export class FakePaymentProvider implements PaymentProvider {
     return { url: `https://checkout.fake/c/${this.checkouts.length}` };
   }
 
+  private readonly sent = new Map<string, PaymentEvent>();
+
+  /** The body of a webhook telling `event`, as the provider would post it; sign it with `FAKE_PAYMENT_SIGNATURE`. */
+  webhookBody(event: PaymentEvent): string {
+    const body = JSON.stringify(event);
+    this.sent.set(body, event);
+    return body;
+  }
+
   async readWebhook(rawBody: string, headers: { signature: string | null }): Promise<PaymentEvent | null> {
     if (headers.signature !== FAKE_PAYMENT_SIGNATURE) return null;
-    return JSON.parse(rawBody) as PaymentEvent;
+    const event = this.sent.get(rawBody);
+    if (event === undefined) throw new Error("FakePaymentProvider: a webhook body it never wrote");
+    return event;
   }
 
   async findInvoice(invoiceId: string) {

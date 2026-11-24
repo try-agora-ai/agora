@@ -75,13 +75,16 @@ function planOfPrice(prices: Record<PaidPlan, string>, priceId: string | null): 
 /** Checks the `Stripe-Signature` header (`t=…,v1=…`) against the exact body, in constant time. */
 function signatureHolds(secret: string, rawBody: string, header: string | null, now: Date): boolean {
   if (header === null) return false;
-  const parts = header.split(",").map((part) => part.split("=", 2) as [string, string | undefined]);
-  const timestamp = Number(parts.find(([key]) => key === "t")?.[1]);
+  const parts = header.split(",").map((part) => {
+    const at = part.indexOf("=");
+    return at < 0 ? { key: part, value: "" } : { key: part.slice(0, at), value: part.slice(at + 1) };
+  });
+  const timestamp = Number(parts.find(({ key }) => key === "t")?.value);
   if (!Number.isInteger(timestamp)) return false;
   if (Math.abs(now.getTime() / 1000 - timestamp) > SIGNATURE_TOLERANCE_SECONDS) return false;
   const expected = createHmac("sha256", secret).update(`${timestamp}.${rawBody}`).digest();
-  return parts.some(([key, value]) => {
-    if (key !== "v1" || value === undefined || !/^[0-9a-f]{64}$/.test(value)) return false;
+  return parts.some(({ key, value }) => {
+    if (key !== "v1" || !/^[0-9a-f]{64}$/.test(value)) return false;
     return timingSafeEqual(expected, Buffer.from(value, "hex"));
   });
 }
