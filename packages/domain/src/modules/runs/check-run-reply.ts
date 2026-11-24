@@ -3,7 +3,8 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import type { OutputChecker } from "../../ports/output-checker.ts";
+import type { AgentUsage } from "../../ports/agent-runtime.ts";
+import { type OutputChecker, OutputCheckerError } from "../../ports/output-checker.ts";
 import { recordModelUsage } from "../billing/index.ts";
 import { insertOutputCheckEntry, type OutputCheckEntry } from "../rooms/index.ts";
 import { citeSources, type RetrievedSource } from "./citations.ts";
@@ -47,15 +48,18 @@ export async function checkRunReply(
   const startedAt = deps.clock.now().getTime();
   const elapsed = () => deps.clock.now().getTime() - startedAt;
   let entry: OutputCheckEntry;
-  let answer: Awaited<ReturnType<OutputChecker["check"]>> | undefined;
+  // #1338: what the check's call cost, also when its answer was refused: the provider charged it.
+  let used: AgentUsage | undefined;
   try {
-    answer = await deps.outputChecker.check(
+    const answer = await deps.outputChecker.check(
       { reply, sources: input.sources.map((source) => source.snippet) },
       { signal },
     );
+    used = answer.usage;
     const type = answer.verdict === "supported" ? "output_check.passed" : "output_check.flagged";
     entry = { type, score: answer.score, latencyMs: elapsed(), reason: null };
-  } catch {
+  } catch (error) {
+    if (error instanceof OutputCheckerError) used = error.usage;
     // ADR-0014: the error is not logged; its message could quote what the provider read.
     entry = {
       type: "output_check.failed",
@@ -66,14 +70,14 @@ export async function checkRunReply(
   }
   const fields = { runId: toPublicId("run", run.id), type: entry.type, latencyMs: entry.latencyMs };
   // #1338: the check's call is a use of the Run's workspace, outside the Run: never debited from the Run itself.
-  if (answer?.usage !== undefined) {
+  if (used !== undefined) {
     await recordModelUsage(deps, auth, {
       source: "output_checker",
       subject: fields.runId,
       attempt: input.attempt ?? uuidv7(deps.clock.now()),
       call: 1,
       model: deps.outputChecker.model,
-      usage: answer.usage,
+      usage: used,
       runId: run.id,
       agentId: run.agentId,
       roomId: run.roomId,

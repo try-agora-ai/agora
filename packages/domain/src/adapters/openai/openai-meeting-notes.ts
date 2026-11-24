@@ -119,12 +119,15 @@ export function createOpenAiMeetingNotesWriter(options: {
       }
       const body: unknown = await response.json().catch(() => null);
       const text = outputText(body);
-      if (text === null) throw new MeetingNotesWriterError(null);
+      // #1338: the provider charged the call whatever its answer: a refused one still carries its usage.
+      const usage = usageOfResponse(body, options.model);
+      const refused = () => Object.assign(new MeetingNotesWriterError(null), { usage });
+      if (text === null) throw refused();
       try {
         const notes = toNotes(JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, "")));
-        return { ...notes, usage: usageOfResponse(body, options.model) };
+        return { ...notes, usage };
       } catch {
-        throw new MeetingNotesWriterError(null);
+        throw refused();
       }
     },
   };

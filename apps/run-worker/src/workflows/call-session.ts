@@ -43,10 +43,11 @@ const QUESTION_TICK_MS = 11_000;
 /** The most lines taken at once after the agent spoke; each costs the gate a turn. */
 const MAX_BATCH = 6;
 /**
- * #1338: how long a call's notes paused out of credits wait for them, at most, asking again when the step says: they
- * are written once credits came in, and given up after that.
+ * #1338: the longest a call's notes paused out of credits wait between two asks. The wait starts where the step says
+ * and doubles up to this, so a workspace out of credits for months adds a handful of events a day to the history, and
+ * its notes are written within the hour once credits came in.
  */
-const NOTES_CREDIT_WAIT_MS = 7 * 24 * 60 * 60_000;
+const NOTES_CREDIT_MAX_WAIT_MS = 60 * 60_000;
 
 /**
  * #1043 (F4, F6), #1217: one workflow per call inside a Room. It takes the call's lines one at a time, in the order of
@@ -76,14 +77,10 @@ export async function callSessionWorkflow(
   // However the call ended (a person, the media server closing its room), its notes are written once.
   let notes = await step(() => writeCallNotes(start));
   // #1338: no `patched()`: a history from before this answer never holds `out_of_credits`, so it replays unchanged.
-  let waited = 0;
+  let wait = 0;
   while (notes?.status === "out_of_credits") {
-    if (waited >= NOTES_CREDIT_WAIT_MS) {
-      log.warn("Call notes given up", { reason: "out_of_credits" });
-      return;
-    }
-    await sleep(notes.retryInMs);
-    waited += notes.retryInMs;
+    wait = Math.min(Math.max(wait * 2, notes.retryInMs), NOTES_CREDIT_MAX_WAIT_MS);
+    await sleep(wait);
     notes = await step(() => writeCallNotes(start));
   }
 }

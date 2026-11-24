@@ -22,6 +22,12 @@ export type MeetingNotesWriter = {
 
 export class MeetingNotesWriterError extends Error {
   readonly status: number | null;
+  /**
+   * #1338: what the call cost when the provider answered and was charged, but the answer was refused (a refusal, off
+   * the schema): counts only (ADR-0014), for the caller to record.
+   */
+  usage?: AgentUsage | undefined;
+
   constructor(status: number | null) {
     super(`The meeting notes writer failed${status === null ? "" : ` (status ${status})`}`);
     this.name = "MeetingNotesWriterError";

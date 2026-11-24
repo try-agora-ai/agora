@@ -20,7 +20,9 @@ type RewriteError =
   | { code: "not_a_member" }
   | { code: "room_archived" }
   | { code: "rate_limited"; retryAfterSeconds: number }
-  | { code: "draft_rewrite_unavailable" };
+  | { code: "draft_rewrite_unavailable" }
+  /** #1338: the workspace is out of credits with the billing switch on. */
+  | { code: "out_of_credits" };
 
 /**
  * Who may write in the Room has the workspace's model rewrite a draft of it, in `style`. The draft goes to Valkey for
@@ -29,7 +31,16 @@ type RewriteError =
 export async function rewriteDraft(
   deps: Pick<Deps, "db" | "logger" | "redis" | "clock" | "modelProviders" | "draftRewriter">,
   auth: AuthContext,
-  input: { roomId: string; text: string; style: DraftRewriteStyle },
+  input: {
+    roomId: string;
+    text: string;
+    style: DraftRewriteStyle;
+    /**
+     * #1338: whether the workspace may still spend on the model, asked once the Room is known to be visible (a Room
+     * the person cannot see answers 404 first). The billing module's, handed in: this module does not import it.
+     */
+    hasCredits?: () => Promise<boolean>;
+  },
 ): Promise<Result<{ text: string }, RewriteError>> {
   const access = await requireRoomAccess(deps, auth, input.roomId);
   if (!access.ok) return access;
@@ -43,6 +54,10 @@ export async function rewriteDraft(
   if (model === undefined) {
     deps.logger.info("draft rewrite", { ...ids, outcome: "no_model" });
     return err({ code: "draft_rewrite_unavailable" });
+  }
+  if (input.hasCredits !== undefined && !(await input.hasCredits())) {
+    deps.logger.info("draft rewrite", { ...ids, outcome: "out_of_credits" });
+    return err({ code: "out_of_credits" });
   }
   const ask = {
     workspaceId: auth.workspaceId,

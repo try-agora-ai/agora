@@ -113,13 +113,20 @@ export function createOpenAiTurnJudge(options: OpenAiTurnJudgeOptions): TurnJudg
       } catch {
         throw new TurnJudgeError("The judge's call failed without an HTTP status");
       }
-      return {
-        ...judgementOf(
-          body,
-          input.agents.map((agent) => agent.name),
-        ),
-        usage: usageOfResponse(body, options.model),
-      };
+      // #1338: the provider charged the call whatever its answer: a refused one still carries its usage.
+      const usage = usageOfResponse(body, options.model);
+      try {
+        return {
+          ...judgementOf(
+            body,
+            input.agents.map((agent) => agent.name),
+          ),
+          usage,
+        };
+      } catch (error) {
+        if (error instanceof TurnJudgeError) error.usage = usage;
+        throw error;
+      }
     },
   };
 }

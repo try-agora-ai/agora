@@ -44,4 +44,9 @@ export type TurnJudge = {
 /** The judge did not judge. The message carries the HTTP status at most, never what was said (ADR-0014). */
 export class TurnJudgeError extends Error {
   override name = "TurnJudgeError";
+  /**
+   * #1338: what the call cost when the provider answered and was charged, but the answer was refused (a refusal, off
+   * the schema): counts only (ADR-0014), for the caller to record.
+   */
+  usage?: AgentUsage | undefined;
 }

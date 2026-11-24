@@ -1,6 +1,6 @@
 import { err, ok, type Result } from "../../platform/result.ts";
 import type { AgentUsage } from "../../ports/agent-runtime.ts";
-import type { TurnJudge, TurnJudgement, TurnJudgeReason } from "../../ports/turn-judge.ts";
+import { type TurnJudge, TurnJudgeError, type TurnJudgement, type TurnJudgeReason } from "../../ports/turn-judge.ts";
 import { asksToBeQuiet, callsByName, isAcknowledgement, isQuestion, namesJoined } from "./addressing.ts";
 import { type AgentGateState, EMPTY_GATE_STATE } from "./gate-state.ts";
 import { type Line, refuseSnapshot, type SnapshotRefusal } from "./snapshot.ts";
@@ -189,6 +189,8 @@ export async function decideTurn(
   }
   const lines = input.trigger.kind === "line" ? [...input.recent, input.trigger.line] : questionLines(input);
   let judged: TurnJudgement | "failed";
+  // #1338: a refused answer was still charged: its usage goes back with the failure.
+  let refusedUsage: AgentUsage | undefined;
   try {
     judged = await judge.judge(
       {
@@ -200,11 +202,15 @@ export async function decideTurn(
       },
       options,
     );
-  } catch {
+  } catch (error) {
     judged = "failed";
+    if (error instanceof TurnJudgeError) refusedUsage = error.usage;
   }
   const via = { via: "judge" as const, model: judge.model };
-  if (judged === "failed") return ok({ ...settle(input, [], "judge_failed", "judge_failed"), ...via });
+  if (judged === "failed") {
+    const failed = { ...settle(input, [], "judge_failed", "judge_failed"), ...via };
+    return ok(refusedUsage === undefined ? failed : { ...failed, usage: refusedUsage });
+  }
   let chosen = judged.agents.flatMap((name) => outcome.candidates.filter((agent) => agent.name === name));
   // A judge that names no one where an agent must answer: the one of the candidates first brought.
   if (chosen.length === 0 && outcome.mustAnswer) chosen = outcome.candidates.slice(0, 1);

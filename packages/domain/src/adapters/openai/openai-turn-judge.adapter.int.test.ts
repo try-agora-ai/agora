@@ -170,3 +170,13 @@ it("refuses to be created for a model without a price", () => {
     "No price in model-prices.ts for: gpt-unpriced",
   );
 });
+
+// fails if: a refused answer, which the provider charged, loses its usage (#1338)
+it("a refused answer still carries what the call cost", async () => {
+  const { judge } = await fakeOpenAi({ kind: "refusal" });
+
+  const failure = await judge.judge(input, { signal: signal() }).catch((error: unknown) => error);
+
+  expect(failure).toBeInstanceOf(TurnJudgeError);
+  expect((failure as TurnJudgeError).usage).toEqual(LUNA_USAGE);
+});

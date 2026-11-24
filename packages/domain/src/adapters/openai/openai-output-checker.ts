@@ -70,7 +70,14 @@ export function createOpenAiOutputChecker(options: OpenAiOutputCheckerOptions): 
       } catch {
         throw new OutputCheckerError("The Output Checker's call failed without an HTTP status");
       }
-      return { ...verdictOf(body), usage: usageOfResponse(body, options.model) };
+      // #1338: the provider charged the call whatever its answer: a refused one still carries its usage.
+      const usage = usageOfResponse(body, options.model);
+      try {
+        return { ...verdictOf(body), usage };
+      } catch (error) {
+        if (error instanceof OutputCheckerError) error.usage = usage;
+        throw error;
+      }
     },
   };
 }

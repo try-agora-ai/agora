@@ -86,7 +86,7 @@ const settings = loadConfig({
   API_DATABASE_URL: "unused",
   REDIS_URL: "unused",
   OPENAI_API_KEY: "unused",
-  OUTPUT_CHECKER_MODEL: "gpt-4.1-mini",
+  OUTPUT_CHECKER_MODEL: "gpt-4.1",
 }).run;
 
 /** The chunk the reply of `posted-cited` cites. */

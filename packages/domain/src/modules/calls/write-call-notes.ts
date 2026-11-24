@@ -3,6 +3,8 @@ import type { Deps } from "../../deps.ts";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { errorFields } from "../../platform/logger.ts";
+import type { AgentUsage } from "../../ports/agent-runtime.ts";
+import { MeetingNotesWriterError } from "../../ports/meeting-notes-writer.ts";
 import { hasModelCredits, recordModelUsage } from "../billing/index.ts";
 import { findPeopleNames } from "../identity/index.ts";
 import { listActiveMemberIds, listCallUtterances } from "../rooms/index.ts";
@@ -47,6 +49,19 @@ export async function writeCallNotes(
     deps.logger.info("call notes paused", { ...ids, reason: "out_of_credits" });
     return { status: "out_of_credits", retryInMs: NOTES_CREDIT_RETRY_MS };
   }
+  const record = async (usage: AgentUsage | undefined) => {
+    if (usage === undefined) return;
+    await recordModelUsage(deps, scope, {
+      source: "call_notes",
+      subject: ids.callId,
+      attempt: input.attempt ?? uuidv7(deps.clock.now()),
+      call: 1,
+      model: writer.model,
+      usage,
+      roomId: found.roomId,
+      requestedBy: auth.userId,
+    });
+  };
   let written: Awaited<ReturnType<typeof writer.write>>;
   try {
     written = await writer.write(
@@ -59,22 +74,13 @@ export async function writeCallNotes(
       { signal: AbortSignal.timeout(90_000) },
     );
   } catch (error) {
+    // #1338: a refused answer was still charged: its usage is recorded all the same.
+    if (error instanceof MeetingNotesWriterError) await record(error.usage);
     deps.logger.warn("call notes not written", { ...ids, ...errorFields(error) });
     return { status: "skipped" };
   }
   const { usage, ...notes } = written;
-  if (usage !== undefined) {
-    await recordModelUsage(deps, scope, {
-      source: "call_notes",
-      subject: ids.callId,
-      attempt: input.attempt ?? uuidv7(deps.clock.now()),
-      call: 1,
-      model: writer.model,
-      usage,
-      roomId: found.roomId,
-      requestedBy: auth.userId,
-    });
-  }
+  await record(usage);
   try {
     const saved = await saveCallNotes(deps.db, scope, found.id, notes);
     deps.logger.info("call notes written", {

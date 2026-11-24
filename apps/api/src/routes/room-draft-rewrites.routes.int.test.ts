@@ -205,3 +205,27 @@ it("out of credits with the switch on, a rewrite is refused with out_of_credits 
   expect(refused.code).toBe("out_of_credits");
   expect(deps.draftModel.calls).toEqual([]);
 });
+
+// fails if: a Room the person cannot see answers out_of_credits, which tells it exists, rather than 404 (#1338)
+it("out of credits, a Room of another workspace still answers 404", async () => {
+  const deps = makeTestDeps({ billing: { enforcement: "on", runReserveMillicredits: 5_000 } });
+  const app = createApp(deps);
+  const { session, workspaceId } = await generalOf(app, deps, ada, "Acme");
+  const other = await generalOf(app, deps, linus, "Globex");
+  await setWorkspacePlan(
+    deps,
+    { workspaceId: workspaceId.slice("workspace_".length) },
+    {
+      plan: "enterprise",
+      actor: "operator:test",
+    },
+  );
+
+  const refused = await expectJson(
+    await rewrite(app, session, other.roomId, { text: "we ship friday", style: "fix" }),
+    404,
+    Problem,
+  );
+
+  expect(refused.code).toBe("not_found");
+});

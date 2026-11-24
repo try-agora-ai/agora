@@ -197,3 +197,19 @@ it("each call of the check is one usage event of the run's workspace, once per a
   expect(await usageCostBySource(deps, other.owner, { since: new Date(0) })).toEqual([]);
   expect(JSON.stringify(deps.logger.lines)).not.toContain(canary);
 });
+
+// fails if: a check whose answer was refused, which the provider charged, writes no usage event (#1338)
+it("a refused check is still a usage event", async () => {
+  const deps = makeTestDeps();
+  const { owner, runId } = await postedRun(deps, ada);
+  const refused = Object.assign(new OutputCheckerError("The Output Checker's model refused to answer"), {
+    usage: USAGE,
+  });
+  const outputChecker = new FakeOutputChecker().willFail(refused);
+
+  await checkRunReply({ ...deps, outputChecker }, owner, { ...input(runId), attempt: "wf-1:act-9:1" });
+
+  expect(await usageCostBySource(deps, owner, { since: new Date(0) })).toEqual([
+    { source: "output_checker", events: 1, costMicroUsd: 4080, millicredits: 1224 },
+  ]);
+});

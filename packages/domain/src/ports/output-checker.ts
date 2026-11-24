@@ -32,4 +32,9 @@ export type OutputChecker = {
  */
 export class OutputCheckerError extends Error {
   override name = "OutputCheckerError";
+  /**
+   * #1338: what the call cost when the provider answered and was charged, but the answer was refused (a refusal, off
+   * the schema): counts only (ADR-0014), for the caller to record.
+   */
+  usage?: AgentUsage | undefined;
 }
