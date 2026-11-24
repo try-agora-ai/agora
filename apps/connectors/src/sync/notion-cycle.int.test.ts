@@ -1158,6 +1158,25 @@ it("a cycle reads again the pages left out at the plan's limit of indexed knowle
   expect(await readConnectorSync(deps, { workspaceId, connectorId })).toMatchObject({ documents: 0, failed: 0 });
 });
 
+// fails if: an update of an indexed page left out at the plan's limit is never read again, because the older text the
+// Core still holds counts first, so the page keeps its old text in the search for good (ADR-0159, #1350 review)
+it("a page whose update was left out at the plan's limit goes back on the work list, its older text still in the search", async () => {
+  const { deps, sync, upserts } = await synced();
+  upserts.splice(0);
+  notion.editPage(ACME.regional, ["Regional holidays move to Friday."]);
+  expect(await cycle(deps, sync)).toEqual({ ok: true, value: "done" });
+  const updates = upserts.splice(0);
+  expect(updates).toHaveLength(1);
+  for (const update of updates) {
+    await failUpsert(deps, { workspaceId, upsertId: update.upsertId, failureCode: "storage_limit_reached" });
+  }
+
+  const requeued = await db.transaction((tx) => requeueFailedWrites(tx, notionNode, sync, FAILED_FOR_NOW));
+
+  expect(requeued).toBe(1);
+  expect(core.search("Regional holidays move to Friday")).toEqual([]);
+});
+
 // fails if: the pages of a connector are put back on the work list by a key of another workspace
 it("the pages whose upserts failed with the Core down go back on the work list only for their own workspace", async () => {
   const { deps, syncs, upserts } = await service();

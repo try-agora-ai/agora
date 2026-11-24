@@ -354,6 +354,7 @@ export {
   searchWork,
   signalTyping,
   startAgentStep,
+  uploadAttachment,
   writeDraftRewrite,
 } from "./modules/rooms/index.ts";
 export { changeReaction, listReactions } from "./modules/rooms/reactions.ts";
