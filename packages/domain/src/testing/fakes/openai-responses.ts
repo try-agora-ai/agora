@@ -7,7 +7,8 @@ export type FakeOpenAiAnswer =
   | {
       kind: "reply";
       text: string;
-      usage: { input: number; output: number; cached?: number };
+      /** #1302: `reasoning`, the part of `output` the model spent reasoning, as OpenAI reports it. */
+      usage: { input: number; output: number; cached?: number; reasoning?: number };
       after?: Promise<void> | undefined;
     }
   | { kind: "status"; status: number }
@@ -181,7 +182,7 @@ export class FakeOpenAiResponses {
       if (!response.writableFinished) this.closedEarly += 1;
     });
     const send = (event: Record<string, unknown>) => response.write(`data: ${JSON.stringify(event)}\n\n`);
-    const completed = (usage: { input: number; output: number; cached?: number }) => {
+    const completed = (usage: { input: number; output: number; cached?: number; reasoning?: number }) => {
       const cached = usage.cached ?? 0;
       send({
         type: "response.completed",
@@ -192,7 +193,7 @@ export class FakeOpenAiResponses {
             input_tokens: usage.input + cached,
             input_tokens_details: { cached_tokens: cached },
             output_tokens: usage.output,
-            output_tokens_details: { reasoning_tokens: 0 },
+            output_tokens_details: { reasoning_tokens: usage.reasoning ?? 0 },
             total_tokens: usage.input + cached + usage.output,
           },
         },

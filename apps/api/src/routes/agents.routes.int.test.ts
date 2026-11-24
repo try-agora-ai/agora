@@ -111,6 +111,7 @@ it("an Owner creates an agent and it is listed in the catalog", async () => {
     description: "Summarizes the Room",
     instructions: "Be brief.",
     model: { id: "test-small", name: "Test small" },
+    reasoningLevel: "low",
     version: 1,
     archived: false,
     createdBy: { id: owner.userId, name: "Ada" },
@@ -292,6 +293,29 @@ it("editing answers version 2; saving the same fields again keeps it", async () 
   );
 
   expect([edited.name, edited.version, again.version]).toEqual(["Análise de Mercado", 2, 2]);
+});
+
+// #1302: fails if: a new agent does not answer at `low`, the level chosen is not saved and answered, or a level the
+// contract does not have is accepted
+it("an agent answers its reasoning level, low by default; a level that does not exist answers 400", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const agent = await created(app, owner.session);
+
+  const raised = await expectJson(
+    await send(app, owner.session, "PUT", `/agents/${agent.id}`, { ...atlas, reasoningLevel: "high" }),
+    200,
+    AgentResponse,
+  );
+  const refused = await send(app, owner.session, "PUT", `/agents/${agent.id}`, { ...atlas, reasoningLevel: "max" });
+
+  expect([agent.reasoningLevel, raised.reasoningLevel, raised.version, refused.status]).toEqual([
+    "low",
+    "high",
+    2,
+    400,
+  ]);
 });
 
 // fails if: archive and restore are not reachable, or restoring onto a taken name is not a 409 on the name

@@ -13,6 +13,7 @@ const agent = (id: string, name: string, overrides: Partial<AgentResponse> = {})
   description: `${name} works in Rooms`,
   instructions: "Be brief.",
   model: { id: "gpt-5", name: "GPT-5" },
+  reasoningLevel: "low",
   version: 1,
   archived: false,
   createdBy: ADA,

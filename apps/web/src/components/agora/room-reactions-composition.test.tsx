@@ -94,7 +94,8 @@ it.each([
       { viewer, readOnly },
     );
     const group = await screen.findByRole("button", { name: "👍 1 reaction. React" });
-    expect(screen.queryByRole("button", { name: "Add reaction" }) !== null).toBe(editable);
+    // #1304: one in the message's action bar and one beside its reactions, as the message has one.
+    expect(screen.queryAllByRole("button", { name: "Add reaction" })).toHaveLength(editable ? 2 : 0);
     if (editable) expect(group).toBeEnabled();
     else expect(group).toBeDisabled();
   },

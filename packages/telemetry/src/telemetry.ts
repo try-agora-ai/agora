@@ -68,6 +68,7 @@ import {
   ATTR_GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS,
   ATTR_GEN_AI_USAGE_INPUT_TOKENS,
   ATTR_GEN_AI_USAGE_OUTPUT_TOKENS,
+  ATTR_GEN_AI_USAGE_REASONING_OUTPUT_TOKENS,
   ATTR_HTTP_REQUEST_METHOD,
   ATTR_HTTP_RESPONSE_STATUS_CODE,
   ATTR_HTTP_ROUTE,
@@ -321,6 +322,8 @@ export async function traceModelCall<
       /** The input tokens neither read from nor written to the cache, as pi counts them. */
       inputTokens: number;
       outputTokens: number;
+      /** #1302: the part of `outputTokens` the model spent reasoning, when the provider reports it. */
+      reasoningTokens?: number | undefined;
       cacheReadTokens: number;
       cacheWriteTokens: number;
       costUsd: number;
@@ -381,6 +384,9 @@ export async function traceModelCall<
           // The convention counts the cached tokens in the input's; pi counts them apart.
           [ATTR_GEN_AI_USAGE_INPUT_TOKENS]: inputTokens + cacheReadTokens + cacheWriteTokens,
           [ATTR_GEN_AI_USAGE_OUTPUT_TOKENS]: reply.usage.outputTokens,
+          ...(reply.usage.reasoningTokens !== undefined && {
+            [ATTR_GEN_AI_USAGE_REASONING_OUTPUT_TOKENS]: reply.usage.reasoningTokens,
+          }),
           [ATTR_GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS]: cacheReadTokens,
           [ATTR_GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS]: cacheWriteTokens,
           [ATTR_AGORA_GEN_AI_COST_USD]: reply.usage.costUsd,

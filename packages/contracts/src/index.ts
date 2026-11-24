@@ -17,6 +17,7 @@ export {
   ModelSubscriptionDeviceCode,
   ModelSubscriptionPoll,
   ModelSubscriptionResponse,
+  ReasoningLevel,
   RestoreAgentBody,
   RoomAgentEntryResponse,
   RoomAgentKnowledgeResponse,

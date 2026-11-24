@@ -115,6 +115,7 @@ it("the context has the instructions, then the date, the Room and its members, a
       },
       model: "test-small",
       modelAccess: "api",
+      reasoningLevel: "low",
       messages: [
         "[Thu 2026-01-01 00:00] [Ada]: we ship on Friday",
         "[Thu 2026-01-01 00:00] [Bea]: and the release notes?",
@@ -160,6 +161,25 @@ it.each([
   const context = await buildRunContext(deps, owner, { runId: run?.runId ?? "", contextTokens: LARGE_BUDGET });
 
   expect(context.ok && [context.value.model, context.value.modelAccess]).toEqual(["gpt-6-luna", access]);
+});
+
+// #1302: fails if: the run does not go with its agent version's reasoning level, or an agent without a choice does not
+// run at `low`
+it.each([
+  [undefined, "low"],
+  ["high", "high"],
+] as const)("the run of an agent whose level was set to %s reasons at %s", async (chosen, level) => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada);
+  if (chosen !== undefined) {
+    const edited = await editAgent(deps, owner, agentId, { ...ATLAS, reasoningLevel: chosen });
+    if (!edited.ok) throw new Error(edited.error.code);
+  }
+  const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
+
+  const context = await buildRunContext(deps, owner, { runId: run?.runId ?? "", contextTokens: LARGE_BUDGET });
+
+  expect(context.ok && context.value.reasoningLevel).toBe(level);
 });
 
 // fails if: a long conversation is sent whole, the oldest messages are kept instead of the newest, the request is

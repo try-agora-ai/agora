@@ -20,6 +20,7 @@ const agent: AgentResponse = {
   description: "Summarizes the Room",
   instructions: "Be brief.",
   model: { id: "gpt-5", name: "GPT-5" },
+  reasoningLevel: "low",
   version: 1,
   archived: false,
   createdBy: { id: USER.id, name: USER.name },

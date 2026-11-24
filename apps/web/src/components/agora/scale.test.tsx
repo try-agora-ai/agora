@@ -43,12 +43,16 @@ it("the own message has the color of its token, and the bubble's width comes fro
   if (!own || !other) throw new Error("A message has no bubble");
   expect(style(own).backgroundColor).toBe("var(--message-own)");
   expect(style(other).backgroundColor).toBe("var(--muted)");
-  if (!own.parentElement || !other.parentElement) throw new Error("A bubble has no column");
-  expect(style(own.parentElement).maxWidth).toBe("var(--container-2xl)");
-  expect(style(other.parentElement).maxWidth).toBe("var(--container-2xl)");
+  // #1304: the column is the reading width and, beside a long bubble, the message's action bar.
+  const ownColumn = own.closest("[data-message-body]")?.parentElement;
+  const otherColumn = other.closest("[data-message-body]")?.parentElement;
+  if (!ownColumn || !otherColumn) throw new Error("A bubble has no column");
+  const width = "calc(var(--container-2xl) + (calc(var(--spacing) * 25)))";
+  expect(style(ownColumn).maxWidth).toBe(width);
+  expect(style(otherColumn).maxWidth).toBe(width);
   // #873: the current person's messages go to the end; everyone else keeps the left reading axis.
-  expect(style(own.parentElement).alignItems).toBe("flex-end");
-  expect(style(other.parentElement).alignItems).not.toBe("flex-end");
+  expect(style(ownColumn).alignItems).toBe("flex-end");
+  expect(style(otherColumn).alignItems).not.toBe("flex-end");
 });
 
 // fails if: the letter of a provider's mark leaves the type scale

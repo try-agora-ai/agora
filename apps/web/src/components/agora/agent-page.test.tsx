@@ -13,6 +13,7 @@ const ATLAS: AgentResponse = {
   description: "Summarizes the Room",
   instructions: "Be brief.",
   model: { id: "gpt-5", name: "GPT-5" },
+  reasoningLevel: "low",
   version: 3,
   archived: false,
   createdBy: { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b1", name: "Ada Lovelace" },

@@ -66,8 +66,9 @@ export async function restoreAgent(
         const versionId = uuidv7(now);
         version += 1;
         // #1292: and the same way to its model, or a version by API key would run by the subscription.
-        const { description, instructions, model, modelAccess } = agent.current;
-        const fields = { name, description, instructions, model, modelAccess };
+        // #1302: and the same reasoning level.
+        const { description, instructions, model, modelAccess, reasoningLevel } = agent.current;
+        const fields = { name, description, instructions, model, modelAccess, reasoningLevel };
         await insertVersion(tx, auth, { agentId, versionId, number: version, fields, now });
         // #384: the same Tools as the version it renames.
         const toolIds = await toolsOfVersion(tx, deps.agentTools, auth, agent.current.id);

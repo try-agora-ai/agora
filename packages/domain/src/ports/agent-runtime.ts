@@ -24,6 +24,11 @@ export type AgentRuntimeInput = {
    * one for the model, the API key otherwise.
    */
   modelAccess?: "api" | "subscription" | null | undefined;
+  /**
+   * #1302: how much the model reasons before it answers (`agent_version.reasoning_level`). A model that cannot reason,
+   * or not at this level, runs at the nearest level it can. Left out, `off`: Agora's own assistance, as before #1302.
+   */
+  reasoningLevel?: ReasoningLevel | undefined;
   /** Aborting it stops the call to the model. */
   signal: AbortSignal;
   /**
@@ -188,9 +193,18 @@ export type ToolCallOutcome =
   | "unavailable";
 
 /** The usage of one call to the model, or of every call in one reply, summed. */
+/** #1302: the reasoning levels an agent can run with (glossary: reasoning level). */
+export type ReasoningLevel = "off" | "low" | "medium" | "high";
+
 export type AgentUsage = {
   inputTokens: number;
+  /** The reasoning tokens included: the provider charges them as output. */
   outputTokens: number;
+  /**
+   * #1302: the part of `outputTokens` the model spent reasoning, when the provider reports it; only the count, never
+   * the reasoning's text (ADR-0014).
+   */
+  reasoningTokens?: number | undefined;
   cacheReadTokens: number;
   cacheWriteTokens: number;
   /** ADR-0116: only true when the provider explicitly reported both cache counts, including genuine zeros. */

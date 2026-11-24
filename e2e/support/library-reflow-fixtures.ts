@@ -165,6 +165,7 @@ const agent = {
   description: "Summarizes international customer evidence and proposes next actions for the product team.",
   instructions,
   model: { id: "gpt-5", name: "GPT-5" },
+  reasoningLevel: "low",
   version: 3,
   archived: false,
   createdBy: author,
