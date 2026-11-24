@@ -63,6 +63,8 @@ export function listenToPeople(
     now: () => number;
     /** #1219: the names the people are likely to say (the call's agents), read when a session opens. */
     vocabulary?: () => readonly string[];
+    /** #1339 (ADR-0153): `ms` of a person's audio sent to the transcription, for the call's usage. */
+    metered?: (identity: string, ms: number) => void;
   },
   onTurn: (turn: HeardTurn) => void,
   /** #1217: a person began to speak (60 ms of speech on their track): an agent speaking then is cut. */
@@ -161,6 +163,7 @@ export function listenToPeople(
         turnStart.set(identity, event.atMs - Math.round((event.pcm.length / 2 / audio.sampleRate) * 1000));
       }
       live.session.append(event.pcm, audio.sampleRate);
+      deps.metered?.(identity, (event.pcm.length / 2 / audio.sampleRate) * 1000);
     }
   }
   async function commit(

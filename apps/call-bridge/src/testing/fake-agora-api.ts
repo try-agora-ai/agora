@@ -2,6 +2,7 @@ import type {
   BridgeJoinResponse,
   BridgeSpeechEndedBody,
   BridgeSpeechResponse,
+  BridgeUsageBody,
   BridgeUtteranceBody,
 } from "@agora/contracts";
 import type { AgoraApi } from "../ports/agora-api.ts";
@@ -21,6 +22,10 @@ export class FakeAgoraApi implements AgoraApi {
   private readonly speeches: Array<{ callId: string; speech: BridgeSpeechResponse }> = [];
   private speechArrived = Promise.withResolvers<void>();
   readonly ended: Array<{ callId: string; runId: string } & BridgeSpeechEndedBody> = [];
+  /** #1339: each usage report taken, in order; `failUsage` of the next ones fail, `leave` is the answer. */
+  readonly usage: Array<{ callId: string } & BridgeUsageBody> = [];
+  failUsage = 0;
+  leave = false;
 
   /** #1217: the call's workflow hands a reply of `agentId` to the bridge, as the API does once the run replied. */
   handSpeech(callId: string, speech: { runId: string; agentId: string; text: string; triggerSeq: number }): void {
@@ -86,5 +91,15 @@ export class FakeAgoraApi implements AgoraApi {
 
   async speechEnded(callId: string, runId: string, ended: BridgeSpeechEndedBody): Promise<void> {
     this.ended.push({ callId, runId, ...ended });
+  }
+
+  async reportUsage(callId: string, usage: BridgeUsageBody): Promise<{ leave: boolean } | null> {
+    if (this.failUsage > 0) {
+      this.failUsage -= 1;
+      throw new Error("FakeAgoraApi: the API failed");
+    }
+    if (!this.calls.has(callId) && !this.usage.some((one) => one.callId === callId)) return null;
+    this.usage.push({ callId, ...usage });
+    return { leave: this.leave };
   }
 }

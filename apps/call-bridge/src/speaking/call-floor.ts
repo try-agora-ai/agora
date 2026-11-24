@@ -46,6 +46,8 @@ export function createCallFloor(deps: {
   logger: Logger;
   now: () => number;
   ids: { callId: string };
+  /** #1339 (ADR-0153): `ms` of an agent's reply said by the pipeline's voice, for the call's usage. */
+  metered?: (agentId: string, ms: number) => void;
 }): CallFloor {
   const heardEnds = new Map<number, number>();
   let saying: { cut(): void } | null = null;
@@ -72,8 +74,8 @@ export function createCallFloor(deps: {
     try {
       const chunks =
         live === null
-          ? pipeline(speech.text, speaker, control.signal)
-          : orPipeline(live, speech.text, speaker, control.signal, ids);
+          ? pipeline(speech.agentId, speech.text, speaker, control.signal)
+          : orPipeline(live, speech, speaker, control.signal, ids);
       for await (const chunk of chunks) {
         if (interrupted) break;
         firstAudioAt ??= deps.now();
@@ -100,7 +102,7 @@ export function createCallFloor(deps: {
    */
   async function* orPipeline(
     live: AsyncIterable<SpeechChunk>,
-    text: string,
+    speech: BridgeSpeechResponse,
     speaker: Speaker,
     signal: AbortSignal,
     ids: Record<string, string>,
@@ -114,17 +116,29 @@ export function createCallFloor(deps: {
     } catch (error) {
       if (sounded || signal.aborted) throw error;
       deps.logger.warn("call voice session fell back to the pipeline", { ...ids, ...errorFields(error) });
-      yield* pipeline(text, speaker, signal);
+      yield* pipeline(speech.agentId, speech.text, speaker, signal);
     }
   }
 
   /** The pipeline's voice: the reply sentence by sentence, the first sounding while the next is made. */
-  async function* pipeline(text: string, speaker: Speaker, signal: AbortSignal): AsyncIterable<SpeechChunk> {
+  async function* pipeline(
+    agentId: string,
+    text: string,
+    speaker: Speaker,
+    signal: AbortSignal,
+  ): AsyncIterable<SpeechChunk> {
     const session = await deps.speech.open({ voice: speaker.voice, signal });
     try {
       for (const sentence of sentencesOf(text)) {
         if (signal.aborted) return;
-        yield* session.say([sentence], { signal: AbortSignal.any([signal, AbortSignal.timeout(SENTENCE_TIMEOUT_MS)]) });
+        const said = session.say([sentence], {
+          signal: AbortSignal.any([signal, AbortSignal.timeout(SENTENCE_TIMEOUT_MS)]),
+        });
+        for await (const chunk of said) {
+          // #1339: the voice is billed by the audio it made, heard or not.
+          deps.metered?.(agentId, (chunk.pcm.length / 2 / chunk.sampleRate) * 1000);
+          yield chunk;
+        }
       }
     } finally {
       session.close();

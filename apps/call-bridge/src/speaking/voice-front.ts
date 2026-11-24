@@ -95,6 +95,8 @@ export function createVoiceFront(deps: {
    * reply, which is in the Room's log; on waits for the founder's decision (ADR-0139).
    */
   acknowledge: boolean;
+  /** #1339 (ADR-0153): an agent's session opened or ended, for the call's usage: billed by the minute it is open. */
+  session?: (agentId: string, open: boolean) => void;
 }): VoiceFront {
   const agents = new Map<string, Agent>();
   const lines: Line[] = [];
@@ -207,6 +209,7 @@ export function createVoiceFront(deps: {
           },
           audio: (chunk) => onAudio(agent, chunk),
           lost(error) {
+            if (agent.session !== null) deps.session?.(agent.agentId, false);
             agent.session = null;
             agent.lost?.();
             agent.accepted = null;
@@ -220,7 +223,10 @@ export function createVoiceFront(deps: {
       .then(
         (session) => {
           if (closed) session.close();
-          else agent.session = session;
+          else {
+            agent.session = session;
+            deps.session?.(agent.agentId, true);
+          }
         },
         (error: unknown) => {
           agent.reopenAt = deps.now() + REOPEN_MS;
@@ -357,6 +363,7 @@ export function createVoiceFront(deps: {
       for (const timer of timers) clearTimeout(timer);
       timers.clear();
       for (const agent of agents.values()) {
+        if (agent.session !== null) deps.session?.(agent.agentId, false);
         agent.session?.close();
         agent.session = null;
       }
