@@ -625,6 +625,11 @@ model {
           downgrade na renovação, falha de pagamento (past_due), carência e
           retenção (held) pela varredura do run-worker, recuperação e
           cancelamento. O Owner abre o portal da Stripe e troca o plano.
+          ADR-0153 (#1340): Manage → Billing (GET /billing, só o Owner) lê o
+          plano, o saldo, as concessões em vigor e o armazenamento contra o
+          limite; Usage em créditos (GET /usage/credits, Owner e Manager) soma
+          os eventos de uso com os débitos, sem agregado diário; dólar e perfil
+          por modelo só para o Owner.
         '''
       }
 

@@ -23,6 +23,8 @@ export type StackInfo = {
   connectorsLogFile: string;
   /** The environment of the run worker, except where its model provider is: the test starts the worker. */
   workerEnv: Record<string, string>;
+  /** #1340: the API's environment, for a spec that runs an operator's command (`ops:plan`) against this stack. */
+  apiEnv: Record<string, string>;
 };
 
 /** Playwright's workers inherit the environment the global setup leaves: that is how they find the stack. */
