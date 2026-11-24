@@ -6,6 +6,7 @@ import { takeStorageSnapshots } from "../storage/index.ts";
 import { getBillingOverview } from "./billing-overview.ts";
 import { adjustCredits, grantCredits } from "./credit-ledger.ts";
 import { startPlanCheckout } from "./payments.ts";
+import { startTrialIn } from "./trial.ts";
 import { setWorkspacePlan } from "./workspace-plan.ts";
 
 // #1340: Manage → Billing, the Owner's view of the plan, the credits and the storage.
@@ -259,4 +260,18 @@ it("whether the credits cover a new Run follows the admission: the reservation, 
     2_000_000,
     false,
   ]);
+});
+
+// fails if: the Trial's promotional grant (ADR-0157) is left out of the cycle's pool
+it("on the Trial, the cycle's pool is the Trial's promotional credits", async () => {
+  const deps = makeTestDeps({ clock: { now: () => NOW } });
+  const { auth } = await ownerOfNewWorkspace(deps, ada);
+  await deps.db.transaction((tx) => startTrialIn(tx, deps, auth));
+
+  const overview = await getBillingOverview(deps, auth);
+
+  expect(overview.ok && overview.value.credits).toMatchObject({
+    cycleGrantedMillicredits: 2_000_000,
+    cycleUsedMillicredits: 0,
+  });
 });

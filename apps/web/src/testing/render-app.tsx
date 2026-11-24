@@ -41,6 +41,8 @@ export function renderApp(routes: Parameters<typeof fakeApiFetch>[0], path = "/"
       status: 404,
       body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" },
     },
+    // #1351 (ADR-0160): an Owner and a Manager read the share of the cycle's credits; a test about the band scripts its own.
+    "/api/billing/warning": { status: 200, body: { threshold: null } },
     ...routes,
   });
   const visited: string[] = [];

@@ -42,6 +42,8 @@ jobs:
       images: ${{ steps.plan.outputs.images }}
       rust: ${{ steps.plan.outputs.rust }}
       architecture: ${{ steps.plan.outputs.architecture }}
+      # #1362: its Time budget step does not fail this job, so the last job fails the run on the verdict it measured.
+      budget: ${{ steps.budget.outcome }}
     steps:
       - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
         with:
@@ -54,9 +56,12 @@ jobs:
           package-manager-cache: false
       - id: plan
         run: node scripts/ci-matrix.mjs
-      # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps. The
-      # name carries the budget, which the last job reads to hold the whole job to it.
+      # #1090, ADR-0015: the output names the slow steps, and the name carries the budget, which the last job reads to
+      # hold the whole job to it. #1362: unlike the other jobs, a Plan past its budget does not fail here, since every
+      # test job waits for it and would be skipped; the last job fails the run instead, after the tests ran.
       - name: Time budget (1 min)
+        id: budget
+        continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci-budget.mjs 1
@@ -490,7 +495,12 @@ jobs:
     timeout-minutes: 1
     steps:
       - uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+      # #1362: the Plan job's own step measured it past its budget; that verdict holds even when the read below fails.
+      - name: The Plan job within its budget, as its Time budget step measured it
+        if: ${{ !cancelled() && needs.plan.outputs.budget == 'failure' }}
+        run: echo "The Plan job took longer than its budget; its Time budget step names the slow steps." && exit 1
       - name: Every job within its budget, counting what ran after its Time budget step
+        if: ${{ !cancelled() }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci-budget.mjs --run

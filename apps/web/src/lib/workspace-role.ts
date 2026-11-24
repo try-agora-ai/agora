@@ -18,3 +18,10 @@ export const managerSees = (page: ManagePage): boolean => page.page === "members
  */
 export const createsSkills = (workspace: Pick<NonNullable<MeResponse["workspace"]>, "role" | "canCreateSkills">) =>
   workspace.role === "owner" || workspace.canCreateSkills;
+
+/**
+ * #1351 (ADR-0160): whether the band of the cycle's credits shows: at 100% in all of Work to whoever sees Usage, at 50
+ * and 80% only in Manage and to an Owner. What the screen offers only; the API decides who reads the share.
+ */
+export const showsCreditBand = (threshold: 50 | 80 | 100 | null, role: WorkspaceRole, inManage: boolean): boolean =>
+  threshold !== null && managesPeople(role) && (threshold === 100 || (inManage && role === "owner"));
