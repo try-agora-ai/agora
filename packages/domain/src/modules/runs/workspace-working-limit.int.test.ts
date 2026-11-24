@@ -4,6 +4,8 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { roomWithAgents } from "../../testing/runs.ts";
 import { grantCredits, setWorkspacePlan } from "../billing/index.ts";
+import { addRoomAgent, createRoom, postMessage, removeRoomAgent } from "../rooms/index.ts";
+import { archiveRoomStoppingRuns } from "./archive-room-stopping-runs.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { queueRuns } from "./queue-runs.ts";
 import { startRunWorking } from "./start-run-working.ts";
@@ -42,7 +44,7 @@ async function fourQueuedRuns(deps: TestDeps, account: typeof ada, credits = tru
     triggerSeq: setup.requestSeq,
     agentIds: setup.agentIds,
   });
-  return { owner: setup.owner, roomId: setup.roomId, runIds: runs.map((run) => run.runId) };
+  return { owner: setup.owner, roomId: setup.roomId, agentIds: setup.agentIds, runIds: runs.map((run) => run.runId) };
 }
 
 async function startAll(deps: TestDeps, owner: AuthContext, runIds: string[]) {
@@ -112,4 +114,51 @@ it("a waiting Run removed from the queue is answered removed, even with the work
   if (!stopped.ok) throw new Error(stopped.error.code);
 
   expect(await startAll(deps, owner, [second])).toEqual(["removed"]);
+});
+
+// fails if: a waiting Run whose agent was taken out of the Room keeps waiting for a place, though it will end at once
+// without calling the model (`agent_not_in_room`)
+it("a waiting Run whose agent left the Room starts at once, even with the workspace at its limit, to end", async () => {
+  const deps = makeTestDeps({ billing: { ...LIMITED, workspaceMaxWorkingRuns: 1 } });
+  const { owner, roomId, agentIds, runIds } = await fourQueuedRuns(deps, ada);
+  const [first = "", second = ""] = runIds;
+  expect(await startAll(deps, owner, [first, second])).toEqual(["working", "waiting"]);
+
+  const removed = await removeRoomAgent(deps, owner, { roomId, eventId: randomUUID(), agentId: agentIds[1] ?? "" });
+  if (!removed.ok) throw new Error(removed.error.code);
+
+  expect(await startAll(deps, owner, [second])).toEqual(["working"]);
+});
+
+// fails if: a waiting Run whose Room was archived is told to wait again instead of ending removed
+it("a waiting Run of a Room archived meanwhile is answered removed, even with the workspace at its limit", async () => {
+  const deps = makeTestDeps({ billing: { ...LIMITED, workspaceMaxWorkingRuns: 1 } });
+  const { owner, agentIds, runIds } = await fourQueuedRuns(deps, ada);
+  const room = await createRoom(deps, owner, { name: "Finance" });
+  if (!room.ok) throw new Error(room.error.code);
+  const roomId = room.value.id;
+  const iris = agentIds[1] ?? "";
+  const added = await addRoomAgent(deps, owner, { roomId, eventId: randomUUID(), agentId: iris });
+  if (!added.ok) throw new Error(added.error.code);
+  const asked = await postMessage(deps, owner, { roomId, eventId: randomUUID(), text: "the quarter, please" });
+  if (!asked.ok) throw new Error(asked.error.code);
+  const [waiting] = await queueRuns(deps, owner, { roomId, triggerSeq: asked.value.event.seq, agentIds: [iris] });
+  expect(await startAll(deps, owner, [runIds[0] ?? "", waiting?.runId ?? ""])).toEqual(["working", "waiting"]);
+
+  const archived = await archiveRoomStoppingRuns(deps, owner, { roomId, eventId: randomUUID() });
+  if (!archived.ok) throw new Error(archived.error.code);
+
+  expect(await startAll(deps, owner, [waiting?.runId ?? ""])).toEqual(["removed"]);
+});
+
+// fails if: the limit is read once and a waiting Run keeps waiting after its workspace left the plans that hold it
+it("a waiting Run starts on its next ask once its workspace's plan no longer holds it", async () => {
+  const deps = makeTestDeps({ billing: { ...LIMITED, workspaceMaxWorkingRuns: 1 } });
+  const { owner, runIds } = await fourQueuedRuns(deps, ada);
+  const [first = "", second = ""] = runIds;
+  expect(await startAll(deps, owner, [first, second])).toEqual(["working", "waiting"]);
+
+  await setWorkspacePlan(deps, owner, { plan: "internal", actor: "operator:test" });
+
+  expect(await startAll(deps, owner, [second])).toEqual(["working"]);
 });

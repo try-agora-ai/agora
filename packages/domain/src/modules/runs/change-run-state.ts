@@ -18,6 +18,7 @@ import {
 import type { RedoReason } from "./check-before-post.ts";
 import { recordGateDecision } from "./gate-audit.ts";
 import { queueNextPersonalRun } from "./next-personal-run.ts";
+import { runMayAnswer } from "./run-access.ts";
 import { stateEventId } from "./run-event-id.ts";
 import { queueUnreadSteersIn } from "./run-steering.ts";
 import {
@@ -103,9 +104,15 @@ export async function changeRunState(
       // enters the Room is decided when it is posted (#19).
       authorize: async () => ok(undefined),
       change: async (tx) => {
-        // Read under the Room's lock: a run no longer queued (a person removed it while it waited) is not held by the
-        // limit, and the transition below refuses it.
-        if (input.status === "working" && input.workingLimit != null && (await isRunQueued(tx, auth, found.id))) {
+        // Read under the Room's lock, only a run that will work waits for a place: one no longer queued (removed by a
+        // person or by its Room's archive while it waited) is refused by the transition below, and one that may no
+        // longer answer (its agent left the Room, or who asked lost access) starts to end at once, before any call.
+        if (
+          input.status === "working" &&
+          input.workingLimit != null &&
+          (await isRunQueued(tx, auth, found.id)) &&
+          (await runMayAnswer({ db: tx, logger: deps.logger }, auth, found)).ok
+        ) {
           const working = await countWorkspaceWorkingRunsLocked(tx, auth);
           if (!canStartWorking({ working, limit: input.workingLimit })) return err({ code: "workspace_at_limit" });
         }
