@@ -93,12 +93,78 @@ function replyToCheck(body: unknown): string | undefined {
   return typeof input.reply === "string" ? input.reply : "";
 }
 
+/**
+ * What the turn's judge (#1328) is asked: the agents present and the last lines, the one to judge last. It calls the same
+ * provider as the agents, so the fake answers it apart from the script.
+ */
+export type TurnJudgeAsk = {
+  agents: Array<{ name: string; description: string }>;
+  people: string[];
+  lines: Array<{ speaker: string; text: string }>;
+  mustAnswer: boolean;
+};
+
+/** The judge's answer: the agents, by name, that answer the line, and why; no agent keeps them all silent. */
+export type TurnJudgeAnswer = {
+  agents: string[];
+  reason:
+    | "to_an_agent"
+    | "to_the_group"
+    | "agent_expertise"
+    | "between_people"
+    | "acknowledgement"
+    | "already_answered";
+};
+
+/**
+ * #1343: by default the judge says every line no agent was named in is between the people, and every agent keeps
+ * out. The journeys were written when only a mention called an agent; a journey about the natural conversation scripts
+ * the judge with `willJudge`.
+ */
+const BETWEEN_PEOPLE = (): TurnJudgeAnswer => ({ agents: [], reason: "between_people" });
+
+/** The name of the structured output a request asks for (`text.format.name`), or `undefined` for a free reply. */
+function formatOf(body: unknown): string | undefined {
+  if (typeof body !== "object" || body === null || !("text" in body)) return undefined;
+  const text = body.text;
+  if (typeof text !== "object" || text === null || !("format" in text)) return undefined;
+  const format = text.format;
+  if (typeof format !== "object" || format === null || !("name" in format)) return undefined;
+  return typeof format.name === "string" ? format.name : undefined;
+}
+
+/** The judge's question, read from the input the adapter sends as JSON. */
+function judgeAskOf(body: unknown): TurnJudgeAsk {
+  const raw = typeof body === "object" && body !== null && "input" in body ? body.input : undefined;
+  const input = typeof raw === "string" ? JSON.parse(raw) : {};
+  return {
+    agents: Array.isArray(input.agents) ? input.agents : [],
+    people: Array.isArray(input.people) ? input.people : [],
+    lines: Array.isArray(input.lines) ? input.lines : [],
+    mustAnswer: input.must_answer === true,
+  };
+}
+
+/** A structured output answered whole, as the Responses API answers one not streamed: the adapters read it so. */
+function answerWhole(response: ServerResponse, answer: unknown) {
+  const text = JSON.stringify(answer);
+  response.writeHead(200, { "content-type": "application/json" });
+  response.end(
+    JSON.stringify({ output: [{ type: "message", content: [{ type: "output_text", text, annotations: [] }] }] }),
+  );
+}
+
 /** The usage each reply reports, so a run has a cost to show (#22). */
 const USAGE = { input_tokens: 420, input_tokens_details: { cached_tokens: 0 }, output_tokens: 60, total_tokens: 480 };
 
 export class FakeModel {
-  /** How many requests arrived, answered or not. */
+  /**
+   * How many requests arrived, answered or not, but the turn judge's: what the journeys count is the agents' calls
+   * (and the Output Checker's), as before #1328.
+   */
   received = 0;
+  /** #1343: how many times the turn's judge was asked, apart from `received`. */
+  judged = 0;
   /** Requests whose connection the client closed before the answer ended: a worker that stopped mid-reply. */
   abandoned = 0;
   /** Replies whose text delta has reached the stream, including held drafts. */
@@ -106,6 +172,7 @@ export class FakeModel {
   private readonly script: ScriptedTurn[];
   private readonly fallback: (() => FakeModelAnswer) | undefined;
   private verdict: ((reply: string) => OutputCheckVerdict) | undefined;
+  private judge: (ask: TurnJudgeAsk) => TurnJudgeAnswer = BETWEEN_PEOPLE;
   private readonly waiters: Array<{ count: number; resolve: () => void }> = [];
   private readonly open = new Set<ServerResponse>();
   private readonly server = createServer((request, response) => {
@@ -130,6 +197,15 @@ export class FakeModel {
    */
   willCheck(verdict: (reply: string) => OutputCheckVerdict): this {
     this.verdict = verdict;
+    return this;
+  }
+
+  /**
+   * How the fake answers the turn's judge (#1328), which calls the same provider as the agents: with the agents `judge`
+   * names for the line, apart from the script. Without it, every line is between the people (#1343).
+   */
+  willJudge(judge: (ask: TurnJudgeAsk) => TurnJudgeAnswer): this {
+    this.judge = judge;
     return this;
   }
 
@@ -158,12 +234,24 @@ export class FakeModel {
     // from the chunks reads it, for them.
     const parts: Buffer[] = [];
     for await (const part of request) parts.push(Buffer.from(part));
+    const body = JSON.parse(Buffer.concat(parts).toString("utf8") || "{}");
+    const format = formatOf(body);
+    if (format === "turn_judgement") {
+      // #1343: never a turn of the script, nor a request the journeys count. Answered at once: a held judge would
+      // only time out.
+      this.judged += 1;
+      const ask = judgeAskOf(body);
+      const { agents, reason } = this.judge(ask);
+      const names = ask.agents.map((agent) => agent.name);
+      const indexes = agents.map((name) => names.indexOf(name)).filter((index) => index >= 0);
+      answerWhole(response, { reason, respond: indexes.length > 0, agents: indexes });
+      return;
+    }
     this.received += 1;
     for (const waiter of this.waiters.filter(({ count }) => this.received >= count)) {
       this.waiters.splice(this.waiters.indexOf(waiter), 1);
       waiter.resolve();
     }
-    const body = JSON.parse(Buffer.concat(parts).toString("utf8") || "{}");
     const checked = replyToCheck(body);
     if (checked !== undefined) {
       if (!this.verdict) {
@@ -171,13 +259,15 @@ export class FakeModel {
         response.end(JSON.stringify({ error: { message: "FakeModel: unscripted check", type: "test" } }));
         return;
       }
-      // As the Responses API answers a structured output, not streamed: the adapter reads it whole.
       const verdict = this.verdict(checked);
-      const text = JSON.stringify({ verdict, score: verdict === "supported" ? 0.9 : 0.2 });
-      response.writeHead(200, { "content-type": "application/json" });
-      response.end(
-        JSON.stringify({ output: [{ type: "message", content: [{ type: "output_text", text, annotations: [] }] }] }),
-      );
+      answerWhole(response, { verdict, score: verdict === "supported" ? 0.9 : 0.2 });
+      return;
+    }
+    if (format !== undefined) {
+      // #1343: a structured output of another adapter is never a turn of the agents' script: taking one moved every
+      // later reply of the journey. It fails as an unscripted request does, and the adapter answers its own failure.
+      response.writeHead(500, { "content-type": "application/json" });
+      response.end(JSON.stringify({ error: { message: `FakeModel: unscripted ${format}`, type: "test" } }));
       return;
     }
     const turn = this.script.shift() ?? this.fallback?.();
