@@ -141,10 +141,11 @@ export const run = pgTable(
       "run_status_check",
       sql`${table.status} in ('queued', 'working', 'awaiting_approval', 'done', 'limit_reached', 'failed', 'cancelled')`,
     ),
-    // #387: a run removed from the queue ended without ever starting.
+    // #387: a run removed from the queue ended without ever starting. ADR-0151: one out of credits may have ended at its
+    // admission, never started, or before a call to the model.
     check(
       "run_started_at_check",
-      sql`case when ${table.status} = 'queued' or ${table.outcome} = 'removed_from_queue' then ${table.startedAt} is null else ${table.startedAt} is not null end`,
+      sql`case when ${table.status} = 'queued' or ${table.outcome} = 'removed_from_queue' then ${table.startedAt} is null when ${table.outcome} = 'credit_limit' then true else ${table.startedAt} is not null end`,
     ),
     check(
       "run_finished_at_check",

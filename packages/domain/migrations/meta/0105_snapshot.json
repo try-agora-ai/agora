@@ -1,5 +1,5 @@
 {
-  "id": "86c909ae-9bd1-4a5f-85dd-997ae448aa2a",
+  "id": "b9401977-6255-4a89-a3a2-c7f0fd85e955",
   "prevId": "a626dbba-d007-4f30-8e14-4af4a76c7a71",
   "version": "7",
   "dialect": "postgresql",
@@ -10512,7 +10512,7 @@
         },
         "run_started_at_check": {
           "name": "run_started_at_check",
-          "value": "case when \"run\".\"status\" = 'queued' or \"run\".\"outcome\" = 'removed_from_queue' then \"run\".\"started_at\" is null else \"run\".\"started_at\" is not null end"
+          "value": "case when \"run\".\"status\" = 'queued' or \"run\".\"outcome\" = 'removed_from_queue' then \"run\".\"started_at\" is null when \"run\".\"outcome\" = 'credit_limit' then true else \"run\".\"started_at\" is not null end"
         },
         "run_finished_at_check": {
           "name": "run_finished_at_check",

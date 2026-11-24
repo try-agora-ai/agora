@@ -17,7 +17,10 @@ const linus = { subject: "google-linus", email: "linus@globex.test", name: "Linu
 const ON = { enforcement: "on" as const, runReserveMillicredits: 5_000 };
 
 /** A Run of a new workspace, and one call of it: US$ 0.0061 at a multiplier of 3, 1,830 millicredits. */
-async function runOf(deps: TestDeps, account = ada): Promise<{ owner: AuthContext; call: RunCallUsage }> {
+async function runOf(
+  deps: TestDeps,
+  account = ada,
+): Promise<{ owner: AuthContext; call: RunCallUsage & { usage: { known: true } } }> {
   const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, account);
   const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: requestSeq, agentIds: [agentId] });
   if (!run) throw new Error("no run was queued");

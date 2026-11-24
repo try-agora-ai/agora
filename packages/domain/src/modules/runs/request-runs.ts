@@ -118,7 +118,8 @@ export async function postMessageAndRequestRuns(
           });
       const queued = await queueRunsIn(tx, deps, auth, { roomId, triggerSeq: event.seq, agentIds: rest });
       created = queued;
-      return queued.map((run) => run.seq);
+      // ADR-0151: a Run refused for lack of credits wrote its line too, announced with the rest.
+      return queued.flatMap((run) => (run.refusedSeq === undefined ? [run.seq] : [run.seq, run.refusedSeq]));
     },
   });
   if (!posted.ok) return posted;
