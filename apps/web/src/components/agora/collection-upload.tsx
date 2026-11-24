@@ -26,6 +26,8 @@ function refusedText(file: File, code: string): string {
       return `${file.name} wasn't uploaded: you no longer maintain this Collection.`;
     case "not_found":
       return `${file.name} wasn't uploaded: this Collection is no longer available to you.`;
+    case "storage_limit_reached":
+      return `${file.name} wasn't uploaded: this workspace reached its plan's storage limit. Remove files or upgrade the plan.`;
     default:
       return `${file.name} wasn't uploaded: the Library didn't answer. Try again in a few minutes.`;
   }
