@@ -82,9 +82,9 @@ export function MentionList({ id, options, activeIndex, hasAgents, onChoose, onV
       data-side={placement.side}
       style={{ maxHeight: placement.maxHeight }}
       // #1303: a popover card of its own, apart from the box by a small gap, narrower than it and at its start, where the
-      // `@` is written; the box keeps its own corners and border.
+      // `@` is written, and narrower than the box on a phone too; the box keeps its own corners and border.
       className={cn(
-        "absolute left-0 z-10 flex w-80 max-w-full flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-dialog",
+        "absolute left-0 z-10 flex w-80 max-w-[calc(100%-(--spacing(8)))] flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-dialog",
         placement.side === "top" ? "bottom-full mb-2" : "top-full mt-2",
       )}
     >

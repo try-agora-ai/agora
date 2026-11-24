@@ -796,11 +796,11 @@ it.each([
       const floating = placed(box, 800);
       expect(floating).toHaveAttribute("data-side", side);
       const list = getComputedStyle(floating);
-      // A small gap from the box, at its start, narrower than it on a wide screen and never wider on a narrow one.
+      // A small gap from the box, at its start, narrower than it on a wide screen and on a phone too (#1303 review).
       expect(list.getPropertyValue(`margin-${near}`)).toBe("calc(var(--spacing) * 2)");
       expect(list.left).toBe("0px");
       expect(list.width).toBe("calc(var(--spacing) * 80)");
-      expect(list.maxWidth).toBe("100%");
+      expect(list.maxWidth).toBe("calc(100% - (calc(var(--spacing) * 8)))");
       // Its own corners, surface and elevation, from the design system's tokens. (jsdom drops the border shorthand, so
       // the card's border is checked in Chrome: see the pull request.)
       expect(list.borderRadius).toBe("calc(var(--radius) * 1.4)");
