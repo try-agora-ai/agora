@@ -111,13 +111,17 @@ export async function postMessageAndRequestRuns(
   const metis = identity?.ok ? identity.value : undefined;
   let created: QueuedRun[] = [];
   let committedAt: number | undefined;
-  const posted = await postMessage(deps, auth, input, {
+  // ADR-0151: a message that requires credits decides on them and reserves them at one instant: the decision and the
+  // Run's reservation, later in the same transaction, both expire grants by the clock, and must agree.
+  const at = options.requireCredits ? deps.clock.now() : undefined;
+  const inTx = at === undefined ? deps : { ...deps, clock: { now: () => at } };
+  const posted = await postMessage(inTx, auth, input, {
     onCommitted: (at) => {
       committedAt = at;
     },
     admit: async (tx, mentions) => {
-      if (options.requireCredits && !(await holdCreditsForRunIn(tx, deps, auth))) return { code: "out_of_credits" };
-      return admitAgentRequests(deps, auth, roomId, tx, mentions);
+      if (options.requireCredits && !(await holdCreditsForRunIn(tx, inTx, auth))) return { code: "out_of_credits" };
+      return admitAgentRequests(inTx, auth, roomId, tx, mentions);
     },
     queue: async (tx, event) => {
       if (event.type !== "message.posted") return [];
@@ -127,13 +131,13 @@ export async function postMessageAndRequestRuns(
       // ADR-0122: an agent at work in the Room reads the message at its next step instead of queueing another run.
       const { rest } = metis
         ? { rest: metisIds }
-        : await steerRunsIn(tx, deps, auth, {
+        : await steerRunsIn(tx, inTx, auth, {
             roomId,
             messageSeq: event.seq,
             agentIds,
             facts: access.value,
           });
-      const queued = await queueRunsIn(tx, deps, auth, { roomId, triggerSeq: event.seq, agentIds: rest });
+      const queued = await queueRunsIn(tx, inTx, auth, { roomId, triggerSeq: event.seq, agentIds: rest });
       created = queued;
       // ADR-0151: a Run refused for lack of credits wrote its line too, announced with the rest.
       return queued.flatMap((run) => (run.refusedSeq === undefined ? [run.seq] : [run.seq, run.refusedSeq]));

@@ -257,22 +257,33 @@ it("a message that requires credits does not count a grant past its expiry", asy
   expect(await findCreditBalance(deps, owner)).toMatchObject({ availableMillicredits: 0, reservedMillicredits: 0 });
 });
 
-// fails if: the decision to post counts a grant that may expire before the Run's reservation, later in the same
-// transaction, reads the clock again, so the Routine posts and its Run is refused (review of #1332, round 3)
-it("a message that requires credits does not count a grant about to expire", async () => {
-  const now = new Date("2026-12-01T00:00:00Z");
-  const deps = makeTestDeps({ billing: ON, clock: { now: () => now } });
+// fails if: the decision to post and the Run's reservation, in the same transaction, read the clock at two instants,
+// so a grant expiring between them lets the message post and its Run be refused (review of #1332, rounds 3 and 4)
+it("a message that requires credits decides and reserves at one instant, whatever the clock does between them", async () => {
+  let now = Date.parse("2026-12-01T00:00:00Z");
+  let step = 0;
+  const deps = makeTestDeps({
+    billing: ON,
+    clock: {
+      now: () => {
+        now += step;
+        return new Date(now);
+      },
+    },
+  });
   const { owner, roomId, agentId } = await roomWithAgent(deps, ada, "hello");
   await setWorkspacePlan(deps, owner, { plan: "enterprise", actor: "operator:test" });
   const granted = await grantCredits(deps, owner, {
     kind: "top_up",
     amountMillicredits: RESERVE,
-    expiresAt: new Date("2026-12-01T00:00:30Z"),
+    // Valid at the next read of the clock, expired at every read after it.
+    expiresAt: new Date(now + 1_500),
     source: "operator",
     actor: "operator:test",
-    idempotencyKey: "about-to-expire",
+    idempotencyKey: "expiring-meanwhile",
   });
   if (!granted.ok) throw new Error(granted.error.code);
+  step = 1_000;
   const text = "@Atlas sum it up";
 
   const posted = await postMessageAndRequestRuns(
@@ -282,6 +293,7 @@ it("a message that requires credits does not count a grant about to expire", asy
     { requireCredits: true },
   );
 
-  expect(posted).toEqual({ ok: false, error: { code: "out_of_credits" } });
-  expect(deps.runLauncher.launched).toEqual([]);
+  expect(posted.ok).toBe(true);
+  expect(await runStates(deps, owner, roomId)).toEqual([{ author: "system", status: "queued" }]);
+  expect(deps.runLauncher.launched).toHaveLength(1);
 });

@@ -363,23 +363,10 @@ export async function refundCreditsIn(
 
 /**
  * ADR-0151: the workspace's spendable credits inside the caller's transaction, under the balance's lock until it ends,
- * after expiring what is due, less what is left of the grants that expire within `marginMs`: a reservation later in that
- * same transaction reads the clock again, and a grant expiring between the two reads must not count for this decision.
+ * after expiring what is due: the figure a reservation in that same transaction, at the same instant, would see.
  */
-export async function availableCreditsIn(
-  tx: Tx,
-  deps: Pick<Deps, "clock" | "logger">,
-  scope: WorkspaceScope,
-  marginMs: number,
-) {
-  const outcome = await moveIn(tx, scope, deps.clock.now(), async (ledger) => {
-    const soon = new Date(ledger.now.getTime() + marginMs);
-    const expiring = (await listCreditGrants(ledger.tx, ledger.scope, { spendableAt: ledger.now })).filter(
-      (grant) => grant.expiresAt !== null && grant.expiresAt <= soon,
-    );
-    const lost = expiring.reduce((sum, grant) => sum + Math.max(grant.remainingMillicredits, 0), 0);
-    return ok(ledger.balance.availableMillicredits - lost);
-  });
+export async function availableCreditsIn(tx: Tx, deps: Pick<Deps, "clock" | "logger">, scope: WorkspaceScope) {
+  const outcome = await moveIn(tx, scope, deps.clock.now(), async (ledger) => ok(ledger.balance.availableMillicredits));
   logEntries(deps, scope, outcome.written);
   if (!outcome.result.ok) throw new Error("Reading the balance cannot be refused");
   return outcome.result.value;
