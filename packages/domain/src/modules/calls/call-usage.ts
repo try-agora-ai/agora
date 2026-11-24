@@ -104,8 +104,12 @@ export async function agentsMustLeave(
   }
   if (outAt !== null) return deps.clock.now().getTime() - outAt.getTime() >= CALL_CREDITS_GRACE_MS;
   const now = deps.clock.now();
-  // A new call starts with its grace already spent: it takes no agents in.
-  const isNew = !(await callHasUsage(deps, scope, { callId: found.id }));
+  // A new call starts with its grace already spent: it takes no agents in. New is no agent ever in it (the media
+  // server's webhook) and no minute used: a call under way with nothing billed yet keeps its grace.
+  const agentWasIn = (await listCallAgents(deps.db, scope, found.id)).some(
+    (one) => one.state === "in_call" || one.state === "left",
+  );
+  const isNew = !agentWasIn && !(await callHasUsage(deps, scope, { callId: found.id }));
   const at = isNew ? new Date(now.getTime() - CALL_CREDITS_GRACE_MS) : now;
   const told = await appendEvent<{ code: "already_out" }>(
     deps,

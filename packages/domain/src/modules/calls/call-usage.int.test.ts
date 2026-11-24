@@ -9,6 +9,7 @@ import { findCreditBalance, grantCredits, listCallUsageEvents, setWorkspacePlan 
 import { listEvents } from "../rooms/index.ts";
 import { joinCallAsBridge } from "./call-bridge.ts";
 import { type CallUsageWindow, receiveCallUsage } from "./call-usage.ts";
+import { listCallAgents, setCallAgentPresence } from "./calls.repo.ts";
 import { startCall } from "./start-call.ts";
 
 const ADA = { subject: "ada", email: "ada@acme.test", name: "Ada Quokka-1339-canary" };
@@ -234,4 +235,27 @@ it("a new call without credits gets no agents, and with the switch off nothing c
       windows: [session(other.agentId, 0)],
     }),
   ).toEqual({ ok: true, value: { leave: false } });
+});
+
+// fails if: a call whose agent is already in it, with no billable minute yet, is taken for a new call when the credits
+// run out, and loses its agents at once instead of after the grace (#1339, review)
+it("a call under way with nothing billed yet keeps its agents for the grace when the credits run out", async () => {
+  const { deps, at } = depsAt(ON);
+  const { owner, roomId, callId } = await callOf(deps);
+  await setWorkspacePlan(deps, owner, { plan: "enterprise", actor: "operator:test" });
+  const [agent] = await listCallAgents(deps.db, owner, callId);
+  if (!agent) throw new Error("the call has no agent");
+  await setCallAgentPresence(deps.db, owner, agent.id, "in_call");
+
+  expect(await receiveCallUsage(deps, { callId, reporter: "bridge", windows: [] })).toEqual({
+    ok: true,
+    value: { leave: false },
+  });
+  at.now = minute(5).getTime();
+  expect(await receiveCallUsage(deps, { callId, reporter: "bridge", windows: [] })).toEqual({
+    ok: true,
+    value: { leave: true },
+  });
+  const lines = await listEvents(deps.db, owner, { roomId, after: 0, limit: 100 });
+  expect(lines.filter((event) => event.type === "call.out_of_credits")).toHaveLength(1);
 });
