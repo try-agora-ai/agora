@@ -7,7 +7,7 @@ import { CallStrip, type CallStripMeeting } from "./call-strip.tsx";
 // each state, Remove from meeting, and no audio of the Room to join.
 
 function strip(meeting: Partial<CallStripMeeting> = {}, canEnd = true) {
-  const handlers = { onJoin: vi.fn(), onLeave: vi.fn(), onEnd: vi.fn(), onRetry: vi.fn() };
+  const handlers = { onLeave: vi.fn(), onEnd: vi.fn(), onRetry: vi.fn() };
   render(
     <CallStrip
       presence={{ kind: "out" }}

@@ -199,3 +199,35 @@ async function callInsideTheRoomOf(deps: ReturnType<typeof makeTestDeps>) {
   if (!started.ok) throw new Error(started.error.code);
   return { owner, roomId, callId: started.value.callId };
 }
+
+// fails if: the call in progress does not say which people are in it, says an agent or the meeting is a person, or
+// shows it to someone of another workspace (#1294)
+it("the call in progress lists the people the media server has in its room, to the Room's readers only", async () => {
+  const { deps, media, owner, roomId, agentId, callId } = await callInsideTheRoom();
+  const bea = await memberOfRoom(deps, owner, roomId, BEA);
+  const other = await callInsideTheRoomOf(deps);
+  media.participants.set(toPublicId("call", callId), [
+    toPublicId("user", bea.userId),
+    toPublicId("agent", agentId),
+    "meeting_0199e5c2-7f3a-7b4c-8d5e-000000000001",
+  ]);
+
+  const active = await getActiveCall(deps, owner, roomId);
+  expect(active.ok && active.value?.people).toEqual([bea.userId]);
+  expect(await getActiveCall(deps, other.owner, roomId)).toEqual({ ok: false, error: { code: "room_not_found" } });
+  const theirs = await getActiveCall(deps, other.owner, other.roomId);
+  expect(theirs.ok && theirs.value?.people).toEqual([]);
+});
+
+// fails if: a media server that does not list its room fails the reading of the call, or a name reaches the log
+it("a media server that does not list the room leaves the call without people, and logs no name", async () => {
+  const { deps, media, owner, roomId, callId } = await callInsideTheRoom();
+  media.failList = true;
+
+  const active = await getActiveCall(deps, owner, roomId);
+
+  expect(active.ok && active.value?.people).toEqual([]);
+  const line = deps.logger.lines.find((each) => each.msg === "call participants not read");
+  expect(line?.callId).toBe(toPublicId("call", callId));
+  expect(JSON.stringify(deps.logger.lines)).not.toContain(ADA.name);
+});

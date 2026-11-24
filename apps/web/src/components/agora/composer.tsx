@@ -666,9 +666,6 @@ export function Composer({
         onDrop={onDrop}
         className={cn(
           "relative flex min-h-28 shrink-0 flex-col gap-4 rounded-composer border border-border p-4 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring",
-          // #1297: the open list and the box are one piece: no corners on the side the list opens on, and no ring
-          // around the box alone; the list's border takes the box's color.
-          "has-[>[data-side=top]]:rounded-t-none has-[>[data-side=bottom]]:rounded-b-none has-[>[data-side]]:ring-0",
           note?.error &&
             "border-destructive ring-1 ring-destructive focus-within:border-destructive focus-within:ring-destructive",
         )}

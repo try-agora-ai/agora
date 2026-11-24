@@ -4,7 +4,7 @@ import { receiveBridgeUtterance } from "../modules/calls/call-bridge.ts";
 import { endCall } from "../modules/calls/end-call.ts";
 import { startCall } from "../modules/calls/start-call.ts";
 import type { AuthContext } from "../platform/auth-context.ts";
-import type { CallMedia, CallMediaEvent } from "../ports/call-media.ts";
+import { type CallMedia, CallMediaError, type CallMediaEvent } from "../ports/call-media.ts";
 import type { CallSessions } from "../ports/call-sessions.ts";
 import type { MeetingGateway } from "../ports/meeting-gateway.ts";
 import type { makeTestDeps } from "./deps.ts";
@@ -75,6 +75,10 @@ export type FakeCallMedia = CallMedia & {
   readonly closed: string[];
   readonly tokens: Array<Parameters<CallMedia["joinToken"]>[0]>;
   readonly removed: Array<Parameters<CallMedia["removeParticipant"]>[0]>;
+  /** #1294: who is in each room, by identity, as `listParticipants` answers; a room not set has nobody. */
+  readonly participants: Map<string, string[]>;
+  /** #1294: `listParticipants` fails, as a media server that does not answer. */
+  failList: boolean;
 };
 
 /**
@@ -86,12 +90,19 @@ export function fakeCallMedia(): FakeCallMedia {
   const closed: string[] = [];
   const tokens: FakeCallMedia["tokens"] = [];
   const removed: FakeCallMedia["removed"] = [];
-  return {
+  const participants = new Map<string, string[]>();
+  const media: FakeCallMedia = {
     url: "wss://media.test",
     opened,
     closed,
     tokens,
     removed,
+    participants,
+    failList: false,
+    async listParticipants(room) {
+      if (media.failList) throw new CallMediaError("list_participants", 503);
+      return participants.get(room) ?? [];
+    },
     async openRoom(room) {
       opened.push(room);
     },
@@ -111,6 +122,7 @@ export function fakeCallMedia(): FakeCallMedia {
       return event;
     },
   };
+  return media;
 }
 
 export type FakeMeetingGateway = MeetingGateway & {

@@ -36,6 +36,8 @@ async function roomInACall() {
     201,
     CallResponse,
   );
+  // #1294: the start answers the call as before, without the people a tab with an earlier bundle would refuse.
+  expect(started).not.toHaveProperty("people");
   return { deps, app, media, mine, headers, room, callId: started.callId };
 }
 
@@ -111,4 +113,32 @@ it("reads only a signed webhook, and the room closing ends the call", async () =
     ActiveCallResponse,
   );
   expect(after.call).toBeNull();
+});
+
+// fails if: the call in progress does not list its people by public id to whoever asks, lists an agent as a person,
+// sends the new field to a client that did not ask (a tab with an earlier bundle reads the call strictly), or answers
+// someone of another workspace with anything but 404 (#1294)
+it("the call in progress lists the people in its room only when asked, and is 404 to another workspace", async () => {
+  const { deps, app, media, mine, headers, room, callId } = await roomInACall();
+  const ada = toPublicId("user", mine.owner.userId);
+  media.participants.set(callId, [ada, toPublicId("agent", mine.agentId)]);
+
+  const asked = await expectJson(
+    await app.request(`/rooms/${room}/calls/active?include=people`, { headers }),
+    200,
+    ActiveCallResponse,
+  );
+  expect(asked.call?.people).toEqual([{ userId: ada }]);
+  const plain = await expectJson(
+    await app.request(`/rooms/${room}/calls/active`, { headers }),
+    200,
+    ActiveCallResponse,
+  );
+  expect(plain.call).not.toHaveProperty("people");
+
+  await roomWithAgent(deps, zed);
+  const theirs = await signIn(deps, "google", zed);
+  const outside = await app.request(`/rooms/${room}/calls/active?include=people`, { headers: theirs });
+  expect(outside.status).toBe(404);
+  Problem.parse(await outside.json());
 });
