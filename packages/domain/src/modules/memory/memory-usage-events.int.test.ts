@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { scenario, TEXT } from "../../testing/memory-maintenance.ts";
-import { setWorkspacePlan, usageCostBySource } from "../billing/index.ts";
+import { grantCredits, setWorkspacePlan, usageCostBySource } from "../billing/index.ts";
 import { inspectRoomCheckpoint } from "./checkpoint-work.ts";
 import { maintainRoomMemory } from "./maintain-room-memory.ts";
 import { publishRoomCheckpoint } from "./room-checkpoint.ts";
@@ -44,4 +44,33 @@ it("out of credits with the switch on, the checkpoint waits; with the switch off
   const on = await inspectRoomCheckpoint(deps, actor);
 
   expect({ off: off?.delayMs, on: on?.delayMs }).toEqual({ off: 0, on: 60_000 });
+});
+
+// fails if: a maintenance whose credits ran out after its first call still calls the model again (#1338)
+it("out of credits after the extractor's call, the maintenance stops before the verifier and keeps its cursor", async () => {
+  const { deps, actor, auth, seq, candidate } = await scenario();
+  deps.billing = { enforcement: "on", runReserveMillicredits: 5_000, multiplier: 3 };
+  await setWorkspacePlan(deps, auth, { plan: "enterprise", actor: "operator:test" });
+  // 100 millicredits: enough to start, less than the extractor's call costs (600).
+  await grantCredits(deps, auth, {
+    kind: "top_up",
+    amountMillicredits: 100,
+    expiresAt: null,
+    source: "operator",
+    actor: "operator:test",
+    idempotencyKey: "small",
+  });
+  // Only the extractor is scripted: a call of the verifier would fail loudly.
+  deps.agentRuntime.willReply(JSON.stringify({ candidates: [candidate] }), {
+    inputTokens: 120,
+    outputTokens: 20,
+    costUsd: 0.002,
+  });
+
+  const paused = await maintainRoomMemory(deps, actor, { throughSeq: seq, attempt: "wf-1:act-1:1" });
+
+  expect(paused).toEqual({ ok: false, error: { code: "out_of_credits" } });
+  expect(await usageCostBySource(deps, auth, { since: SINCE })).toEqual([
+    { source: "memory", events: 1, costMicroUsd: 2000, millicredits: 600 },
+  ]);
 });

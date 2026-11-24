@@ -95,6 +95,11 @@ export async function publishRoomCheckpoint(
       () => ({ previous: summary, record }),
       resumable ? progress.messageOffset : 0,
     )) {
+      // #1338: out of credits, the publication stops before its next call; the batches stored so far are resumed.
+      if (!(await billed.mayCall())) {
+        deps.logger.info("room checkpoint", { outcome: "paused", reason: "out_of_credits", ...usage });
+        return err({ code: "out_of_credits" } as const);
+      }
       const output = await askMaintenanceModel(
         deps.agentRuntime,
         actor.workspaceId,

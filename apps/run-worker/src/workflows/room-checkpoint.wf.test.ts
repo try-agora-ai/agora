@@ -116,3 +116,46 @@ it("waits for its checkpoint and maintains bounded ranges before publication", a
     await env.teardown();
   }
 });
+
+// fails if: a maintenance paused out of credits is followed by a publication, or the workflow gives up instead of
+// inspecting again once credits came in (#1338)
+it("out of credits, it publishes nothing and takes the batch again at the next inspection", async () => {
+  const env = await TestWorkflowEnvironment.createTimeSkipping({
+    server: { executable: temporalExecutable("time-skipping") },
+  });
+  const steps: string[] = [];
+  let published = false;
+  const activities: ReturnType<typeof createCheckpointActivities> & ReturnType<typeof createMemoryActivities> = {
+    inspectRoomCheckpoint: async () => (published ? null : { throughSeq: 10, maintenanceThroughSeq: 0, delayMs: 0 }),
+    maintainRoomMemory: async () => {
+      steps.push("maintain");
+      return steps.length === 1
+        ? { status: "out_of_credits", admitted: 0, replayed: false, processedThroughSeq: null }
+        : { status: "processed", admitted: 0, replayed: false, processedThroughSeq: 10 };
+    },
+    publishRoomCheckpoint: async () => {
+      steps.push("publish");
+      published = true;
+      return { status: "published", processedThroughSeq: 10 };
+    },
+  };
+  try {
+    const worker = await Worker.create({
+      connection: env.nativeConnection,
+      taskQueue: "checkpoint-credits-test",
+      workflowsPath: new URL("./room-checkpoint.ts", import.meta.url).pathname,
+      activities,
+    });
+    await worker.runUntil(async () => {
+      const handle = await env.client.workflow.start("roomCheckpoint", {
+        workflowId: randomUUID(),
+        taskQueue: "checkpoint-credits-test",
+        args: [{ workspaceId: "workspace", roomId: "room" }],
+      });
+      await handle.result();
+    });
+    expect(steps).toEqual(["maintain", "maintain", "publish"]);
+  } finally {
+    await env.teardown();
+  }
+});

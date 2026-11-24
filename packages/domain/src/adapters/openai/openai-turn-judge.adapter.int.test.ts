@@ -177,6 +177,5 @@ it("a refused answer still carries what the call cost", async () => {
 
   const failure = await judge.judge(input, { signal: signal() }).catch((error: unknown) => error);
 
-  expect(failure).toBeInstanceOf(TurnJudgeError);
-  expect((failure as TurnJudgeError).usage).toEqual(LUNA_USAGE);
+  expect(failure instanceof TurnJudgeError ? failure.usage : failure).toEqual(LUNA_USAGE);
 });

@@ -144,6 +144,12 @@ export async function maintainRoomMemory(
     billed.add(callModel, call);
   };
   const signal = input.signal ?? AbortSignal.timeout(120_000);
+  // #1338: out of credits, the step stops before its next call; the cursor stays, and the batch is taken again later.
+  const outOfCredits = async () => {
+    deps.logger.info("memory maintenance", { outcome: "paused", reason: "out_of_credits", ...usage });
+    return err({ code: "out_of_credits" } as const);
+  };
+  if (!(await billed.mayCall())) return outOfCredits();
   try {
     candidates =
       messages.length === 0 ||
@@ -171,6 +177,7 @@ export async function maintainRoomMemory(
               }),
           );
     for (const candidate of candidates) {
+      if (!(await billed.mayCall())) return outOfCredits();
       try {
         const sources = messages.filter((source) => candidate.evidence.some((span) => span.seq === source.seq));
         const verification = parseVerification(
