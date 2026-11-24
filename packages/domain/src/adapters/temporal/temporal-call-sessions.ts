@@ -40,15 +40,17 @@ export function createTemporalCallSessions(options: {
         if (!(error instanceof WorkflowExecutionAlreadyStartedError)) throw error;
       }
     },
-    async tellLine({ callId, workspaceId, seq }) {
+    async tellLine({ callId, workspaceId, seq, people }) {
       const start: CallSessionStart = { callId, workspaceId };
+      // Only ids cross into the workflow's history (ADR-0014).
+      const signalArgs: [number, string[]?] = people === undefined ? [seq] : [seq, people];
       await client.workflow.signalWithStart(CALL_SESSION_WORKFLOW, {
         workflowId: callSessionWorkflowId(callId),
         taskQueue: RUN_TASK_QUEUE,
         args: [start],
         workflowIdReusePolicy: "REJECT_DUPLICATE",
         signal: CALL_LINE_SIGNAL,
-        signalArgs: [seq],
+        signalArgs,
       });
     },
     async tellSpeechEnded({ callId, runId }) {

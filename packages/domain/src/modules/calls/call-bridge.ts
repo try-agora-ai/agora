@@ -3,6 +3,7 @@ import type { Deps } from "../../deps.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { nameBasedUuid } from "../../platform/ids.ts";
+import { errorFields } from "../../platform/logger.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { findPeopleNames } from "../identity/index.ts";
@@ -146,8 +147,29 @@ export async function receiveBridgeUtterance(
   // #1217: the call's workflow hears the line (the participation gate, then the floor). Told again when the same turn
   // is sent again: a failure here fails the request, so the bridge's retry is what reaches the workflow; the workflow
   // takes each line once.
-  await deps.calls?.sessions?.tellLine({ callId: input.callId, workspaceId: found.call.workspaceId, seq });
+  const people = await peopleInCall(deps, input.callId);
+  await deps.calls?.sessions?.tellLine({
+    callId: input.callId,
+    workspaceId: found.call.workspaceId,
+    seq,
+    ...(people !== undefined && people.length > 0 && { people }),
+  });
   return ok({ seq });
+}
+
+/**
+ * #1307: the userIds of the people the media server has in the call, which only the API reaches; undefined when it
+ * fails to answer, and the turn then counts who spoke. Only ids reach the log.
+ */
+async function peopleInCall(deps: Pick<Deps, "callMedia" | "logger">, callId: string) {
+  if (deps.callMedia === undefined) return undefined;
+  try {
+    const identities = await deps.callMedia.listParticipants(callRoomName(callId));
+    return identities.flatMap((identity) => fromPublicId("user", identity) ?? []);
+  } catch (error) {
+    deps.logger.warn("call participants not read", { callId: toPublicId("call", callId), ...errorFields(error) });
+    return undefined;
+  }
 }
 
 /** #1255: shown for a turn of an external meeting whose speaker the bridge could not tell. */

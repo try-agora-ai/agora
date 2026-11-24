@@ -5,7 +5,6 @@ import {
   createCoreLibraryIndex,
   createDb,
   createJsonLogger,
-  createLiveKitCallMedia,
   createMcpToolServer,
   createOpenAiCallTurnJudge,
   createOpenAiMeetingNotesWriter,
@@ -100,7 +99,6 @@ const deps = {
   ...(config.calls && {
     calls: {
       judge: createOpenAiCallTurnJudge({ ...config.openai, model: config.calls.judgeModel }),
-      ...(config.calls.media && { presence: createLiveKitCallMedia(config.calls.media) }),
       questionWaitMs: config.calls.questionWaitMs,
       proactivity: config.calls.proactivity,
       notesWriter: createOpenAiMeetingNotesWriter({ ...config.openai, model: config.calls.notesModel }),

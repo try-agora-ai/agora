@@ -134,11 +134,6 @@ type CallServices = {
    * a line stays between the people.
    */
   judge?: CallTurnJudge;
-  /**
-   * #1307, on the Run Worker: who is in a call's room, as the media server says (the API's `callMedia`, read only);
-   * unset, the people in a call are those who spoke in it.
-   */
-  presence?: Pick<CallMedia, "listParticipants">;
   /** #1307: how long a question to the group waits for a person to answer it before an agent does. */
   questionWaitMs?: number;
   /** On the Run Worker only: the notes of a call that ended (summary, decisions, tasks, open questions). */

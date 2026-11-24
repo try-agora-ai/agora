@@ -54,10 +54,10 @@ Numa call de staging em 2026-11-23, com uma pessoa e dois agents, nenhum respond
 3. fala que chama outra pessoa ou outro agent da call é dele;
 4. em silêncio pedido, ou com `CALL_PROACTIVITY=off`, só responde quando chamado;
 5. **uma pessoa só na call:** toda fala completa recebe resposta;
-6. **duas pessoas ou mais:** cumprimento ao grupo recebe resposta; pergunta ao grupo espera `CALL_QUESTION_WAIT_MS` (padrão 2000 ms) por uma pessoa e, sem resposta, vai ao juiz (um "você" na pergunta pode ser a outra pessoa);
+6. **duas pessoas ou mais:** cumprimento ao grupo recebe resposta; pergunta espera `CALL_QUESTION_WAIT_MS` (padrão 2000 ms) por uma pessoa; sem resposta, a claramente dirigida ao grupo ("alguém sabe…", "does anyone…") é respondida pela regra, e a outra vai ao juiz (um "você" nela pode ser a outra pessoa), que lê a pergunta pelo `seq`, não a última mensagem da Room;
 7. qualquer outra fala, com duas pessoas ou mais, vai à porta `CallTurnJudge`: um modelo pequeno (`CALL_JUDGE_MODEL`, padrão `gpt-6-luna`), chamado uma vez por linha, diz se a fala é para os agents (e qual responde) ou entre pessoas. O viés é responder; só a conversa claramente entre pessoas fica sem resposta. Falha ou demora acima de 3 s fecha em silêncio, sem nova tentativa.
 
-Toda fala de pessoa tira a pergunta pendente, inclusive a dirigida a outra pessoa. O nome dito exatamente vence o parecido ("Alice" chama Alice, não Alise). Só contam e só podem ser chamadas as pessoas que estão na call: o `run-worker` lê quem está na call pelo servidor de mídia quando tem `LIVEKIT_*` (só leitura); sem elas, conta quem já falou na call.
+Toda fala de pessoa tira a pergunta pendente, inclusive a dirigida a outra pessoa. O nome dito exatamente vence o parecido ("Alice" chama Alice, não Alise). Só contam e só podem ser chamadas as pessoas que estão na call: a API, que já fala com o servidor de mídia, lê quem está na call a cada fala e manda os ids ao workflow junto com a linha; se a mídia não responder, conta quem já falou na call.
 
 Sem intervalo depois de falar, sem teto e sem exigência de prontuário na voz. Um agent por vez: chamado pelo nome vence; depois o escolhido pelo juiz; depois o que já conversava com as pessoas; depois o primeiro trazido. Os outros ficam em silêncio (`floor_taken`), sem levantar a mão.
 

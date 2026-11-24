@@ -1,4 +1,4 @@
-import { fromPublicId, toPublicId } from "@agora/contracts";
+import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import { errorFields } from "../../platform/logger.ts";
@@ -8,7 +8,6 @@ import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { applyGateEffects, type CallTurnDecision, decideCallTurn } from "../participation/index.ts";
 import { findLastSeq, listCallUtterances, listMessagesUpTo, type RoomMessage } from "../rooms/index.ts";
 import { queueRuns } from "../runs/index.ts";
-import { callRoomName } from "./call-room.ts";
 import { starterOf } from "./call-view.ts";
 import { type CallAgentRecord, findCall, listCallAgents, setCallAgentGate } from "./calls.repo.ts";
 
@@ -47,7 +46,7 @@ type Decided = { agent: CallAgentRecord; decision: CallTurnDecision; verdict: Ve
  */
 export async function takeCallTurn(
   deps: TurnDeps,
-  input: { workspaceId: string; callId: string; seq: number | null; mayStart: boolean },
+  input: { workspaceId: string; callId: string; seq: number | null; mayStart: boolean; people?: string[] },
 ): Promise<CallTurn> {
   const scope: WorkspaceScope = { workspaceId: input.workspaceId };
   const listen: CallTurn = { kind: "listen", questionPending: false };
@@ -74,7 +73,7 @@ export async function takeCallTurn(
   const now = deps.clock.now().getTime();
   const callLines = lines.filter((line) => line.at >= found.createdAt.getTime());
   // #1307: only the people in the call count, and only they may be addressed: someone of the Room outside it is not.
-  const people = await peopleInCall(deps, auth, found);
+  const people = await peopleInCall(deps, auth, found, input.people);
   const names = await findAgentSummaries(
     deps.db,
     auth,
@@ -110,9 +109,12 @@ export async function takeCallTurn(
   // A line the rules left open is the same for every agent: the judge reads it once, and only while it may be answered.
   const open = decided.filter((one) => one.decision.action === "ask_judge");
   if (open.length > 0 && input.mayStart && services.judge !== undefined) {
+    // On a tick, the line to judge is the question no one answered, found by its seq: a message written after it is
+    // not what the agent would answer.
+    const asked = Math.min(...open.map((one) => one.questionSeq ?? Number.POSITIVE_INFINITY));
     const chosen = await judgeLine(deps, services.judge, {
       agents: agents.map(nameOf),
-      lines: triggerLine === undefined ? recent : [...recent, triggerLine],
+      lines: triggerLine === undefined ? recent.filter((line) => line.seq <= asked) : [...recent, triggerLine],
     });
     const capped = services.proactivity === "raise_hand";
     for (const one of open) {
@@ -161,22 +163,12 @@ export async function takeCallTurn(
 }
 
 /**
- * The names of the people in the call: those the media server has in its room, when this service reaches it; else
- * those who spoke in the call so far (a person who has not spoken yet is not counted). Only ids reach the log.
+ * The names of the people in the call: those the media server had in it with the line (the API reads it, #1307);
+ * else, as when it did not answer or a tick carries no line, those who spoke in the call so far.
  */
-async function peopleInCall(deps: TurnDeps, auth: AuthContext, call: { id: string; roomId: string }) {
-  let ids: string[] | null = null;
-  const presence = deps.calls?.presence;
-  if (presence !== undefined) {
-    try {
-      const identities = await presence.listParticipants(callRoomName(call.id));
-      ids = identities.flatMap((identity) => fromPublicId("user", identity) ?? []);
-    } catch (error) {
-      deps.logger.warn("call participants not read", { callId: toPublicId("call", call.id), ...errorFields(error) });
-    }
-  }
+async function peopleInCall(deps: TurnDeps, auth: AuthContext, call: { id: string; roomId: string }, ids?: string[]) {
   // An empty room while a person speaks is a media server not caught up yet: who spoke is surer then.
-  if (ids !== null && ids.length > 0) {
+  if (ids !== undefined && ids.length > 0) {
     const names = await findPeopleNamesEverInWorkspace(deps.db, auth, ids);
     return [...new Set(ids)].map((id) => names.get(id) ?? "Someone");
   }

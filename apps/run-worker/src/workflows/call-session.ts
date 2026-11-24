@@ -28,7 +28,8 @@ const { speakCallReply } = proxyActivities<ReturnType<typeof createCallActivitie
   retry: { maximumAttempts: 2 },
 });
 
-const lineSignal = defineSignal<[number]>(CALL_LINE_SIGNAL);
+/** #1307: the line's seq and, when the API read it, the userIds the media server had in the call. */
+const lineSignal = defineSignal<[number, string[]?]>(CALL_LINE_SIGNAL);
 const speechEndedSignal = defineSignal<[string]>(CALL_SPEECH_ENDED_SIGNAL);
 const endedSignal = defineSignal<[]>(CALL_ENDED_SIGNAL);
 
@@ -62,8 +63,11 @@ async function session(start: CallSessionStart, carried: number[]): Promise<void
   /** The runs whose reply the bridge finished saying. */
   const said = new Set<string>();
   let ended = false;
-  setHandler(lineSignal, (seq) => {
+  /** Who the media server last had in the call; a tick has no line of its own and uses it too. */
+  let people: string[] | undefined;
+  setHandler(lineSignal, (seq, inCall) => {
     pending.push(seq);
+    if (inCall !== undefined) people = inCall;
   });
   setHandler(speechEndedSignal, (runId) => {
     said.add(runId);
@@ -87,9 +91,10 @@ async function session(start: CallSessionStart, carried: number[]): Promise<void
     const batch = fresh.sort((a, b) => a - b).slice(-MAX_BATCH);
     const turn = await step(async () => {
       let last: Awaited<ReturnType<typeof takeCallTurn>> | undefined;
-      if (batch.length === 0) return takeCallTurn({ ...start, seq: null, mayStart: true });
+      const inCall = people === undefined ? {} : { people };
+      if (batch.length === 0) return takeCallTurn({ ...start, ...inCall, seq: null, mayStart: true });
       for (const [index, seq] of batch.entries()) {
-        last = await takeCallTurn({ ...start, seq, mayStart: index === batch.length - 1 });
+        last = await takeCallTurn({ ...start, ...inCall, seq, mayStart: index === batch.length - 1 });
       }
       return last;
     });

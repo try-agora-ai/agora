@@ -6,6 +6,7 @@ import { fakeCallMedia, recordingCallSessions } from "../../testing/calls.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeCallTurnJudge } from "../../testing/fakes/call-turn-judge.ts";
 import { memberOfRoom, roomWithAgents } from "../../testing/runs.ts";
+import { postMessage } from "../rooms/index.ts";
 import { postRunReply, startRunWorking } from "../runs/index.ts";
 import { endBridgeSpeech, receiveBridgeUtterance, takeBridgeSpeech } from "./call-bridge.ts";
 import { callRoomName } from "./call-room.ts";
@@ -30,7 +31,7 @@ async function callWithTwoAgents(account = ada, judge?: FakeCallTurnJudge) {
   const deps = makeTestDeps({
     clock: { now: () => new Date(now) },
     callMedia: media,
-    calls: { sessions: recorded.sessions, presence: media, questionWaitMs: 2_000, ...(judge && { judge }) },
+    calls: { sessions: recorded.sessions, questionWaitMs: 2_000, ...(judge && { judge }) },
   });
   const { owner, roomId, agentIds } = await roomWithAgents(deps, account, ["Atlas", "Nova"]);
   const started = await startCall(deps, owner, { roomId, agentIds, eventId: randomUUID() });
@@ -55,8 +56,29 @@ async function callWithTwoAgents(account = ada, judge?: FakeCallTurnJudge) {
     if (!heard.ok || heard.value === null) throw new Error("the line was not written");
     return heard.value.seq;
   };
-  const turn = (seq: number) => takeCallTurn(deps, { workspaceId: owner.workspaceId, callId, seq, mayStart: true });
-  const tick = () => takeCallTurn(deps, { workspaceId: owner.workspaceId, callId, seq: null, mayStart: true });
+  // The workflow hands each turn who the API last told it was in the call, with the line.
+  const peopleTold = (seq?: number) =>
+    recorded.told.findLast((one) => one.kind === "line" && (seq === undefined || one.seq === seq))?.people;
+  const turn = (seq: number) => {
+    const people = peopleTold(seq);
+    return takeCallTurn(deps, {
+      workspaceId: owner.workspaceId,
+      callId,
+      seq,
+      mayStart: true,
+      ...(people && { people }),
+    });
+  };
+  const tick = () => {
+    const people = peopleTold();
+    return takeCallTurn(deps, {
+      workspaceId: owner.workspaceId,
+      callId,
+      seq: null,
+      mayStart: true,
+      ...(people && { people }),
+    });
+  };
   const advance = (ms: number) => {
     now += ms;
   };
@@ -103,6 +125,17 @@ it("starts the call's workflow, and tells it each line a person said, again when
     { kind: "line", callId, seq },
     { kind: "line", callId, seq },
   ]);
+});
+
+// fails if: the call's workflow is not told who the media server has in the call with each line (#1307), or is told a
+// name instead of an id
+it("tells the call's workflow who is in the call with each line, by id", async () => {
+  const scene = await callWithTwoAgents();
+  scene.inCall(scene.owner);
+
+  const seq = await scene.say("Good morning");
+
+  expect(scene.told.at(-1)).toEqual({ kind: "line", callId: scene.callId, seq, people: [scene.owner.userId] });
 });
 
 // fails if: a line whose workflow could not be told is answered as written, so the bridge never sends it again
@@ -174,10 +207,9 @@ it("answers one person's 'is anyone hearing me?' at once, with one agent only", 
 });
 
 // fails if: with two people, a question to the group is answered before the people had their wait, or not after it
-// once the judge says it was to the agents
+// (by rule: the judge, which fails loudly unscripted, is not asked)
 it("with two people, answers a question to the group no person answered once the wait passed", async () => {
-  const judge = new FakeCallTurnJudge().willJudge({ agent: "Atlas" });
-  const scene = await callWithTwoAgents(ada, judge);
+  const scene = await callWithTwoAgents(ada, new FakeCallTurnJudge());
   await withBea(scene);
 
   expect(await scene.turn(await scene.say("Does anyone know when the contract renews?"))).toEqual({
@@ -189,7 +221,26 @@ it("with two people, answers a question to the group no person answered once the
   const taken = await scene.tick();
 
   expect(taken).toMatchObject({ kind: "speak" });
-  expect(judge.calls.at(-1)?.lines.at(-1)?.text).toBe("Does anyone know when the contract renews?");
+});
+
+// fails if: the judge of a question no one answered reads a later message written in the Room as the line to judge
+it("judges the question no one answered, not a message written after it", async () => {
+  const judge = new FakeCallTurnJudge().willJudge({ agent: "Nova" });
+  const scene = await callWithTwoAgents(ada, judge);
+  await withBea(scene);
+
+  await scene.turn(await scene.say("Did you send the invoice?"));
+  const written = await postMessage(scene.deps, scene.owner, {
+    roomId: scene.roomId,
+    eventId: randomUUID(),
+    text: "notes for later",
+  });
+  if (!written.ok) throw new Error(written.error.code);
+  scene.advance(2_000);
+  const taken = await scene.tick();
+
+  expect(taken).toMatchObject({ kind: "speak" });
+  expect(judge.calls.map((call) => call.lines.at(-1)?.text)).toEqual(["Did you send the invoice?"]);
 });
 
 // fails if: a person who left the call still counts, so the one person left talks to agents that wait for a judge

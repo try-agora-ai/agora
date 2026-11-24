@@ -410,14 +410,6 @@ it("calls are on only with CALLS=on", () => {
     proactivity: "speak",
     questionWaitMs: 2_000,
   });
-  // #1307: the media server, read to know who is in a call, takes its three variables or none.
-  const media = { LIVEKIT_URL: "wss://media.test", LIVEKIT_API_KEY: "key", LIVEKIT_API_SECRET: "secret" };
-  expect(loadConfig({ ...required, CALLS: "on", ...media }).calls?.media).toEqual({
-    url: "wss://media.test",
-    apiKey: "key",
-    apiSecret: "secret",
-  });
-  expect(() => loadConfig({ ...required, CALLS: "on", LIVEKIT_URL: "wss://media.test" })).toThrow(ConfigError);
   // #1307: the wait of a question to the group is tuned by its variable.
   expect(loadConfig({ ...required, CALLS: "on", CALL_QUESTION_WAIT_MS: "3500" }).calls?.questionWaitMs).toBe(3_500);
   expect(() => loadConfig({ ...required, CALLS: "on", CALL_QUESTION_WAIT_MS: "-1" })).toThrow(ConfigError);

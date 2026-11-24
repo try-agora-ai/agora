@@ -135,8 +135,27 @@ it.each<Case>([
     expected: { action: "silent", reason: "question_pending", effects: {} },
   },
   {
-    rule: "once the wait passed, the judge tells whether it was to the agents (a 'you' may be the other person), once",
-    overrides: { state: { ...QUIET_STATE, pendingQuestion: { seq: 8, askedAt: NOW - 2_000 } } },
+    rule: "once the wait passed, a question plainly to the group is answered by rule, once",
+    overrides: {
+      recent: [line(8, "Does anyone know when the contract renews?")],
+      state: { ...QUIET_STATE, pendingQuestion: { seq: 8, askedAt: NOW - 2_000 } },
+    },
+    expected: { action: "speak", reason: "unanswered_question", effects: { pendingQuestion: null } },
+  },
+  {
+    rule: "once the wait passed, a question in Portuguese plainly to the group is answered by rule",
+    overrides: {
+      recent: [line(8, "Alguém sabe quando o contrato renova?")],
+      state: { ...QUIET_STATE, pendingQuestion: { seq: 8, askedAt: NOW - 2_000 } },
+    },
+    expected: { action: "speak", reason: "unanswered_question", effects: { pendingQuestion: null } },
+  },
+  {
+    rule: "once the wait passed, a question whose 'you' may be the other person is the judge's, once",
+    overrides: {
+      recent: [line(8, "Did you send the invoice?")],
+      state: { ...QUIET_STATE, pendingQuestion: { seq: 8, askedAt: NOW - 2_000 } },
+    },
     expected: { action: "ask_judge", reason: "unanswered_question", effects: { pendingQuestion: null } },
   },
   {

@@ -8,7 +8,9 @@ import type { ActivityDeps } from "./index.ts";
  */
 type CallActivities = {
   writeCallNotes(input: CallSessionStart): Promise<{ status: "written" | "already" | "skipped" }>;
-  takeCallTurn(input: CallSessionStart & { seq: number | null; mayStart: boolean }): Promise<CallTurn>;
+  takeCallTurn(
+    input: CallSessionStart & { seq: number | null; mayStart: boolean; people?: string[] },
+  ): Promise<CallTurn>;
   speakCallReply(
     input: CallSessionStart & { callAgentId: string; runId: string; replyBy: number },
   ): ReturnType<typeof speakCallReply>;
@@ -22,7 +24,9 @@ export function createCallActivities(
     async writeCallNotes(input: CallSessionStart) {
       return writeCallNotes(deps, input);
     },
-    async takeCallTurn(input: CallSessionStart & { seq: number | null; mayStart: boolean }): Promise<CallTurn> {
+    async takeCallTurn(
+      input: CallSessionStart & { seq: number | null; mayStart: boolean; people?: string[] },
+    ): Promise<CallTurn> {
       return takeCallTurn(deps, input);
     },
     async speakCallReply(input: CallSessionStart & { callAgentId: string; runId: string; replyBy: number }) {

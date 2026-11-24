@@ -1,5 +1,5 @@
 import { err, ok, type Result } from "../../platform/result.ts";
-import { asksToBeQuiet, callsByName, isGreeting, isQuestion } from "./addressing.ts";
+import { asksToBeQuiet, callsByName, isGreeting, isGroupQuestion, isQuestion } from "./addressing.ts";
 import {
   callsSomeoneElse,
   type GateEffects,
@@ -61,7 +61,13 @@ export function decideCallTurn(input: CallTurnInput): Result<CallTurnDecision, R
     if (input.proactivity === "off") return decided("silent", "proactivity_off");
     if (state.pendingQuestion === null) return decided("silent", "nothing_pending");
     if (now - state.pendingQuestion.askedAt < input.questionWaitMs) return decided("silent", "question_pending");
-    // A due question gets one chance, and the judge's: a "you" in it may have been the other person (#1307 review).
+    // A due question gets one chance. One plainly to everyone is answered by rule; any other is the judge's, since its
+    // "you" may have been the other person.
+    const { seq } = state.pendingQuestion;
+    const asked = input.recent.find((one) => one.seq === seq);
+    if (asked !== undefined && isGroupQuestion(asked.text)) {
+      return uncalled(input, "unanswered_question", { pendingQuestion: null });
+    }
     return decided("ask_judge", "unanswered_question", { pendingQuestion: null });
   }
 

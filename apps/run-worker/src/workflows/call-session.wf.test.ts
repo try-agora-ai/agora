@@ -128,6 +128,37 @@ it("ticks when the turn says a waiting question falls due", async () => {
   });
 });
 
+// fails if: who is in the call, told with a line, does not reach that turn and the tick after it (#1307)
+it("hands each turn who the line said was in the call, the tick after it too", async () => {
+  const seen: Array<{ seq: number | null; people?: string[] }> = [];
+  const begun = { ...start, callId: "0199e5c2-0000-7000-8000-121700000010" };
+  const activities: CallActivities = {
+    ...quietActivities([], []),
+    takeCallTurn: async (input) => {
+      seen.push({ seq: input.seq, ...(input.people && { people: input.people }) });
+      return input.seq === 1
+        ? { kind: "listen", questionPending: true, waitMs: 300 }
+        : { kind: "listen", questionPending: false };
+    },
+  };
+  await withWorker(activities, async () => {
+    const handle = await env.client.workflow.start(CALL_SESSION_WORKFLOW, {
+      workflowId: `session_test_${begun.callId}`,
+      taskQueue: RUN_TASK_QUEUE,
+      args: [begun],
+    });
+    await handle.signal(CALL_LINE_SIGNAL, 1, ["0199e5c2-0000-7000-8000-1217000000a1"]);
+    await expect
+      .poll(() => seen, { timeout: 5_000 })
+      .toEqual([
+        { seq: 1, people: ["0199e5c2-0000-7000-8000-1217000000a1"] },
+        { seq: null, people: ["0199e5c2-0000-7000-8000-1217000000a1"] },
+      ]);
+    await handle.signal(CALL_ENDED_SIGNAL);
+    await handle.result();
+  });
+});
+
 // fails if: a line told twice (the bridge sent its turn again) is taken twice, a second turn for the same moment
 it("takes a line told twice only once", async () => {
   const turns: Array<number | null> = [];

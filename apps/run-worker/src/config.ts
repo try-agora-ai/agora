@@ -132,13 +132,6 @@ const WorkerEnv = z.object({
     .string()
     .regex(/^[\w.\-:/]+$/)
     .default("gpt-6-luna"),
-  /**
-   * #1307: the media server of the calls (the API's `LIVEKIT_*`), read only to know who is in a call. All three or
-   * none; without them, the people in a call are those who spoke in it.
-   */
-  LIVEKIT_URL: z.url().optional(),
-  LIVEKIT_API_KEY: z.string().min(1).optional(),
-  LIVEKIT_API_SECRET: z.string().min(1).optional(),
   /** #1043: the model that writes a call's notes (summary, decisions, tasks, open questions) when it ends. */
   CALL_NOTES_MODEL: z
     .string()
@@ -301,16 +294,6 @@ const WorkerEnv = z.object({
   SHUTDOWN_GRACE_MS: z.coerce.number().int().min(0).max(2_147_483_647).default(0),
 });
 
-/** #1307: the call media takes its three variables or none. */
-const CheckedWorkerEnv = WorkerEnv.refine(
-  (env) =>
-    new Set([env.LIVEKIT_URL, env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET].map((v) => v === undefined)).size === 1,
-  {
-    path: ["LIVEKIT_API_KEY"],
-    message: "the call media needs LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET, or none of them",
-  },
-);
-
 export type Env = Record<string, string | undefined>;
 
 export class ConfigError extends Error {
@@ -332,7 +315,7 @@ function connectorsOf(url: string | undefined, token: string | undefined) {
 export function loadConfig(env: Env = process.env) {
   // A variable set to an empty string counts as missing.
   const present = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== undefined && value !== ""));
-  const result = CheckedWorkerEnv.safeParse(present);
+  const result = WorkerEnv.safeParse(present);
   if (!result.success) {
     const problems = result.error.issues.map((issue) => {
       const name = String(issue.path[0]);
@@ -411,15 +394,6 @@ export function loadConfig(env: Env = process.env) {
       parsed.CALLS === "on"
         ? {
             judgeModel: parsed.CALL_JUDGE_MODEL,
-            ...(parsed.LIVEKIT_URL &&
-              parsed.LIVEKIT_API_KEY &&
-              parsed.LIVEKIT_API_SECRET && {
-                media: {
-                  url: parsed.LIVEKIT_URL,
-                  apiKey: parsed.LIVEKIT_API_KEY,
-                  apiSecret: parsed.LIVEKIT_API_SECRET,
-                },
-              }),
             notesModel: parsed.CALL_NOTES_MODEL,
             proactivity: parsed.CALL_PROACTIVITY,
             questionWaitMs: parsed.CALL_QUESTION_WAIT_MS,

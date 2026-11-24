@@ -117,6 +117,28 @@ export function isGreeting(text: string): boolean {
   return GREETING_STARTS.some((opening) => start === opening || start.startsWith(`${opening} `));
 }
 
+/** Words that put a question to everyone present, not to one person: "does anyone…", "alguém sabe…", "vocês…". */
+const TO_THE_GROUP = new Set([
+  "anyone",
+  "anybody",
+  "someone",
+  "somebody",
+  "everyone",
+  "everybody",
+  "guys",
+  "folks",
+  "alguem",
+  "voces",
+  "pessoal",
+  "galera",
+  "gente",
+]);
+
+/** #1307: whether the line is a question plainly put to everyone present, not one a "you" may aim at one person. */
+export function isGroupQuestion(text: string): boolean {
+  return isQuestion(text) && words(text).some((word) => TO_THE_GROUP.has(word));
+}
+
 /** Whether the line asks to be quiet, in Portuguese or English. */
 export function asksToBeQuiet(text: string): boolean {
   const plain = words(text).join(" ");
