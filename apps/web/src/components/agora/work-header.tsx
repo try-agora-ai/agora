@@ -43,7 +43,7 @@ const settingsAction = (open: boolean) => (open ? "Close Room details" : "Open R
 export function WorkHeader(props: Props) {
   return (
     // #478: below the breakpoint, room on the left for the sidebar drawer's button.
-    <header className="flex h-13 shrink-0 items-center gap-3 max-md:pl-5">
+    <header data-scale="interface" className="flex h-13 shrink-0 items-center gap-3 max-md:pl-5">
       <h1 className="flex min-w-0 flex-1 text-lg leading-normal font-semibold">
         {props.context === "Room" ? (
           // agora-design-system, #419: the Room's name opens Room details. Named by the name, so the heading keeps it.

@@ -65,8 +65,8 @@ Os tamanhos de texto e as alturas de linha que a web usa são tokens (#225): `--
 | `text/11` | 11 px | `text-11` | Badge de agent, iniciais do workspace |
 | `text/xs` | 12 px | `text-xs` (Tailwind) | Legendas, dicas, metadados |
 | `text/13` | 13 px | `text-13` | Rótulos, itens de menu, linhas secundárias |
-| `text/sm` | 14 px | `text-sm` (Tailwind) | Corpo, mensagens, campos |
-| `text/base` | 16 px | `text-base` (Tailwind) | Títulos de diálogo e de Sheet; legenda da cena da marca |
+| `text/sm` | 14 px | `text-sm` (Tailwind) | Corpo e campos (16 px no papel interface) |
+| `text/base` | 16 px | `text-base` (Tailwind) | Mensagens e composer; títulos de diálogo e de Sheet (18 px no papel interface); legenda da cena da marca |
 | `text/lg` | 18 px | `text-lg` (Tailwind) | Cabeçalho da Room e das páginas de detalhe da Library |
 | `text/26` | 26 px | `text-26` | Título de página (All rooms); nome da Room (Room settings, Context); total de custo |
 | `text/38` | 38 px | `text-38` | Wordmark |
@@ -87,6 +87,21 @@ Os tamanhos de texto e as alturas de linha que a web usa são tokens (#225): `--
 
 - Os títulos de diálogo e de Sheet (`FormDialog`, `ConfirmDialog`, `CatalogDialog`, o Sheet de um run) usam `text-base leading-6 font-semibold`, o passo do `DialogTitle` do protótipo (#481).
 - Fora de `components/ui`, o `check:tokens` também recusa um tamanho de texto do Tailwind que esta tabela não lista (`text-xl`, `text-2xl`): a lista vem das variáveis `text/<passo>` da biblioteca.
+
+### Papéis da escala
+
+A escala é aplicada por papel, não componente a componente (#1310). Cada papel é uma região da tela; o componente continua usando os passos da tabela acima (`text-13`, `text-sm`, `size-4`, `h-8`) e o papel decide quanto eles medem.
+
+| Papel | Onde | Medidas |
+| --- | --- | --- |
+| Leitura | Mensagens, composer, texto de página (Library, Manage, All rooms) | A escala acima, como está |
+| Interface | Barra lateral, cabeçalho da Room, painéis da direita (Room details com Calls, Context, Room memory), menus, popovers, cartões de hover, diálogos e Sheets | Um degrau acima: `text-11` mede 12 px, `text-xs` 13, `text-13` 14, `text-sm` 16 e `text-base` 18, cada um com a altura de linha do passo de destino; a unidade de espaçamento vai de 4 para 4,5 px, e ícones, alturas e alvos de clique acompanham |
+| Dados densos | As tabelas de Manage (Runs, Usage, People) | A escala acima, para não perder linhas por tela |
+
+- O papel interface é um bloco de `apps/web/src/index.css` que redefine `--text-*` e `--spacing` para os `data-slot` das primitives do shadcn (`sidebar`, `dropdown-menu-content`, `popover-content`, `hover-card-content`, `dialog-content`, `sheet-content`) e para `[data-scale="interface"]`, o atributo dos nossos componentes que não são primitives (o `WorkHeader` e os painéis da direita). Componente novo dessas regiões herda o papel sem classe nova; um painel novo ao lado da conversa leva `data-scale="interface"`.
+- `--text-11` e `--text-13` ficam num `@theme` sem `inline`, para que `text-11` e `text-13` leiam a variável, como os passos do Tailwind.
+- O `check:tokens` aceita esse bloco só se cada valor for um passo da biblioteca, com a altura de linha que o Tailwind dá a esse passo, e se a unidade de espaçamento estiver em px ou rem: o papel move a escala sem criar tamanho próprio.
+- Dentro do papel, uma medida da escala é 12,5 % maior: o painel da direita, `w-96`, mede 432 px, e os diálogos Small e Medium (`sm:max-w-110`, `sm:max-w-140`), 495 e 630 px. A barra lateral, `w-64`, mede 288 px (63 recolhida), e os nomes das Rooms não truncam mais do que antes.
 
 ### Medidas, raios e sombras
 
@@ -127,9 +142,9 @@ Decisão do fundador (#109, 2026-10-15). O componente é o `Overlay / Dialog` de
 | Escolha pequena presa ao elemento que a abriu, sem bloquear a página | Popover; fecha ao escolher ou no clique fora | Seletor de menção, menu do workspace, filtros |
 | Trabalho longo, em vários passos ou de alto risco, ou que precisa do conteúdo que o modal esconderia | Página inteira | Agent com muitas configurações |
 
-Os painéis Room details e Sources (400 de largura, #846) ficam ao lado da conversa a partir de 1280 px. Abaixo disso, ocupam a área de conteúdo; a conversa permanece montada, com o rascunho e a posição preservados, e volta ao fechar o painel. Sources abre pela resposta e leva de volta aos detalhes ou à própria resposta. Metis segue o layout da sua área.
+Os painéis Room details e Sources (432 de largura, #846 e #1310) ficam ao lado da conversa a partir de 1280 px. Abaixo disso, ocupam a área de conteúdo; a conversa permanece montada, com o rascunho e a posição preservados, e volta ao fechar o painel. Sources abre pela resposta e leva de volta aos detalhes ou à própria resposta. Metis segue o layout da sua área.
 
-**Tamanhos.** Small, 440: um ou dois campos, e todo Alert. Medium, 560: formulário curto ou lista com busca. Large, 720: lista com detalhes ou formulário em seções; maior que isso vira página. A altura vai até 85% da viewport, e só o corpo rola. Em tela estreita, a largura é a viewport menos 16 de cada lado. A ação principal nomeia o resultado ("Create room", "Add 3 members"), nunca "OK".
+**Tamanhos.** Medidos na escala de base; no papel interface, 12,5 % maiores (veja "Papéis da escala"). Small, 440: um ou dois campos, e todo Alert. Medium, 560: formulário curto ou lista com busca. Large, 720: lista com detalhes ou formulário em seções; maior que isso vira página. A altura vai até 85% da viewport, e só o corpo rola. Em tela estreita, a largura é a viewport menos 16 de cada lado. A ação principal nomeia o resultado ("Create room", "Add 3 members"), nunca "OK".
 
 **Fechar.** O X, o Cancel e o Esc sempre fecham, exceto durante o envio (veja "Enviando"). O clique fora fecha um Form só se nada foi digitado; com texto, não faz nada. Um Alert nunca fecha no clique fora. Uma sobreposição por vez: um diálogo não abre outro; use um passo dentro dele ou um `Sheet`.
 
