@@ -379,7 +379,7 @@ test("presence tracks each browser and the sidebar marks an agent working in ano
       const rect = element.getBoundingClientRect();
       return { width: rect.width, height: rect.height, color: getComputedStyle(element).color };
     }),
-  ).toEqual({ width: 16, height: 16, color: "rgb(29, 106, 62)" });
+  ).toEqual({ width: 18, height: 18, color: "rgb(29, 106, 62)" });
   await expectRoomDot(mark, "rgb(29, 106, 62)");
   const screenshot = testInfo.outputPath("working-sidebar.png");
   await member.screenshot({ path: screenshot });

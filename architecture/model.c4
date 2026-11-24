@@ -598,6 +598,11 @@ model {
           trava da linha; travas na ordem Room, depois saldo. Milicréditos
           inteiros; consumo pelo que vence antes. O operador concede e ajusta
           por ops:credits. O provedor de pagamento só cobra, atrás de uma porta.
+          ADR-0149 (#1325): o catálogo de planos em código, o plano de cada
+          workspace (workspace_plan) com histórico só acrescentado
+          (workspace_plan_change) e a concessão de cada ciclo pelo razão, uma
+          vez; o operador troca por ops:plan. O policy decide modelo, arquivos e
+          conhecimento pelo plano e pelo último retrato de armazenamento.
         '''
       }
 

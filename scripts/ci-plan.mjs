@@ -49,6 +49,12 @@ export const READERS = [
     reads: sources(["apps", "packages", "scripts", "tests"], CODE, { tests: true }),
     onlyFiles: true,
   },
+  // #1325: a plan's numbers are written only in the plan catalog (ADR-0149).
+  {
+    test: "packages/domain/src/modules/billing/plan-catalog.unit.test.ts",
+    reads: sources(["apps", "packages"], CODE, { tests: false }),
+    onlyFiles: true,
+  },
   {
     test: "packages/domain/src/modules/rooms/only-append-event-writes.unit.test.ts",
     reads: sources(["apps", "packages", "rust", "scripts"], [...CODE, "sql"], { tests: false }),
@@ -63,6 +69,11 @@ export const READERS = [
     test: "packages/domain/src/no-hard-delete.unit.test.ts",
     reads: sources(["apps", "packages", "scripts"], [...CODE, "sql"], { tests: false }),
     onlyFiles: true,
+  },
+  // #1309: it runs the migration that moved agents off the retired models against the API's database.
+  {
+    test: "apps/api/src/routes/agents.routes.int.test.ts",
+    reads: /^packages\/domain\/migrations\/0099_retired_models_move\.sql$/,
   },
   // #173: it starts the API as its image runs it.
   { test: "apps/run-worker/src/telemetry.int.test.ts", reads: /^apps\/api\// },

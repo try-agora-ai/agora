@@ -17,6 +17,8 @@
     "worktree:remove-infra": "node scripts/worktree-env.mjs --remove-infra",
     "ops:feature": "bun run --cwd apps/api workspace-features",
     "ops:credits": "bun run --cwd apps/api credits",
+    "ops:usage": "bun run --cwd apps/api usage-profile",
+    "ops:plan": "bun run --cwd apps/api plan",
     "db:generate": "bun run --cwd packages/domain db:generate",
     "db:migrate": "bun run --cwd apps/api db:migrate",
     "library:retire-room-collections": "bun run --cwd apps/api library:retire-room-collections",

@@ -1,5 +1,5 @@
 {
-  "id": "533bd8f6-f680-4958-bd0c-5e16caf489f7",
+  "id": "e7c19c6d-9cae-44e9-a8c4-cd1c094b0ac9",
   "prevId": "66168003-d3cc-4bc6-a437-51085eb2e32f",
   "version": "7",
   "dialect": "postgresql",
@@ -984,6 +984,274 @@
         "credit_grant_kind_check": {
           "name": "credit_grant_kind_check",
           "value": "\"credit_grant\".\"kind\" in ('plan_monthly', 'promotional', 'top_up', 'operator_adjustment')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.usage_event": {
+      "name": "usage_event",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "agent_id": {
+          "name": "agent_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "room_id": {
+          "name": "room_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "requested_by": {
+          "name": "requested_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "input_tokens": {
+          "name": "input_tokens",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cache_read_tokens": {
+          "name": "cache_read_tokens",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cache_write_tokens": {
+          "name": "cache_write_tokens",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "output_tokens": {
+          "name": "output_tokens",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reasoning_tokens": {
+          "name": "reasoning_tokens",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cost_micro_usd": {
+          "name": "cost_micro_usd",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "price_version": {
+          "name": "price_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "multiplier": {
+          "name": "multiplier",
+          "type": "numeric(4, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "billing_path": {
+          "name": "billing_path",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "usage_known": {
+          "name": "usage_known",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "idempotency_key": {
+          "name": "idempotency_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "occurred_at": {
+          "name": "occurred_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "call_index": {
+          "name": "call_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "usage_event_workspace_id_idempotency_key_key": {
+          "name": "usage_event_workspace_id_idempotency_key_key",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "idempotency_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "usage_event_workspace_id_run_id_idx": {
+          "name": "usage_event_workspace_id_run_id_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "usage_event_workspace_id_occurred_at_idx": {
+          "name": "usage_event_workspace_id_occurred_at_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "occurred_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "usage_event_room_fk": {
+          "name": "usage_event_room_fk",
+          "tableFrom": "usage_event",
+          "tableTo": "room",
+          "columnsFrom": [
+            "workspace_id",
+            "room_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "usage_event_agent_fk": {
+          "name": "usage_event_agent_fk",
+          "tableFrom": "usage_event",
+          "tableTo": "agent",
+          "columnsFrom": [
+            "workspace_id",
+            "agent_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "usage_event_requested_by_fk": {
+          "name": "usage_event_requested_by_fk",
+          "tableFrom": "usage_event",
+          "tableTo": "workspace_member",
+          "columnsFrom": [
+            "workspace_id",
+            "requested_by"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "usage_event_source_check": {
+          "name": "usage_event_source_check",
+          "value": "\"usage_event\".\"source\" in ('run')"
+        },
+        "usage_event_billing_path_check": {
+          "name": "usage_event_billing_path_check",
+          "value": "\"usage_event\".\"billing_path\" in ('api', 'subscription')"
+        },
+        "usage_event_counts_check": {
+          "name": "usage_event_counts_check",
+          "value": "\"usage_event\".\"input_tokens\" >= 0 and \"usage_event\".\"cache_read_tokens\" >= 0 and \"usage_event\".\"cache_write_tokens\" >= 0 and \"usage_event\".\"output_tokens\" >= 0 and \"usage_event\".\"reasoning_tokens\" >= 0 and \"usage_event\".\"cost_micro_usd\" >= 0 and \"usage_event\".\"call_index\" >= 1"
         }
       },
       "isRLSEnabled": false
@@ -7798,13 +8066,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": true
-        },
-        "turn_taking": {
-          "name": "turn_taking",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'natural'"
         }
       },
       "indexes": {
@@ -7894,10 +8155,6 @@
         "room_kind_check": {
           "name": "room_kind_check",
           "value": "\"room\".\"kind\" in ('room', 'personal', 'direct')"
-        },
-        "room_turn_taking_check": {
-          "name": "room_turn_taking_check",
-          "value": "\"room\".\"turn_taking\" in ('natural', 'called_only')"
         },
         "room_direct_key_check": {
           "name": "room_direct_key_check",

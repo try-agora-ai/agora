@@ -44,7 +44,7 @@ function parseCredits(text: string, signed: boolean): number | null {
 }
 
 /** Millicredits as credits, exact: `12500` is `12.5`. */
-function formatCredits(millicredits: number): string {
+export function formatCredits(millicredits: number): string {
   const sign = millicredits < 0 ? "-" : "";
   const abs = Math.abs(millicredits);
   const fraction = String(abs % 1_000)

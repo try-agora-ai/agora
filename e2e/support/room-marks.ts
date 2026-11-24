@@ -1,11 +1,12 @@
 import { expect, type Locator, test } from "@playwright/test";
 
-// fails if: a working or approval dot loses its fill, its 8 px size, or its visibility.
+// fails if: a working or approval dot loses its fill, its size, or its visibility. #1310: the sidebar reads the
+// interface role, a step of 4.5 px: size-2 is 9 px and a mark's size-4 is 18.
 export async function expectRoomDot(mark: Locator, color: string) {
   const dot = mark.locator("span");
   await expect(dot).toBeVisible();
-  await expect(dot).toHaveCSS("width", "8px");
-  await expect(dot).toHaveCSS("height", "8px");
+  await expect(dot).toHaveCSS("width", "9px");
+  await expect(dot).toHaveCSS("height", "9px");
   await expect(dot).toHaveCSS("background-color", color);
 }
 
@@ -20,6 +21,6 @@ export async function expectRoomMark(row: Locator, label: string, color: string,
       const bounds = element.getBoundingClientRect();
       return { width: bounds.width, height: bounds.height, color: getComputedStyle(element).color };
     }),
-  ).toEqual({ width: 16, height: 16, color });
+  ).toEqual({ width: 18, height: 18, color });
   await row.page().screenshot({ path: test.info().outputPath(screenshot) });
 }
