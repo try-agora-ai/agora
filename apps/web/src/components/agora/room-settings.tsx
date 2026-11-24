@@ -82,6 +82,8 @@ type Props = {
   onJoin?: () => void;
   /** #441: the Room is archived, read-only (#439). */
   archived?: boolean;
+  /** #1294: the Calls section, the Room's calls and each one's page; absent, the panel has no Calls. */
+  calls?: ReactNode;
   /** "Archive Room", for who the API lets archive it: never in the General. Opens its confirmation. */
   onArchive?: () => void;
 };
@@ -91,6 +93,7 @@ const TITLES: Record<SettingsSection, string> = {
   agents: "Agents",
   collections: "Knowledge",
   tools: "Tools",
+  calls: "Calls",
   settings: "Settings",
 };
 const MAX_NAME = RenameRoomBody.shape.name.maxLength ?? 80;
@@ -147,7 +150,10 @@ function SectionHeading({ title, action }: { title: string; action?: ReactNode }
  * flags the API answered. Adding opens a step in place of the sections (#421), and Tools comes with #422.
  */
 export function RoomSettings(props: Props) {
-  const { roomName, section, permissions, userId, members, collections } = props;
+  const { roomName, permissions, userId, members, collections } = props;
+  // #1294: a Room that shows no calls has no Calls section, and an address naming it opens People.
+  const shown = SETTINGS_SECTIONS.filter((known) => known !== "calls" || props.calls !== undefined);
+  const section = shown.includes(props.section) ? props.section : "people";
   const agents = props.knowledge?.agents ?? props.agents;
   // #758: the Knowledge panel groups the Room's Collections by the active agents that brought them; a suspended agent
   // brings none until it comes back (#757).
@@ -290,7 +296,7 @@ export function RoomSettings(props: Props) {
                 )}
               </div>
               <nav aria-label="Room details sections" className="flex flex-wrap gap-1 border-b border-border px-5 pb-4">
-                {SETTINGS_SECTIONS.map((known) => (
+                {shown.map((known) => (
                   <button
                     key={known}
                     type="button"
@@ -319,293 +325,296 @@ export function RoomSettings(props: Props) {
             }}
           />
         ) : (
-          SETTINGS_SECTIONS.filter((known) => known === section).map((known) => (
-            <section
-              key={known}
-              aria-label={TITLES[known]}
-              ref={(element) => {
-                sections.current[known] = element;
-              }}
-              className="flex scroll-mt-64 flex-col gap-3 border-b border-border p-5"
-            >
-              {known === "people" && (
-                <>
-                  <SectionHeading
-                    title="People"
-                    action={
-                      permissions.canManageMembers && (
-                        <Button
-                          ref={(element) => {
-                            adds.current.people = element;
-                          }}
-                          variant="outline"
-                          size="sm"
-                          onClick={() => openStep("people")}
-                        >
-                          <UserPlus aria-hidden />
-                          Add people
-                        </Button>
-                      )
-                    }
-                  />
-                  {props.error !== null && <Notice>{props.error}</Notice>}
-                  <ul className="flex flex-col gap-1">
-                    {members.map((member) => (
-                      <MemberRow
-                        key={member.userId}
-                        name={member.userId === userId ? `${member.name} (you)` : member.name}
-                        role={member.role}
-                        state={member.status === "suspended" ? "suspended" : "default"}
-                        presence={props.present.has(member.userId) ? "online" : "none"}
-                        photo={{ userId: member.userId, version: member.photoVersion }}
-                        items={itemsFor(
-                          member,
-                          userId,
-                          permissions.canManageMembers,
-                          onlyAdmin,
-                          roomName,
-                          props.canMessage === true,
-                        )}
-                        busy={props.busy === member.userId}
-                        onAction={(action) => props.onAction(action, member)}
-                      />
-                    ))}
-                  </ul>
-                </>
-              )}
-              {known === "agents" && (
-                <>
-                  <SectionHeading
-                    title="Agents"
-                    action={
-                      <div className="flex shrink-0 items-center gap-2">
-                        <RefreshButton
-                          label="Refresh access"
-                          pending={props.knowledgePending}
-                          onRefresh={props.onRefreshKnowledge}
-                        />
-                        {permissions.canManageAgents && (
+          shown
+            .filter((known) => known === section)
+            .map((known) => (
+              <section
+                key={known}
+                aria-label={TITLES[known]}
+                ref={(element) => {
+                  sections.current[known] = element;
+                }}
+                className="flex scroll-mt-64 flex-col gap-3 border-b border-border p-5"
+              >
+                {known === "people" && (
+                  <>
+                    <SectionHeading
+                      title="People"
+                      action={
+                        permissions.canManageMembers && (
                           <Button
                             ref={(element) => {
-                              adds.current.agents = element;
+                              adds.current.people = element;
                             }}
                             variant="outline"
                             size="sm"
-                            onClick={() => openStep("agents")}
+                            onClick={() => openStep("people")}
                           >
-                            <Bot aria-hidden />
-                            Add agent
+                            <UserPlus aria-hidden />
+                            Add people
                           </Button>
-                        )}
-                      </div>
-                    }
-                  />
-                  {props.knowledgeError && <Notice>{props.knowledgeError}</Notice>}
-                  {props.knowledgePending ? (
-                    <p role="status" className="text-muted-foreground">
-                      Reading current access…
-                    </p>
-                  ) : agents.length === 0 ? (
-                    <p className="text-muted-foreground">
-                      {permissions.canManageAgents
-                        ? "No agents yet. Add one to make it available to mention."
-                        : "No agents yet."}
-                    </p>
-                  ) : (
+                        )
+                      }
+                    />
+                    {props.error !== null && <Notice>{props.error}</Notice>}
                     <ul className="flex flex-col gap-1">
-                      {agents.map((agent) => {
-                        const current = props.knowledge?.agents.find((known) => known.agentId === agent.agentId);
+                      {members.map((member) => (
+                        <MemberRow
+                          key={member.userId}
+                          name={member.userId === userId ? `${member.name} (you)` : member.name}
+                          role={member.role}
+                          state={member.status === "suspended" ? "suspended" : "default"}
+                          presence={props.present.has(member.userId) ? "online" : "none"}
+                          photo={{ userId: member.userId, version: member.photoVersion }}
+                          items={itemsFor(
+                            member,
+                            userId,
+                            permissions.canManageMembers,
+                            onlyAdmin,
+                            roomName,
+                            props.canMessage === true,
+                          )}
+                          busy={props.busy === member.userId}
+                          onAction={(action) => props.onAction(action, member)}
+                        />
+                      ))}
+                    </ul>
+                  </>
+                )}
+                {known === "agents" && (
+                  <>
+                    <SectionHeading
+                      title="Agents"
+                      action={
+                        <div className="flex shrink-0 items-center gap-2">
+                          <RefreshButton
+                            label="Refresh access"
+                            pending={props.knowledgePending}
+                            onRefresh={props.onRefreshKnowledge}
+                          />
+                          {permissions.canManageAgents && (
+                            <Button
+                              ref={(element) => {
+                                adds.current.agents = element;
+                              }}
+                              variant="outline"
+                              size="sm"
+                              onClick={() => openStep("agents")}
+                            >
+                              <Bot aria-hidden />
+                              Add agent
+                            </Button>
+                          )}
+                        </div>
+                      }
+                    />
+                    {props.knowledgeError && <Notice>{props.knowledgeError}</Notice>}
+                    {props.knowledgePending ? (
+                      <p role="status" className="text-muted-foreground">
+                        Reading current access…
+                      </p>
+                    ) : agents.length === 0 ? (
+                      <p className="text-muted-foreground">
+                        {permissions.canManageAgents
+                          ? "No agents yet. Add one to make it available to mention."
+                          : "No agents yet."}
+                      </p>
+                    ) : (
+                      <ul className="flex flex-col gap-1">
+                        {agents.map((agent) => {
+                          const current = props.knowledge?.agents.find((known) => known.agentId === agent.agentId);
+                          return (
+                            <AgentRow
+                              key={agent.agentId}
+                              agentId={agent.agentId}
+                              name={agent.name}
+                              archived={agent.archived}
+                              canRemove={permissions.canManageAgents}
+                              busy={props.busyAgent === agent.agentId}
+                              onRemove={() => props.onRemoveAgent(agent)}
+                              onAbout={props.onAboutAgent}
+                              suspended={current?.status === "suspended"}
+                            >
+                              {current?.status === "suspended" && (
+                                <RoomAgentSuspension
+                                  agent={current}
+                                  userId={userId}
+                                  onRequest={props.onRequestKnowledgeAccess}
+                                />
+                              )}
+                            </AgentRow>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </>
+                )}
+                {known === "collections" && (
+                  <>
+                    {/* #758 (ADR-0082): read only; the agents bring the Room's Collections, and nobody adds or removes one here. */}
+                    <SectionHeading title="Knowledge" />
+                    <p className="text-muted-foreground">
+                      Each agent in this Room brings the Collections it knows and searches only those. Only people with
+                      access to all of them can be in the Room.
+                    </p>
+                    {props.collectionsError !== null && <Notice>{props.collectionsError}</Notice>}
+                    {/* Which agents are suspended is read with the current access: until then, nothing is said of them. */}
+                    {props.knowledgeError && <Notice>{props.knowledgeError}</Notice>}
+                    {props.knowledgePending || (!props.knowledge && !props.knowledgeError) ? (
+                      <p role="status" className="text-muted-foreground">
+                        Reading current access…
+                      </p>
+                    ) : !props.knowledge ? null : agents.length === 0 ? (
+                      <p className="text-muted-foreground">
+                        No agents yet. Collections come with the agents in the Room.
+                      </p>
+                    ) : null}
+                    {!props.knowledgePending &&
+                      activeAgents.map((agent) => {
+                        const brought = (collections ?? []).filter((collection) =>
+                          broughtBy(collection.id).includes(agent.agentId),
+                        );
                         return (
-                          <AgentRow
-                            key={agent.agentId}
-                            agentId={agent.agentId}
-                            name={agent.name}
-                            archived={agent.archived}
-                            canRemove={permissions.canManageAgents}
-                            busy={props.busyAgent === agent.agentId}
-                            onRemove={() => props.onRemoveAgent(agent)}
-                            onAbout={props.onAboutAgent}
-                            suspended={current?.status === "suspended"}
-                          >
-                            {current?.status === "suspended" && (
+                          <section key={agent.agentId} aria-label={agent.name} className="flex flex-col gap-1">
+                            <h4 className="text-sm leading-normal font-medium">{agent.name}</h4>
+                            {collections !== null && props.roomKnowledge && brought.length === 0 ? (
+                              <p className="text-muted-foreground">Knows no Collections.</p>
+                            ) : (
+                              <ul className="flex flex-col gap-1">
+                                {brought.map((collection) => (
+                                  <LinkedCollection
+                                    key={collection.id}
+                                    name={collection.name}
+                                    origin={connectionKindsText(collection.connectionKinds)}
+                                  />
+                                ))}
+                              </ul>
+                            )}
+                          </section>
+                        );
+                      })}
+                    {suspendedAgents.length > 0 && (
+                      <section aria-label="Suspended agents" className="flex flex-col gap-2">
+                        <h4 className="text-sm leading-normal font-medium">Suspended</h4>
+                        <ul className="flex flex-col gap-2">
+                          {suspendedAgents.map((agent) => (
+                            <li key={agent.agentId} className="flex flex-col gap-1">
+                              <span className="font-medium">{agent.name}</span>
                               <RoomAgentSuspension
-                                agent={current}
+                                agent={agent}
                                 userId={userId}
                                 onRequest={props.onRequestKnowledgeAccess}
                               />
-                            )}
-                          </AgentRow>
-                        );
-                      })}
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    )}
+                    {/* ADR-0053, P9: the requirement as it is, a Collection that left after an agent answered with it included. */}
+                    {(props.roomKnowledge?.required.length ?? 0) > 0 && (
+                      <section aria-label="Required to join" className="flex flex-col gap-1">
+                        <h4 className="text-sm leading-normal font-medium">Required to join</h4>
+                        <ul className="flex flex-col gap-1">
+                          {props.roomKnowledge?.required.map((collection) => (
+                            <li key={collection.collectionId} className="text-muted-foreground">
+                              {collection.name}
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    )}
+                  </>
+                )}
+                {known === "tools" && (
+                  <>
+                    {/* #422, decision 7 of 2026-10-25: read only for everyone who reads the Room; the Room turns no Tool on. */}
+                    <SectionHeading title="Tools" />
+                    <p className="text-muted-foreground">Chosen by agents, filtered by this Room.</p>
+                    {props.toolsError !== null && <Notice>{props.toolsError}</Notice>}
+                    {props.tools?.tools.length === 0 && (
+                      <p className="text-muted-foreground">No Tools configured by the agents in this Room.</p>
+                    )}
+                    <ul className="flex flex-col gap-2">
+                      {(props.tools?.tools ?? []).map((tool) => (
+                        <RoomToolRow key={tool.id} tool={tool} />
+                      ))}
                     </ul>
-                  )}
-                </>
-              )}
-              {known === "collections" && (
-                <>
-                  {/* #758 (ADR-0082): read only; the agents bring the Room's Collections, and nobody adds or removes one here. */}
-                  <SectionHeading title="Knowledge" />
-                  <p className="text-muted-foreground">
-                    Each agent in this Room brings the Collections it knows and searches only those. Only people with
-                    access to all of them can be in the Room.
-                  </p>
-                  {props.collectionsError !== null && <Notice>{props.collectionsError}</Notice>}
-                  {/* Which agents are suspended is read with the current access: until then, nothing is said of them. */}
-                  {props.knowledgeError && <Notice>{props.knowledgeError}</Notice>}
-                  {props.knowledgePending || (!props.knowledge && !props.knowledgeError) ? (
-                    <p role="status" className="text-muted-foreground">
-                      Reading current access…
-                    </p>
-                  ) : !props.knowledge ? null : agents.length === 0 ? (
                     <p className="text-muted-foreground">
-                      No agents yet. Collections come with the agents in the Room.
+                      Any active member of this Room can approve or decline an action, except one made with a person's
+                      own account, which only that person decides. Requests expire after 24 h.
                     </p>
-                  ) : null}
-                  {!props.knowledgePending &&
-                    activeAgents.map((agent) => {
-                      const brought = (collections ?? []).filter((collection) =>
-                        broughtBy(collection.id).includes(agent.agentId),
-                      );
-                      return (
-                        <section key={agent.agentId} aria-label={agent.name} className="flex flex-col gap-1">
-                          <h4 className="text-sm leading-normal font-medium">{agent.name}</h4>
-                          {collections !== null && props.roomKnowledge && brought.length === 0 ? (
-                            <p className="text-muted-foreground">Knows no Collections.</p>
-                          ) : (
-                            <ul className="flex flex-col gap-1">
-                              {brought.map((collection) => (
-                                <LinkedCollection
-                                  key={collection.id}
-                                  name={collection.name}
-                                  origin={connectionKindsText(collection.connectionKinds)}
-                                />
-                              ))}
-                            </ul>
-                          )}
-                        </section>
-                      );
-                    })}
-                  {suspendedAgents.length > 0 && (
-                    <section aria-label="Suspended agents" className="flex flex-col gap-2">
-                      <h4 className="text-sm leading-normal font-medium">Suspended</h4>
-                      <ul className="flex flex-col gap-2">
-                        {suspendedAgents.map((agent) => (
-                          <li key={agent.agentId} className="flex flex-col gap-1">
-                            <span className="font-medium">{agent.name}</span>
-                            <RoomAgentSuspension
-                              agent={agent}
-                              userId={userId}
-                              onRequest={props.onRequestKnowledgeAccess}
-                            />
-                          </li>
-                        ))}
-                      </ul>
-                    </section>
-                  )}
-                  {/* ADR-0053, P9: the requirement as it is, a Collection that left after an agent answered with it included. */}
-                  {(props.roomKnowledge?.required.length ?? 0) > 0 && (
-                    <section aria-label="Required to join" className="flex flex-col gap-1">
-                      <h4 className="text-sm leading-normal font-medium">Required to join</h4>
-                      <ul className="flex flex-col gap-1">
-                        {props.roomKnowledge?.required.map((collection) => (
-                          <li key={collection.collectionId} className="text-muted-foreground">
-                            {collection.name}
-                          </li>
-                        ))}
-                      </ul>
-                    </section>
-                  )}
-                </>
-              )}
-              {known === "tools" && (
-                <>
-                  {/* #422, decision 7 of 2026-10-25: read only for everyone who reads the Room; the Room turns no Tool on. */}
-                  <SectionHeading title="Tools" />
-                  <p className="text-muted-foreground">Chosen by agents, filtered by this Room.</p>
-                  {props.toolsError !== null && <Notice>{props.toolsError}</Notice>}
-                  {props.tools?.tools.length === 0 && (
-                    <p className="text-muted-foreground">No Tools configured by the agents in this Room.</p>
-                  )}
-                  <ul className="flex flex-col gap-2">
-                    {(props.tools?.tools ?? []).map((tool) => (
-                      <RoomToolRow key={tool.id} tool={tool} />
-                    ))}
-                  </ul>
-                  <p className="text-muted-foreground">
-                    Any active member of this Room can approve or decline an action, except one made with a person's own
-                    account, which only that person decides. Requests expire after 24 h.
-                  </p>
-                  {props.tools?.canManageTools && props.onOpenTools && (
-                    <Button variant="ghost" className="self-start" onClick={props.onOpenTools}>
-                      Manage in Library → Tools
-                      <ChevronRight aria-hidden />
-                    </Button>
-                  )}
-                </>
-              )}
-              {known === "settings" && (
-                <section aria-label="Access" className="flex flex-col gap-3">
-                  <SectionHeading title="Access" />
-                  <p className="text-muted-foreground">
-                    Only people with access to every Collection in this Room can join.
-                  </p>
-                  {/* #21: every member knows the access exists and that each opening is recorded; never who, nor when. */}
-                  <p className="text-muted-foreground">
-                    <span>Workspace Owners can read this conversation.</span> <span>Each opening is recorded.</span>
-                  </p>
-                  {suspended > 0 && (
-                    <p className="text-muted-foreground">
-                      {`${count(suspended, "person", "people")} ${suspended === 1 ? "is" : "are"} suspended. They come back on their own when an Owner gives access again.`}
-                    </p>
-                  )}
-                </section>
-              )}
-              {known === "settings" && (
-                <section aria-label="Leave and archive" className="flex flex-col gap-3 border-t border-border pt-5">
-                  <SectionHeading title="Leave and archive" />
-                  {self ? (
-                    <>
-                      <Button
-                        variant="outline"
-                        className="self-start"
-                        disabled={lastAdmin || props.busy === userId}
-                        onClick={() => props.onAction("leave", self)}
-                      >
-                        Leave Room
+                    {props.tools?.canManageTools && props.onOpenTools && (
+                      <Button variant="ghost" className="self-start" onClick={props.onOpenTools}>
+                        Manage in Library → Tools
+                        <ChevronRight aria-hidden />
                       </Button>
-                      {lastAdmin && (
-                        <p className="text-muted-foreground">
-                          {roomName} needs at least one admin. Make someone else an admin first.
-                        </p>
-                      )}
-                    </>
-                  ) : (
-                    <p className="text-muted-foreground">You're not a member of this Room.</p>
-                  )}
-                  {/* #441: the archive, after leaving, as the Dust puts the lasting actions last. */}
-                  {props.archived ? (
+                    )}
+                  </>
+                )}
+                {known === "calls" && props.calls}
+                {known === "settings" && (
+                  <section aria-label="Access" className="flex flex-col gap-3">
+                    <SectionHeading title="Access" />
                     <p className="text-muted-foreground">
-                      This Room is archived. Everyone in it reads it, and nobody writes; an admin restores it from the
-                      bar under the conversation.
+                      Only people with access to every Collection in this Room can join.
                     </p>
-                  ) : (
-                    props.onArchive && (
+                    {/* #21: every member knows the access exists and that each opening is recorded; never who, nor when. */}
+                    <p className="text-muted-foreground">
+                      <span>Workspace Owners can read this conversation.</span> <span>Each opening is recorded.</span>
+                    </p>
+                    {suspended > 0 && (
+                      <p className="text-muted-foreground">
+                        {`${count(suspended, "person", "people")} ${suspended === 1 ? "is" : "are"} suspended. They come back on their own when an Owner gives access again.`}
+                      </p>
+                    )}
+                  </section>
+                )}
+                {known === "settings" && (
+                  <section aria-label="Leave and archive" className="flex flex-col gap-3 border-t border-border pt-5">
+                    <SectionHeading title="Leave and archive" />
+                    {self ? (
                       <>
-                        <Button variant="outline" className="self-start" onClick={props.onArchive}>
-                          <Archive aria-hidden />
-                          Archive Room
+                        <Button
+                          variant="outline"
+                          className="self-start"
+                          disabled={lastAdmin || props.busy === userId}
+                          onClick={() => props.onAction("leave", self)}
+                        >
+                          Leave Room
                         </Button>
-                        <p className="text-muted-foreground">
-                          The Room becomes read-only and moves to Archived for everyone in it. Queued runs, runs in
-                          progress and pending approvals are canceled.
-                        </p>
+                        {lastAdmin && (
+                          <p className="text-muted-foreground">
+                            {roomName} needs at least one admin. Make someone else an admin first.
+                          </p>
+                        )}
                       </>
-                    )
-                  )}
-                </section>
-              )}
-            </section>
-          ))
+                    ) : (
+                      <p className="text-muted-foreground">You're not a member of this Room.</p>
+                    )}
+                    {/* #441: the archive, after leaving, as the Dust puts the lasting actions last. */}
+                    {props.archived ? (
+                      <p className="text-muted-foreground">
+                        This Room is archived. Everyone in it reads it, and nobody writes; an admin restores it from the
+                        bar under the conversation.
+                      </p>
+                    ) : (
+                      props.onArchive && (
+                        <>
+                          <Button variant="outline" className="self-start" onClick={props.onArchive}>
+                            <Archive aria-hidden />
+                            Archive Room
+                          </Button>
+                          <p className="text-muted-foreground">
+                            The Room becomes read-only and moves to Archived for everyone in it. Queued runs, runs in
+                            progress and pending approvals are canceled.
+                          </p>
+                        </>
+                      )
+                    )}
+                  </section>
+                )}
+              </section>
+            ))
         )}
       </div>
     </aside>

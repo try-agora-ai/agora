@@ -1,5 +1,8 @@
-/** The sections of Room settings (#420), in their order; Tools since #422. */
-export const SETTINGS_SECTIONS = ["people", "agents", "collections", "tools", "settings"] as const;
+/**
+ * The sections of Room settings (#420), in their order; Tools since #422. #1294: Calls, only where the Room shows its
+ * calls.
+ */
+export const SETTINGS_SECTIONS = ["people", "agents", "collections", "tools", "calls", "settings"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 /**
  * The sections whose Add opens a step in their place (#421). #758 (ADR-0082): Knowledge has none, the agents bring

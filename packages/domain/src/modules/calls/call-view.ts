@@ -17,6 +17,11 @@ export type CallView = {
   platform: CallPlatform;
   /** #1244 (ADR-0143): where the meeting gateway is in the external meeting, as it answered; null when it did not. */
   meetingState: MeetingGatewayState | null;
+  /**
+   * #1294: the people (userIds) in a call inside the Room now, as its media server lists them; read by whoever needs it
+   * (`getActiveCall`), empty otherwise.
+   */
+  people: string[];
   agents: Array<{
     agentId: string;
     name: string;
@@ -41,6 +46,7 @@ export async function readCallView(db: Db | Tx, auth: AuthContext, found: CallRe
     platform: found.platform,
     // Asked of the gateway by whoever needs it (`getActiveCall`), not on every reading of the call.
     meetingState: null,
+    people: [],
     agents: agents.map((one) => ({
       agentId: one.agentId,
       name: names.get(one.agentId)?.name ?? "Agent",

@@ -37,6 +37,11 @@ export type CallMedia = {
    * when the media server tells it (`participant_joined`).
    */
   removeParticipant(input: { room: string; identity: string }): Promise<void>;
+  /**
+   * #1294: the identities (`user_…`, `agent_…`, `meeting_…`) in `room` now, for the Room to show who is in its call
+   * before one joins; a room that is gone has nobody. Never their names: the Room names its own people.
+   */
+  listParticipants(room: string): Promise<string[]>;
   /** Closes the room and takes everyone out of it; a room that is gone already is a success. */
   closeRoom(room: string): Promise<void>;
   /**
@@ -47,7 +52,7 @@ export type CallMedia = {
 };
 
 export class CallMediaError extends Error {
-  readonly operation: "open_room" | "close_room" | "remove_participant";
+  readonly operation: "open_room" | "close_room" | "remove_participant" | "list_participants";
   readonly status: number | null;
   constructor(operation: CallMediaError["operation"], status: number | null) {
     super(`The call media failed to ${operation.replaceAll("_", " ")}${status === null ? "" : ` (status ${status})`}`);

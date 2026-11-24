@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { createRef } from "react";
 import { expect, it, vi } from "vitest";
 import type { MentionTarget } from "@/lib/mentions.ts";
@@ -27,6 +27,7 @@ const write = (text: string) =>
   fireEvent.change(screen.getByRole("textbox", { name: "Message" }), { target: { value: text } });
 const press = (key: string) => fireEvent.keyDown(screen.getByRole("textbox", { name: "Message" }), { key });
 const mentionList = () => screen.queryByRole("listbox", { name: "Mention" });
+const mentionListOrThrow = () => screen.getByRole("listbox", { name: "Mention" });
 
 // fails if: the mention action keeps a smaller hit area than Send while the shared action defaults stay unchanged.
 it("Mention someone uses the same square control size as Send message", () => {
@@ -782,30 +783,70 @@ it.each([
   }
 });
 
-// fails if: the open list and the message box are two pieces, with a gap or a border and corners between them (#1297).
+// fails if: the open list is joined to the message box again (#1297): as wide as it, against it, sharing its border
+// and corners, flat on the Room, or the box loses its own corners while the list is open (#1303).
 it.each([
-  { side: "top", box: { top: 600, bottom: 720 }, near: "Bottom", far: "Top" },
-  { side: "bottom", box: { top: 40, bottom: 160 }, near: "Top", far: "Bottom" },
-] as const)("#1297: the list opened at the $side is one piece with the message box", ({ side, box, near, far }) => {
-  applyAppStyles();
-  try {
-    const floating = placed(box, 800);
-    expect(floating).toHaveAttribute("data-side", side);
-    const list = getComputedStyle(floating);
-    // Against the box's outer edge, as wide as its border, with no border nor corners on that side.
-    expect(list.getPropertyValue(`margin-${near.toLowerCase()}`)).toBe("1px");
-    expect(list.getPropertyValue("inset-inline")).toBe("-1px");
-    expect(list.getPropertyValue(`border-${near.toLowerCase()}-width`)).toBe("0px");
-    expect(list.getPropertyValue(`border-${near.toLowerCase()}-left-radius`)).toBe("0px");
-    expect(list.getPropertyValue(`border-${far.toLowerCase()}-left-radius`)).toBe("var(--composer-radius)");
-    const form = document.querySelector("form[data-slot=composer]");
-    if (!form) throw new Error("No message box");
-    // Its border has the box's color, whatever the box's state (focus, error).
-    expect(list.borderTopColor).toBe(getComputedStyle(form).borderTopColor);
-    // The box drops its corners on the side the list opens on. (jsdom's :has() also matches the other side's variant,
-    // so the corners kept there are checked in Chrome: see the pull request.)
-    expect(getComputedStyle(form).getPropertyValue(`border-${far.toLowerCase()}-left-radius`)).toBe("0px");
-  } finally {
-    vi.restoreAllMocks();
-  }
+  { side: "top", box: { top: 600, bottom: 720 }, near: "bottom" },
+  { side: "bottom", box: { top: 40, bottom: 160 }, near: "top" },
+] as const)(
+  "#1303: the list opened at the $side is a popover card apart from the message box",
+  ({ side, box, near }) => {
+    applyAppStyles();
+    try {
+      const floating = placed(box, 800);
+      expect(floating).toHaveAttribute("data-side", side);
+      const list = getComputedStyle(floating);
+      // A small gap from the box, at its start, narrower than it on a wide screen and on a phone too (#1303 review).
+      expect(list.getPropertyValue(`margin-${near}`)).toBe("calc(var(--spacing) * 2)");
+      expect(list.left).toBe("0px");
+      expect(list.width).toBe("calc(var(--spacing) * 80)");
+      expect(list.maxWidth).toBe("calc(100% - (calc(var(--spacing) * 8)))");
+      // Its own corners, surface and elevation, from the design system's tokens. (jsdom drops the border shorthand, so
+      // the card's border is checked in Chrome: see the pull request.)
+      expect(list.borderRadius).toBe("calc(var(--radius) * 1.4)");
+      expect(list.backgroundColor).toBe("var(--popover)");
+      // shadow-dialog, the --shadow-dialog token (index.css).
+      expect(list.getPropertyValue("--tw-shadow")).toBe("0 6px 24px var(--tw-shadow-color,rgb(0 0 0/0.08))");
+      const form = document.querySelector("form[data-slot=composer]");
+      if (!form) throw new Error("No message box");
+      expect(getComputedStyle(form).borderRadius).toBe("var(--composer-radius)");
+    } finally {
+      vi.restoreAllMocks();
+    }
+  },
+);
+
+const NOVA: MentionTarget = { type: "agent", id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1", name: "Nova" };
+const ATLAS: MentionTarget = { type: "agent", id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c2", name: "Atlas" };
+const BRUNO: MentionTarget = { type: "user", id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b6", name: "Bruno Lima" };
+
+// fails if: the list mixes agents and people under no title, shows a title for a single kind, or reorders the rows the
+// arrows walk through (#1303).
+it("#1303: the list has an Agents and a People section only when it shows both", () => {
+  renderComposer([NOVA, ATLAS, JULIA, BRUNO]);
+  write("@");
+  const list = screen.getByRole("listbox", { name: "Mention" });
+  expect(within(list).getAllByRole("group")).toHaveLength(2);
+  expect(within(list).getByRole("group", { name: "Agents" })).toContainElement(
+    screen.getByRole("option", { name: /Nova/ }),
+  );
+  expect(within(list).getByRole("group", { name: "People" })).toContainElement(
+    screen.getByRole("option", { name: /Julia Reis/ }),
+  );
+  const expectOrder = (names: string[]) => {
+    const options = screen.getAllByRole("option");
+    expect(options).toHaveLength(names.length);
+    for (const [index, name] of names.entries()) expect(options[index]).toHaveTextContent(name);
+  };
+  expectOrder(["Nova", "Atlas", "Julia Reis", "Bruno Lima"]);
+  press("ArrowDown");
+  press("ArrowDown");
+  expect(list).toHaveAttribute("aria-activedescendant", screen.getByRole("option", { name: /Julia Reis/ }).id);
+
+  write("@Ju");
+  expect(within(mentionListOrThrow()).queryByRole("group")).toBeNull();
+  expectOrder(["Julia Reis"]);
+  write("@N");
+  expect(within(mentionListOrThrow()).queryByRole("group")).toBeNull();
+  expectOrder(["Nova"]);
 });

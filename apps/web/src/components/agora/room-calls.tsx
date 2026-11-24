@@ -1,6 +1,6 @@
 import type { RoomCallListing, RoomCallResponse, RoomEvent } from "@agora/contracts";
-import { ArrowLeft, Search, Video } from "lucide-react";
-import { type KeyboardEvent, useEffect, useState } from "react";
+import { ArrowLeft, Phone, Search } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
@@ -12,7 +12,6 @@ import { formatDateTime, formatTime } from "@/lib/date-format.ts";
 import { CallPlatformIcon } from "./call-platform-icon.tsx";
 import { LoadError } from "./load-error.tsx";
 import { MessageMarkdown } from "./message-markdown.tsx";
-import { SidePanelHeader } from "./side-panel-header.tsx";
 
 type Props = {
   client: ApiClient;
@@ -22,7 +21,6 @@ type Props = {
   /** The call whose page is open; null shows the list. */
   callId: string | null;
   onOpenCall: (callId: string | null) => void;
-  onClose: () => void;
   onSignedOut: () => void;
   now?: Date;
 };
@@ -64,65 +62,42 @@ function CallFacts({ call, now }: { call: RoomCallListing; now: Date }) {
 }
 
 /**
- * #1043: the Room's Meetings: each call of the Room, inside it or in an external meeting (#1293), and a call's page with its summary (the agent's reply
- * to the call's end) and its whole transcript, which a search narrows. The chat shows a call as one card that opens it
- * here.
+ * #1043, #1294: the Calls section of Room details: each call of the Room, inside it or in an external meeting (#1293),
+ * and a call's page with its summary (the agent's reply to the call's end) and its whole transcript, which a search
+ * narrows. The chat shows a call as one card that opens its page here.
  */
-export function RoomMeetingsPanel({
-  client,
-  roomId,
-  events,
-  callId,
-  onOpenCall,
-  onClose,
-  onSignedOut,
-  now = new Date(),
-}: Props) {
-  function closeOnEscape(event: KeyboardEvent) {
-    if (event.key === "Escape") onClose();
-  }
+export function RoomCalls({ client, roomId, events, callId, onOpenCall, onSignedOut, now = new Date() }: Props) {
   const lastCallEvent = events.findLast((event) => event.type.startsWith("call."))?.seq;
   const lastAgentReply = events.findLast(
     (event) => event.type === "message.posted" && event.author.type === "agent",
   )?.seq;
-
-  return (
-    <aside
-      aria-label="Meetings"
-      onKeyDown={closeOnEscape}
-      className="flex h-svh w-100 max-w-full shrink-0 max-xl:absolute max-xl:inset-0 max-xl:z-30 max-xl:w-full flex-col overflow-y-auto border-l border-border bg-muted text-13 leading-normal"
-    >
-      <div className="sticky top-0 z-30 bg-muted">
-        <SidePanelHeader title="Meetings" onClose={onClose} />
-      </div>
-      <div className="flex flex-1 flex-col gap-4 px-5 pb-5">
-        {callId === null ? (
-          <MeetingList
-            client={client}
-            roomId={roomId}
-            changed={lastCallEvent}
-            now={now}
-            onOpenCall={onOpenCall}
-            onSignedOut={onSignedOut}
-          />
-        ) : (
-          <MeetingPage
-            key={callId}
-            client={client}
-            roomId={roomId}
-            callId={callId}
-            changed={`${lastCallEvent}:${lastAgentReply}`}
-            now={now}
-            onBack={() => onOpenCall(null)}
-            onSignedOut={onSignedOut}
-          />
-        )}
-      </div>
-    </aside>
+  return callId === null ? (
+    <>
+      <h3 className="min-w-0 text-sm leading-normal font-semibold">Calls</h3>
+      <CallList
+        client={client}
+        roomId={roomId}
+        changed={lastCallEvent}
+        now={now}
+        onOpenCall={onOpenCall}
+        onSignedOut={onSignedOut}
+      />
+    </>
+  ) : (
+    <CallPage
+      key={callId}
+      client={client}
+      roomId={roomId}
+      callId={callId}
+      changed={`${lastCallEvent}:${lastAgentReply}`}
+      now={now}
+      onBack={() => onOpenCall(null)}
+      onSignedOut={onSignedOut}
+    />
   );
 }
 
-function MeetingList({
+function CallList({
   client,
   roomId,
   changed,
@@ -154,27 +129,27 @@ function MeetingList({
 
   if (load.state === "loading")
     return (
-      <div role="status" aria-label="Loading meetings" className="flex flex-col gap-3">
+      <div role="status" aria-label="Loading calls" className="flex flex-col gap-3">
         <Skeleton className="h-14 w-full" />
         <Skeleton className="h-14 w-full" />
       </div>
     );
   if (load.state === "failed")
-    return <LoadError message="Could not load meetings." onRetry={() => setReloads((count) => count + 1)} />;
+    return <LoadError message="Could not load calls." onRetry={() => setReloads((count) => count + 1)} />;
   if (load.value.length === 0)
     return (
       <Empty>
         <EmptyHeader>
           <EmptyMedia variant="icon">
-            <Video aria-hidden />
+            <Phone aria-hidden />
           </EmptyMedia>
-          <EmptyTitle>No meetings yet.</EmptyTitle>
+          <EmptyTitle>No calls yet.</EmptyTitle>
           <EmptyDescription>When a call of this Room ends, its summary and transcript are kept here.</EmptyDescription>
         </EmptyHeader>
       </Empty>
     );
   return (
-    <ul aria-label="Meetings of the Room" className="flex flex-col gap-2">
+    <ul aria-label="Calls of the Room" className="flex flex-col gap-2">
       {load.value.map((call) => (
         <li key={call.callId}>
           <button
@@ -195,7 +170,7 @@ function MeetingList({
   );
 }
 
-function MeetingPage({
+function CallPage({
   client,
   roomId,
   callId,
@@ -231,7 +206,7 @@ function MeetingPage({
   const back = (
     <Button variant="ghost" size="sm" className="self-start" onClick={onBack}>
       <ArrowLeft aria-hidden data-icon="inline-start" />
-      All meetings
+      All calls
     </Button>
   );
   if (load.state !== "loaded")
@@ -239,12 +214,12 @@ function MeetingPage({
       <>
         {back}
         {load.state === "loading" ? (
-          <div role="status" aria-label="Loading meeting" className="flex flex-col gap-3">
+          <div role="status" aria-label="Loading call" className="flex flex-col gap-3">
             <Skeleton className="h-4 w-2/3" />
             <Skeleton className="h-24 w-full" />
           </div>
         ) : (
-          <LoadError message="Could not load this meeting." onRetry={() => setReloads((count) => count + 1)} />
+          <LoadError message="Could not load this call." onRetry={() => setReloads((count) => count + 1)} />
         )}
       </>
     );
@@ -267,12 +242,12 @@ function MeetingPage({
         <CallFacts call={call} now={now} />
       </section>
       <Tabs defaultValue="summary" className="flex flex-col gap-3">
-        <TabsList aria-label="Meeting">
+        <TabsList aria-label="Call">
           <TabsTrigger value="summary">Summary</TabsTrigger>
           <TabsTrigger value="transcript">{`Transcript · ${call.transcript.length}`}</TabsTrigger>
         </TabsList>
         <TabsContent value="summary" className="flex flex-col gap-4">
-          <MeetingSummary call={call} />
+          <CallSummary call={call} />
         </TabsContent>
         <TabsContent value="transcript" className="flex flex-col gap-2">
           {call.transcript.length === 0 ? (
@@ -318,10 +293,10 @@ function MeetingPage({
 }
 
 /**
- * #1043: what came out of the meeting: the notes written from its transcript when it ended (summary, decisions, tasks
+ * #1043: what came out of the call: the notes written from its transcript when it ended (summary, decisions, tasks
  * with owner and deadline, open questions); before them, the summary its agent posted in the Room.
  */
-function MeetingSummary({ call }: { call: RoomCallResponse }) {
+function CallSummary({ call }: { call: RoomCallResponse }) {
   const notes = call.notes;
   if (notes === null) {
     if (call.summary)

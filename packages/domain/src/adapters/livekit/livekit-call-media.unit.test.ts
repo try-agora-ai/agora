@@ -234,3 +234,40 @@ it("a participant the server cannot take out fails with the operation and the st
   expect(error).toBeInstanceOf(CallMediaError);
   expect(error).toMatchObject({ operation: "remove_participant", status: 503 });
 });
+
+// fails if: the people of another room are listed, or anything but their identities comes out (#1294)
+it("lists the identities in the call's room", async () => {
+  const { local, seen } = await liveKitServer(() => ({
+    status: 200,
+    body: {
+      participants: [
+        { sid: "PA_1", identity: "user_ada", name: "Ada" },
+        { sid: "PA_2", identity: "agent_scout", name: "Scout" },
+      ],
+    },
+  }));
+
+  expect(await local.listParticipants("call_abc")).toEqual(["user_ada", "agent_scout"]);
+  expect(seen).toEqual([
+    { path: "/twirp/livekit.RoomService/ListParticipants", authorized: true, body: { room: "call_abc" } },
+  ]);
+});
+
+it("a room that is gone has nobody in it", async () => {
+  const { local } = await liveKitServer(() => ({
+    status: 404,
+    body: { code: "not_found", msg: "requested room does not exist" },
+  }));
+
+  expect(await local.listParticipants("call_abc")).toEqual([]);
+});
+
+// fails if: a failure of the media server passes for an empty room
+it("a room the server cannot list fails with the operation and the status", async () => {
+  const { local } = await liveKitServer(() => ({ status: 503, body: { code: "unavailable", msg: "try later" } }));
+
+  const error = await local.listParticipants("call_abc").catch((caught: unknown) => caught);
+
+  expect(error).toBeInstanceOf(CallMediaError);
+  expect(error).toMatchObject({ operation: "list_participants", status: 503 });
+});
