@@ -11,11 +11,19 @@ import {
   type AgentTool,
   type AgentTranscript,
   type AgentUsage,
+  type BillingPath,
 } from "../../ports/agent-runtime.ts";
 import { type GatewayOptions, gatewayModelNames } from "../llm-gateway/gateway-models.ts";
-import { catalogModel, isOfferedModel } from "../llm-gateway/model-catalog.ts";
+import { catalogModel, catalogModelIds, isOfferedModel } from "../llm-gateway/model-catalog.ts";
+import {
+  assertModelPrices,
+  costOfCall,
+  MODEL_PRICES_VERSION,
+  type ModelPrice,
+  modelPrice,
+} from "../llm-gateway/model-prices.ts";
 import { SubscriptionCredentials, type SubscriptionCredentialsOptions } from "./subscription-credentials.ts";
-import { configuredSubscriptionModel, subscriptionModel } from "./subscription-models.ts";
+import { configuredSubscriptionModel, subscriptionModel, subscriptionModelIds } from "./subscription-models.ts";
 import { subscriptionProviders } from "./subscription-providers.ts";
 
 // #18: the adapter that imports pi (@earendil-works/*), pinned at 1.1.0. The catalog comes from createModels()
@@ -32,6 +40,11 @@ type PiAgentRuntimeOptions = {
    * gateway. Without it, OpenAI's models go to OpenAI with `apiKey`, and other providers' are unavailable.
    */
   gateway?: GatewayOptions | undefined;
+  /**
+   * #1313: the models the service calls besides the catalog's and the subscriptions' (its judge, its notes): each must
+   * have a price, or the runtime is not created.
+   */
+  models?: string[] | undefined;
 };
 
 /**
@@ -145,7 +158,11 @@ const textOf = (message: AssistantMessage) =>
 
 const asksForTools = (message: AssistantMessage) => message.content.some((block) => block.type === "toolCall");
 
-const usageOf = (message: AssistantMessage): AgentUsage => ({
+/**
+ * #1313: a call's usage, priced by our table, not by pi's (`message.usage.cost`): a pi update does not change what a run
+ * costs, and a stand-in is priced as itself.
+ */
+const usageOf = (message: AssistantMessage, price: ModelPrice, billingPath: BillingPath): AgentUsage => ({
   inputTokens: message.usage.input,
   // pi's `output` already counts the reasoning tokens, its `reasoning` a part of them (#1302).
   outputTokens: message.usage.output,
@@ -153,7 +170,9 @@ const usageOf = (message: AssistantMessage): AgentUsage => ({
   cacheReadTokens: message.usage.cacheRead,
   cacheWriteTokens: message.usage.cacheWrite,
   totalTokens: message.usage.totalTokens,
-  costUsd: message.usage.cost.total,
+  costUsd: costOfCall(price, message.usage),
+  billingPath,
+  priceVersion: MODEL_PRICES_VERSION,
 });
 
 /** #386: what the model reads for a second write in one batch; it may ask for it again once the first is decided. */
@@ -416,6 +435,8 @@ function piToolOf(tool: AgentTool, fallback: AbortSignal, onPaused: (toolCallId:
 
 /** The agent runtime on pi, with OpenAI as the provider, and the run's tools registered (#250). */
 export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRuntime {
+  // #1313: a service does not start with a model it may call and cannot price.
+  assertModelPrices([...catalogModelIds(), ...subscriptionModelIds(), ...(options.models ?? [])]);
   const models = createModels({
     ...(options.subscriptions && {
       credentials: new SubscriptionCredentials({ ...options.subscriptions, onRefresh: options.onRefresh }),
@@ -461,6 +482,10 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
       }
       const codex = subscription?.provider === "openai-codex";
       if (!listed) throw new AgentRuntimeError("The model is not offered by the provider", { retryable: false });
+      // #1313: a model outside the catalog and the subscriptions has no price, and is not called.
+      const price = modelPrice(input.model);
+      if (!price) throw new AgentRuntimeError("The model is unavailable", { retryable: false, unavailable: true });
+      const billingPath: BillingPath = subscription ? "subscription" : "api";
       // #1225 (ADR-0141): a catalog model by API key goes through the gateway when there is one; a model outside the
       // catalog (a Run that began on a model since retired, #1309), and every model without a gateway, goes to OpenAI
       // directly. Only OpenAI has a key here.
@@ -506,7 +531,7 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
       const hear = (message: AssistantMessage): boolean => {
         const known = heard.get(message);
         if (known !== undefined) return known;
-        const mayGoOn = input.afterModelCall(usageOf(message));
+        const mayGoOn = input.afterModelCall(usageOf(message, price, billingPath));
         heard.set(message, mayGoOn);
         return mayGoOn;
       };
@@ -743,17 +768,21 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
         throw failureOf(last, responseStatus, quotaExhausted, gateway ? "provider" : undefined);
       }
 
-      const usage = assistants.map(usageOf).reduce((total, call) => ({
-        inputTokens: total.inputTokens + call.inputTokens,
-        outputTokens: total.outputTokens + call.outputTokens,
-        ...((total.reasoningTokens ?? call.reasoningTokens) !== undefined && {
-          reasoningTokens: (total.reasoningTokens ?? 0) + (call.reasoningTokens ?? 0),
-        }),
-        cacheReadTokens: total.cacheReadTokens + call.cacheReadTokens,
-        cacheWriteTokens: total.cacheWriteTokens + call.cacheWriteTokens,
-        totalTokens: total.totalTokens + call.totalTokens,
-        costUsd: total.costUsd + call.costUsd,
-      }));
+      const usage = assistants
+        .map((message) => usageOf(message, price, billingPath))
+        .reduce((total, call) => ({
+          inputTokens: total.inputTokens + call.inputTokens,
+          outputTokens: total.outputTokens + call.outputTokens,
+          ...((total.reasoningTokens ?? call.reasoningTokens) !== undefined && {
+            reasoningTokens: (total.reasoningTokens ?? 0) + (call.reasoningTokens ?? 0),
+          }),
+          cacheReadTokens: total.cacheReadTokens + call.cacheReadTokens,
+          cacheWriteTokens: total.cacheWriteTokens + call.cacheWriteTokens,
+          totalTokens: total.totalTokens + call.totalTokens,
+          costUsd: total.costUsd + call.costUsd,
+          billingPath,
+          priceVersion: MODEL_PRICES_VERSION,
+        }));
       if (pausedCallId !== undefined) {
         const messages = agent.state.messages.filter((message) => message.role !== "system");
         return {

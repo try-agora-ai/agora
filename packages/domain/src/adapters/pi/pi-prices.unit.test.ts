@@ -39,7 +39,9 @@ const CALLS = [
   usage(5_000, 800, 10_000, 20_000, 5_000),
 ];
 
-const ids = [...new Set([...catalogModels().map((model) => model.id), ...subscriptionModelIds()])];
+// #1309: the retired models a run that began before its agent moved may still finish on.
+const RETIRED = ["gpt-5", "gpt-5-mini", "gpt-4.1"];
+const ids = [...new Set([...catalogModels().map((model) => model.id), ...subscriptionModelIds(), ...RETIRED])];
 const piModel = (id: string) => {
   const provider = catalogModel(id)?.provider ?? subscriptionModel(id)?.provider ?? "openai";
   return models.getModel(provider === "openai-codex" ? "openai" : provider, id);
@@ -52,9 +54,9 @@ describe("our model prices against pi's", () => {
     const price = modelPrice(id);
     expect(price).toBeDefined();
     for (const call of CALLS) {
-      expect(Math.abs(costOfCall(price!, call) - calculateCost(piModel(id)!, { ...call, cost: { ...call.cost } }).total)).toBeLessThan(
-        0.000001,
-      );
+      expect(
+        Math.abs(costOfCall(price!, call) - calculateCost(piModel(id)!, { ...call, cost: { ...call.cost } }).total),
+      ).toBeLessThan(0.000001);
     }
   });
 

@@ -167,8 +167,40 @@ describe("the pi agent runtime", () => {
         cacheWriteTokens: 0,
         totalTokens: 1700,
         costUsd: 0.0061,
+        // #1313: priced by our table, by Agora's key.
+        billingPath: "api",
+        priceVersion: "2026-11-24",
       },
     });
+  });
+
+  // fails if: a call is priced by pi's table rather than ours, a stand-in by the model it runs as, or the usage does not
+  // say which table and which path priced it (#1313)
+  it("prices each call by our own table, with the table's version and the path the call took", async () => {
+    const runtime = await startRuntime();
+    fake.willAnswer({ kind: "reply", text: "Ok.", usage: { input: 1000, output: 500, cached: 200 } });
+
+    const reply = await runtime.reply(input({ model: "gpt-6.1-terra" }));
+
+    // GPT-6.1 Terra, which runs as GPT-6.1 Sol: 1000 × 1 + 200 × 0.05 + 500 × 5 per million, not Sol's 0.00702.
+    expect(reply).toMatchObject({ usage: { costUsd: 0.00351, billingPath: "api", priceVersion: "2026-11-24" } });
+  });
+
+  // fails if: a model our table does not price reaches the provider, and its calls go unpriced (#1313)
+  it("a model without a price is unavailable, before any call", async () => {
+    const runtime = await startRuntime();
+
+    const failure = await runtime.reply(input({ model: "gpt-4" })).catch((error: unknown) => error);
+
+    expect(failure).toMatchObject({ retryable: false, unavailable: true });
+    expect(fake.requests).toHaveLength(0);
+  });
+
+  // fails if: a service starts with a model it will call and cannot price (#1313)
+  it("refuses to start when a model it is told it will call has no price", () => {
+    expect(() => createPiAgentRuntime({ apiKey: "test-key", models: ["gpt-6-luna", "gpt-4"] })).toThrow(
+      "No price in model-prices.ts for: gpt-4",
+    );
   });
 
   // fails if: the run is not told each call to the model and its cost as it ends, so its limits are never checked
@@ -843,27 +875,23 @@ describe("the pi agent runtime", () => {
     expect(second).toContain("one action at a time");
   });
 
-  // #709 (c2b): the images of the request's files go to a model that reads images, and are named to one that does not.
-  // fails if: an image does not reach a model that reads images, or reaches one that does not, or goes unsaid there
-  it("the request's images go with it to a model that reads images, and are named to one that does not", async () => {
+  // #709 (c2b): the images of the request's files go to a model that reads images. #1313: the half about a model that
+  // does not is in gateway-runtime.adapter.int.test.ts, on DeepSeek V4 Pro: o3-mini has no price, and is not called.
+  // fails if: an image does not reach a model that reads images, or goes with an earlier message
+  it("the request's images go with it to a model that reads images", async () => {
     const runtime = await startRuntime();
-    fake.willAnswer({ kind: "reply", text: "A board.", usage: { input: 1, output: 1 } });
     fake.willAnswer({ kind: "reply", text: "A board.", usage: { input: 1, output: 1 } });
     const images = [{ name: "Board.png", mediaType: "image/png", data: "iVBORw==" }];
 
-    await runtime.reply({ ...input({ model: "gpt-4.1" }), images });
-    await runtime.reply({ ...input({ model: "o3-mini" }), images });
+    await runtime.reply({ ...input({ model: "gpt-6-luna" }), images });
 
-    const [sees, blind] = fake.requests.map((request) => JSON.stringify(request.body));
-    const lastInput = (index: number) => JSON.stringify(Object(fake.requests[index]?.body).input?.at(-1));
+    const sees = JSON.stringify(fake.requests[0]?.body);
+    const lastInput = JSON.stringify(Object(fake.requests[0]?.body).input?.at(-1));
     const earlier = JSON.stringify(Object(fake.requests[0]?.body).input?.slice(0, -1));
     expect(earlier).not.toContain("iVBORw==");
-    expect(lastInput(0)).toContain("data:image/png;base64,iVBORw==");
-    expect(lastInput(1)).toContain("[Board.png is an image; this model cannot see images]");
+    expect(lastInput).toContain("data:image/png;base64,iVBORw==");
     expect(sees).toContain("data:image/png;base64,iVBORw==");
     expect(sees).not.toContain("cannot see images");
-    expect(blind).not.toContain("iVBORw==");
-    expect(blind).toContain("[Board.png is an image; this model cannot see images]");
   });
 
   // fails if: a request without images gains an image part or a note

@@ -58,10 +58,9 @@ describe("model prices", () => {
   // fails if: a write to the one-hour cache is priced as a five-minute one
   it("prices writes to the one-hour cache at twice the input", () => {
     // Claude Sonnet 5.5: 1M written, a quarter of it for an hour: 750k × 2.50 + 250k × 4.
-    expect(costOfCall(modelPrice("claude-sonnet-5-5")!, { ...tokens(0, 0, 0, 1_000_000), cacheWrite1h: 250_000 })).toBeCloseTo(
-      1.875 + 1,
-      9,
-    );
+    expect(
+      costOfCall(modelPrice("claude-sonnet-5-5")!, { ...tokens(0, 0, 0, 1_000_000), cacheWrite1h: 250_000 }),
+    ).toBeCloseTo(1.875 + 1, 9);
   });
 
   it("knows no model outside the table", () => {

@@ -9,5 +9,11 @@ export function createAgentRuntime(config: ReturnType<typeof loadConfig>) {
     gateway: config.llmGateway,
     subscriptions: config.subscriptions,
     onRefresh: recordSubscriptionRefresh,
+    // #1313: the models the worker calls on its own, besides the agents': the runtime refuses to start unpriced.
+    models: [
+      config.memoryMaintenanceModel,
+      ...(config.outputCheckerModel === undefined ? [] : [config.outputCheckerModel]),
+      ...(config.calls === undefined ? [] : [config.calls.judgeModel, config.calls.notesModel]),
+    ],
   });
 }

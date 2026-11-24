@@ -153,6 +153,11 @@ const PRICES: Record<string, ModelPrice> = {
   },
   "gpt-5.3-codex": { input: 1.75, cacheRead: 0.175, cacheWrite: 0, output: 14, source: OPENAI },
   "claude-sonnet-4-6": { input: 3, cacheRead: 0.3, cacheWrite: 3.75, output: 15, source: ANTHROPIC },
+  // Retired (#1309): no agent uses them, but a run that began before its agent moved finishes on OpenAI directly, and
+  // its calls are priced. No service is required to price them at start.
+  "gpt-5": { input: 1.25, cacheRead: 0.125, cacheWrite: 0, output: 10, source: OPENAI },
+  "gpt-5-mini": { input: 0.25, cacheRead: 0.025, cacheWrite: 0, output: 2, source: OPENAI },
+  "gpt-4.1": { input: 2, cacheRead: 0.5, cacheWrite: 0, output: 8, source: OPENAI },
 };
 
 /** The price of the model with this id; `undefined` for a model this table does not know. */
