@@ -167,7 +167,10 @@ function lineOf(
       return { icon: PhoneOff, text: "Nothing to summarize: no one spoke in this call" };
     // #1339: out of credits with billing enforced; the people go on talking, the agents leave.
     case "call.out_of_credits":
-      return { icon: PhoneOff, text: "This workspace is out of credits: the agents leave this call in 5 minutes" };
+      return {
+        icon: PhoneOff,
+        text: "This workspace is out of credits: agents leave this call within 5 minutes, and new calls start without them",
+      };
   }
   const person = event.payload.name;
   switch (event.type) {

@@ -262,3 +262,25 @@ it("a call with no line shows the system's line that there was nothing to summar
   const conversation = await screen.findByRole("log", { name: "Conversation" });
   expect(await within(conversation).findByText("Nothing to summarize: no one spoke in this call")).toBeTruthy();
 });
+
+// fails if: the Room does not show the system's line of a call whose workspace ran out of credits (#1339, ADR-0153)
+it("a call out of credits shows the system's line that its agents leave", async () => {
+  openRoom([
+    started(1, CALL_1),
+    {
+      seq: 2,
+      eventId: eventId(2),
+      type: "call.out_of_credits",
+      author: { type: "system" },
+      payload: { callId: CALL_1 },
+      createdAt: at,
+    },
+  ]);
+
+  const conversation = await screen.findByRole("log", { name: "Conversation" });
+  expect(
+    await within(conversation).findByText(
+      "This workspace is out of credits: agents leave this call within 5 minutes, and new calls start without them",
+    ),
+  ).toBeTruthy();
+});
