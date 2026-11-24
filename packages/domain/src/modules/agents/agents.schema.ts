@@ -88,6 +88,11 @@ export const agentVersion = pgTable(
      * the model, the API key otherwise.
      */
     modelAccess: text("model_access"),
+    /**
+     * #1302: how much the model reasons before it answers. Versions written before #1302 have `low`, the default of an
+     * agent whose configurer did not choose.
+     */
+    reasoningLevel: text("reasoning_level").notNull().default("low"),
     createdBy: uuid("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
@@ -108,6 +113,7 @@ export const agentVersion = pgTable(
     unique("agent_version_agent_id_id_key").on(table.agentId, table.id),
     check("agent_version_number_check", sql`${table.number} > 0`),
     check("agent_version_model_access_check", sql`${table.modelAccess} in ('api', 'subscription')`),
+    check("agent_version_reasoning_level_check", sql`${table.reasoningLevel} in ('off', 'low', 'medium', 'high')`),
   ],
 );
 
