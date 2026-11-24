@@ -481,6 +481,8 @@ export function loadConfig(env: Env = process.env) {
       roomScheduleCheckMs: parsed.ROOM_SCHEDULE_CHECK_INTERVAL_MS,
       runWait: { pollMs: parsed.RUN_WAIT_POLL_MS, maxMs: parsed.RUN_WAIT_MAX_MS },
       dailyCostAlertMicroUsd: parsed.RUN_DAILY_COST_ALERT_USD,
+      // #1321 (ADR-0148): the multiplier of text uses in force, which each usage event of a Run's call records.
+      billingMultiplier: parsed.BILLING_MULTIPLIER_TEXT ?? parsed.BILLING_MULTIPLIER,
       // #302: off without a model; the workflow reads it from the settings recorded in its history.
       outputCheck:
         parsed.OUTPUT_CHECKER_MODEL === undefined ? undefined : { timeoutMs: parsed.OUTPUT_CHECKER_TIMEOUT_MS },

@@ -512,3 +512,11 @@ export const ATTR_AGORA_CALL_REPLY_HOP = "agora.call.reply.hop";
 // #1218 (ADR-0139): what the bridge did with each delegation of an agent's speech-to-speech voice. Counts only.
 export const METRIC_CALL_VOICE_DELEGATION_COUNT = "agora.call.voice.delegation.count";
 export const ATTR_AGORA_CALL_VOICE_DELEGATION_OUTCOME = "agora.call.voice.delegation.outcome";
+
+/**
+ * #1321 (ADR-0148): the usage events recorded, by what used (`run`, today) and whether the usage is known. Two closed
+ * values; never a workspace, a Run or a count of tokens.
+ */
+export const METRIC_BILLING_USAGE_EVENTS = "agora.billing.usage_events";
+export const ATTR_AGORA_USAGE_SOURCE = "agora.usage.source";
+export const ATTR_AGORA_USAGE_KNOWN = "agora.usage.known";

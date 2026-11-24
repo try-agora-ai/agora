@@ -52,6 +52,7 @@ export {
   restoreAgent,
   saveModelSettings,
 } from "./modules/agents/index.ts";
+export { listRunUsageEvents, runUsageProfile } from "./modules/billing/index.ts";
 export {
   type CallListing,
   type CallPage,
@@ -387,6 +388,7 @@ export {
   readAgentReplyRatings,
   readPersonalRunReply,
   readRunStart,
+  recordLostRunCalls,
   relaunchQueuedRuns,
   reportFinishedRun,
   reportStuckRuns,
