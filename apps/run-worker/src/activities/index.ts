@@ -788,7 +788,11 @@ async function modelTurn(
         attempt,
         multiplier: settings.billingMultiplier,
         onCalls: (state) => {
+          const opened = state.requestOpen && !attemptCalls.requestOpen;
           attemptCalls = state;
+          // #1321: a request starting is told to the server at once, not at the next beat: a worker killed in between
+          // would leave a call the provider received with nothing saying it was in flight.
+          if (opened) context.heartbeat(details(spentNow()));
         },
         onRecorded: (usageKnown) => recordUsageEvent("run", usageKnown),
       },
