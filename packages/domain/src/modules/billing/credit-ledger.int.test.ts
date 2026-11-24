@@ -1,5 +1,4 @@
 import { expect, it } from "vitest";
-import type { Deps } from "../../deps.ts";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
@@ -19,6 +18,8 @@ import {
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const linus = { subject: "google-linus", email: "linus@globex.test", name: "Linus" };
 
+type TestDeps = ReturnType<typeof makeTestDeps>;
+
 const DAY = 24 * 60 * 60 * 1000;
 const START = new Date("2026-12-01T00:00:00Z");
 const day = (n: number) => new Date(START.getTime() + n * DAY);
@@ -30,7 +31,7 @@ function movableDeps() {
   return { deps, moveTo: (at: Date) => (now = at) };
 }
 
-async function workspace(deps: Deps, person = ada, name = "Acme"): Promise<WorkspaceScope> {
+async function workspace(deps: TestDeps, person = ada, name = "Acme"): Promise<WorkspaceScope> {
   return { workspaceId: (await ownerOfNewWorkspace(deps, person, name)).auth.workspaceId };
 }
 
@@ -43,8 +44,14 @@ const grant = (overrides: Partial<GrantInput> & Pick<GrantInput, "idempotencyKey
   ...overrides,
 });
 
-const remainingByKind = async (deps: Deps, scope: WorkspaceScope) =>
-  (await findCreditBalance(deps, scope)).grants.map((g) => [g.kind, g.remainingMillicredits]);
+async function balanceOf(deps: TestDeps, scope: WorkspaceScope) {
+  const balance = await findCreditBalance(deps, scope);
+  if (!balance) throw new Error("the test's workspace exists");
+  return balance;
+}
+
+const remainingByKind = async (deps: TestDeps, scope: WorkspaceScope) =>
+  (await balanceOf(deps, scope)).grants.map((g) => [g.kind, g.remainingMillicredits]);
 
 // fails if: credits are not spent from the grant that expires first, or promotional is not spent before paid when
 // both expire together (ADR-0146)
@@ -75,7 +82,7 @@ it("spends the grant that expires first, then promotional before the plan when t
     ["promotional", 0],
     ["plan_monthly", 800_000],
   ]);
-  expect(await findCreditBalance(deps, acme)).toMatchObject({
+  expect(await balanceOf(deps, acme)).toMatchObject({
     availableMillicredits: 800_000,
     reservedMillicredits: 0,
   });
@@ -95,7 +102,7 @@ it("a debit sent twice with the same key debits once", async () => {
     { ok: true, value: { amountMillicredits: 1_500 } },
     { ok: true, value: { amountMillicredits: 1_500 } },
   ]);
-  expect((await findCreditBalance(deps, acme)).availableMillicredits).toBe(8_500);
+  expect((await balanceOf(deps, acme)).availableMillicredits).toBe(8_500);
   expect(await debitCredits(deps, acme, { ...debit, amountMillicredits: 2_000 })).toEqual({
     ok: false,
     error: { code: "idempotency_key_reused" },
@@ -125,7 +132,7 @@ it("simultaneous debits never take the balance below zero", async () => {
     ),
   );
   expect(ten.filter((r) => r.ok)).toHaveLength(5);
-  expect(await findCreditBalance(deps, acme)).toMatchObject({ availableMillicredits: 50, reservedMillicredits: 500 });
+  expect(await balanceOf(deps, acme)).toMatchObject({ availableMillicredits: 50, reservedMillicredits: 500 });
   expect(await checkCreditBalances(deps)).toEqual({ checked: 1, diverged: 0 });
 });
 
@@ -147,7 +154,7 @@ it("expiry writes the entry and takes what was left of the grant", async () => {
   expect(await expireDueCredits(deps)).toEqual({ workspaces: 1 });
   expect(await expireCredits(deps, acme)).toEqual({ ok: true, value: { expiredMillicredits: 0 } });
 
-  expect(await findCreditBalance(deps, acme)).toMatchObject({ availableMillicredits: 400 });
+  expect(await balanceOf(deps, acme)).toMatchObject({ availableMillicredits: 400 });
   expect(await remainingByKind(deps, acme)).toEqual([
     ["plan_monthly", 0],
     ["top_up", 400],
@@ -195,7 +202,7 @@ it("credits given back to an expired grant expire with it", async () => {
     value: { amountMillicredits: 400 },
   });
 
-  expect(await findCreditBalance(deps, acme)).toMatchObject({ availableMillicredits: 0, reservedMillicredits: 0 });
+  expect(await balanceOf(deps, acme)).toMatchObject({ availableMillicredits: 0, reservedMillicredits: 0 });
   expect(await checkCreditBalances(deps)).toEqual({ checked: 1, diverged: 0 });
 });
 
@@ -206,14 +213,14 @@ it("a reservation is released once and a debit refunded once", async () => {
   await grantCredits(deps, acme, grant({ idempotencyKey: "plan", amountMillicredits: 1_000 }));
   await reserveCredits(deps, acme, { idempotencyKey: "hold", amountMillicredits: 300, actor: "system" });
   await debitCredits(deps, acme, { idempotencyKey: "use", amountMillicredits: 200, actor: "system" });
-  expect(await findCreditBalance(deps, acme)).toMatchObject({ availableMillicredits: 500, reservedMillicredits: 300 });
+  expect(await balanceOf(deps, acme)).toMatchObject({ availableMillicredits: 500, reservedMillicredits: 300 });
 
   for (let i = 0; i < 2; i++) {
     await releaseCredits(deps, acme, { idempotencyKey: "hold", actor: "system" });
     await refundCredits(deps, acme, { idempotencyKey: "use", actor: "system" });
   }
 
-  expect(await findCreditBalance(deps, acme)).toMatchObject({ availableMillicredits: 1_000, reservedMillicredits: 0 });
+  expect(await balanceOf(deps, acme)).toMatchObject({ availableMillicredits: 1_000, reservedMillicredits: 0 });
   expect(await releaseCredits(deps, acme, { idempotencyKey: "use", actor: "system" })).toEqual({
     ok: false,
     error: { code: "reservation_not_found" },
@@ -236,7 +243,7 @@ it("the operator adjusts the balance up and down, never below zero", async () =>
   });
   expect(await adjustCredits(deps, acme, { idempotencyKey: "a2", amountMillicredits: -500, ...by })).toEqual({
     ok: true,
-    value: { grantId: null, amountMillicredits: -500 },
+    value: { amountMillicredits: -500 },
   });
   expect(await adjustCredits(deps, acme, { idempotencyKey: "a3", amountMillicredits: -5_000, ...by })).toEqual({
     ok: false,
@@ -251,7 +258,7 @@ it("the operator adjusts the balance up and down, never below zero", async () =>
     { kind: "adjust", amount: 2_000, actor: "operator:gabriel", reason: "support ticket 42" },
     { kind: "adjust", amount: -500, actor: "operator:gabriel", reason: "support ticket 42" },
   ]);
-  expect((await findCreditBalance(deps, acme)).grants).toMatchObject([
+  expect((await balanceOf(deps, acme)).grants).toMatchObject([
     { kind: "operator_adjustment", amountMillicredits: 2_000, remainingMillicredits: 1_500, expiresAt: null },
   ]);
 });
@@ -272,7 +279,7 @@ it.each([0, -1, 1.5, Number.NaN])("an amount of %s is refused", async (amount) =
     ok: false,
     error: { code: "invalid_amount" },
   });
-  expect((await findCreditBalance(deps, acme)).availableMillicredits).toBe(1_000);
+  expect((await balanceOf(deps, acme)).availableMillicredits).toBe(1_000);
 });
 
 // fails if: a movement in one workspace changes another's balance or grants
@@ -295,8 +302,8 @@ it("two workspaces keep separate ledgers", async () => {
     error: { code: "reservation_not_found" },
   });
 
-  expect(await findCreditBalance(deps, acme)).toMatchObject({ availableMillicredits: 400 });
-  expect(await findCreditBalance(deps, globex)).toMatchObject({ availableMillicredits: 4_400 });
+  expect(await balanceOf(deps, acme)).toMatchObject({ availableMillicredits: 400 });
+  expect(await balanceOf(deps, globex)).toMatchObject({ availableMillicredits: 4_400 });
   expect(await checkCreditBalances(deps)).toEqual({ checked: 2, diverged: 0 });
 });
 
@@ -309,6 +316,7 @@ it("a workspace that does not exist is refused", async () => {
     ok: false,
     error: { code: "workspace_not_found" },
   });
+  expect(await findCreditBalance(deps, missing)).toBeNull();
 });
 
 /** A small deterministic generator, so a failing sequence is the same at every run. */
@@ -386,7 +394,7 @@ it("after a long mixed sequence the balance equals the ledger's sum", async () =
     }
   }
 
-  const balance = await findCreditBalance(deps, acme);
+  const balance = await balanceOf(deps, acme);
   const spendable = balance.grants
     .filter((g) => g.expiresAt === null || g.expiresAt > day(at))
     .reduce((sum, g) => sum + g.remainingMillicredits, 0);

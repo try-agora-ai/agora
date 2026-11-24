@@ -197,7 +197,7 @@ async function grantIn(
   ledger: Scoped,
   input: GrantInput,
   entryKind: "grant" | "adjust",
-): Promise<Result<{ grantId: string | null; amountMillicredits: number }, LedgerError>> {
+): Promise<Result<{ amountMillicredits: number }, LedgerError>> {
   if (!isAmount(input.amountMillicredits)) return err({ code: "invalid_amount" });
   const grant = await insertCreditGrant(
     ledger.tx,
@@ -225,7 +225,7 @@ async function grantIn(
     actor: input.actor,
     reason: input.reason ?? null,
   });
-  return ok({ grantId: grant.id, amountMillicredits: input.amountMillicredits });
+  return ok({ amountMillicredits: input.amountMillicredits });
 }
 
 type SpendInput = { idempotencyKey: string; amountMillicredits: number } & Mover;
@@ -297,7 +297,7 @@ export async function adjustCredits(
     }
     const again = await replayed(ledger, "adjust", input.idempotencyKey, amount);
     const taken = again ?? (await take(ledger, "adjust", input.idempotencyKey, amount, input));
-    return taken.ok ? ok({ grantId: null, amountMillicredits: input.amountMillicredits }) : taken;
+    return taken.ok ? ok({ amountMillicredits: input.amountMillicredits }) : taken;
   });
 }
 

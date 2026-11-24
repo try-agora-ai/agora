@@ -1,5 +1,6 @@
 import type { Deps } from "../../deps.ts";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
+import { holdWorkspaceRow } from "../identity/index.ts";
 import {
   dangerouslyListCreditWorkspaces,
   dangerouslyListWorkspacesWithDueGrants,
@@ -17,14 +18,21 @@ export type CreditBalance = {
   grants: GrantView[];
 };
 
-/** The workspace's balance and its grants; zero and none before its first grant. */
-export async function findCreditBalance(deps: Pick<Deps, "db">, scope: WorkspaceScope): Promise<CreditBalance> {
-  const [balance, grants] = await Promise.all([readCreditBalance(deps.db, scope), listCreditGrants(deps.db, scope)]);
-  return {
-    availableMillicredits: balance?.availableMillicredits ?? 0,
-    reservedMillicredits: balance?.reservedMillicredits ?? 0,
-    grants,
-  };
+/** The workspace's balance and its grants, zero and none before its first grant; `null` when there is no workspace. */
+export async function findCreditBalance(deps: Pick<Deps, "db">, scope: WorkspaceScope): Promise<CreditBalance | null> {
+  return deps.db.transaction(
+    async (tx) => {
+      if (!(await holdWorkspaceRow(tx, scope))) return null;
+      const balance = await readCreditBalance(tx, scope);
+      const grants = await listCreditGrants(tx, scope);
+      return {
+        availableMillicredits: balance?.availableMillicredits ?? 0,
+        reservedMillicredits: balance?.reservedMillicredits ?? 0,
+        grants,
+      };
+    },
+    { isolationLevel: "repeatable read" },
+  );
 }
 
 /**
