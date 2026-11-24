@@ -40,15 +40,16 @@ export type WorkspaceUsage = {
 
 /**
  * Manage → Usage (#949): the runs asked for from `from` (included) to `to` (not), as the Owner's Runs count them, with
- * each day cut at midnight in `timeZone`. Sums and names, never a run's content: an Owner or a Manager sees it
- * (ADR-0107).
+ * each day cut at midnight in `timeZone`. Sums and names, never a run's content. #1340: in dollars, so only an Owner
+ * sees it; a Manager sees Usage in credits.
  */
 export async function getWorkspaceUsage(
   deps: Pick<Deps, "db"> & WithAgentCollections,
   auth: AuthContext,
   query: { from: Date; to: Date; timeZone: string },
 ): Promise<Result<WorkspaceUsage, { code: "forbidden" }>> {
-  if (!canSeeUsage(auth)) return err({ code: "forbidden" });
+  // #1340: money only for whoever sees billing (an Owner); a Manager reads Usage in credits (`getCreditUsage`).
+  if (!canSeeBilling(auth)) return err({ code: "forbidden" });
   const filter = { from: query.from, to: query.to };
   const [total, agents, requesters, days] = await Promise.all([
     sumWorkspaceRuns(deps.db, auth, filter),

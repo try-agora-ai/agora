@@ -17,6 +17,8 @@ import {
   AllRoomsResponse,
   ApprovalRuleListResponse,
   AttachmentResponse,
+  BillingOverviewResponse,
+  BillingPortalResponse,
   CallJoinResponse,
   CallResponse,
   CitationStatesResponse,
@@ -41,6 +43,7 @@ import {
   CreatedRoutineResponse,
   CreatedTeamResponse,
   type CreateRoutineBody,
+  CreditUsageResponse,
   DataSourceListResponse,
   DirectMessageListResponse,
   DirectMessagePeopleResponse,
@@ -71,6 +74,10 @@ import {
   NodeListResponse,
   OnboardingResponse,
   OwnToolAccountListResponse,
+  type PlanChangeBody,
+  PlanChangeResponse,
+  type PlanCheckoutBody,
+  PlanCheckoutResponse,
   Problem,
   type ProblemCode,
   PushSettingsResponse,
@@ -121,7 +128,6 @@ import {
   type WorkspaceRunsQuery,
   WorkspaceRunsResponse,
   type WorkspaceUsageQuery,
-  WorkspaceUsageResponse,
 } from "@agora/contracts";
 import { hc } from "hono/client";
 import { readFetch } from "./read-fetch.ts";
@@ -867,9 +873,28 @@ export async function fetchWorkspaceRuns(
   return read(async () => res, 200, WorkspaceRunsResponse);
 }
 
-/** #949: Manage → Usage, what the workspace's runs of a period cost; the API answers 404 to anyone but an Owner. */
-export const fetchWorkspaceUsage = (client: ApiClient, query: WorkspaceUsageQuery, signal?: AbortSignal) =>
-  read(() => client.usage.$get({ query }, { init: { signal } }), 200, WorkspaceUsageResponse);
+/**
+ * #1340: Manage → Usage in credits, what the workspace's uses of a period cost; with the dollars and the profile by
+ * model for an Owner only. The API answers 404 to anyone but an Owner or a Manager.
+ */
+export const fetchCreditUsage = (client: ApiClient, query: WorkspaceUsageQuery, signal?: AbortSignal) =>
+  read(() => client.usage.credits.$get({ query }, { init: { signal } }), 200, CreditUsageResponse);
+
+/** #1340: Manage → Billing, the workspace's plan, credits and storage; the API answers 404 to anyone but an Owner. */
+export const fetchBillingOverview = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.billing.$get({}, { init: { signal } }), 200, BillingOverviewResponse);
+
+/** ADR-0150: the payment provider's checkout of a paid plan, where the browser goes next. */
+export const startPlanCheckout = (client: ApiClient, plan: PlanCheckoutBody["plan"]) =>
+  act(() => client.billing.checkout.$post({ json: { plan } }), answer([200], PlanCheckoutResponse));
+
+/** ADR-0152: the payment provider's portal; `subscription_required` for a workspace that never checked out. */
+export const openBillingPortal = (client: ApiClient) =>
+  act(() => client.billing.portal.$post(), answer([200], BillingPortalResponse));
+
+/** ADR-0152: moves the subscription to another paid plan: now when larger, at the renewal when smaller. */
+export const changeBillingPlan = (client: ApiClient, plan: PlanChangeBody["plan"]) =>
+  act(() => client.billing.plan.$post({ json: { plan } }), answer([200], PlanChangeResponse));
 
 /**
  * #311: a run of Manage → Runs with the gate's decisions and the checker's verdict. A run that is not there, or that

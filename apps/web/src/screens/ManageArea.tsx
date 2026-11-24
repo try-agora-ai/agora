@@ -17,6 +17,11 @@ const { Area: WorkspaceModels } = lazyArea("workspace-models", () =>
   import("@/components/agora/workspace-models.tsx").then((module) => module.WorkspaceModels),
 );
 
+// #1340: Billing, as Models, is only an Owner's page of Manage: it downloads the first time it opens.
+const { Area: WorkspaceBilling } = lazyArea("workspace-billing", () =>
+  import("@/components/agora/workspace-billing.tsx").then((module) => module.WorkspaceBilling),
+);
+
 type Props = {
   page: ManagePage;
   client: ApiClient;
@@ -35,7 +40,7 @@ type Props = {
 };
 
 /**
- * #474: Manage's pages (People, All rooms, Governance, Runs, #950 Models, #949 Usage, #997 Security) in Work's shell, beside its sidebar, as Library's are. Only Owners
+ * #474: Manage's pages (People, All rooms, Governance, Runs, #950 Models, #949 Usage, #1340 Billing, #997 Security) in Work's shell, beside its sidebar, as Library's are. Only Owners
  * reach it: Work decides by the session's role, and the API refuses the rest.
  */
 export function ManageArea({
@@ -107,6 +112,20 @@ export function ManageArea({
           failureText={failureText}
           onSignedOut={onSignedOut}
           banner={banner}
+        />
+      </Suspense>
+    );
+  }
+  if (page.page === "billing") {
+    return (
+      <Suspense fallback={<AreaLoading className="m-7 h-13 animate-pulse rounded-md bg-muted" />}>
+        <WorkspaceBilling
+          client={client}
+          workspaceName={workspace.name}
+          onSignedOut={onSignedOut}
+          banner={banner}
+          // ADR-0150: the payment provider's checkout sends the browser back here with its outcome.
+          checkoutOutcome={new URLSearchParams(window.location.search).get("checkout")}
         />
       </Suspense>
     );
