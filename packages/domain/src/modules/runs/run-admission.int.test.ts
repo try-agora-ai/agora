@@ -256,3 +256,32 @@ it("a message that requires credits does not count a grant past its expiry", asy
   expect(posted).toEqual({ ok: false, error: { code: "out_of_credits" } });
   expect(await findCreditBalance(deps, owner)).toMatchObject({ availableMillicredits: 0, reservedMillicredits: 0 });
 });
+
+// fails if: the decision to post counts a grant that may expire before the Run's reservation, later in the same
+// transaction, reads the clock again, so the Routine posts and its Run is refused (review of #1332, round 3)
+it("a message that requires credits does not count a grant about to expire", async () => {
+  const now = new Date("2026-12-01T00:00:00Z");
+  const deps = makeTestDeps({ billing: ON, clock: { now: () => now } });
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ada, "hello");
+  await setWorkspacePlan(deps, owner, { plan: "enterprise", actor: "operator:test" });
+  const granted = await grantCredits(deps, owner, {
+    kind: "top_up",
+    amountMillicredits: RESERVE,
+    expiresAt: new Date("2026-12-01T00:00:30Z"),
+    source: "operator",
+    actor: "operator:test",
+    idempotencyKey: "about-to-expire",
+  });
+  if (!granted.ok) throw new Error(granted.error.code);
+  const text = "@Atlas sum it up";
+
+  const posted = await postMessageAndRequestRuns(
+    deps,
+    owner,
+    { roomId, eventId: randomUUID(), text, ...mentionOf(text, agentId) },
+    { requireCredits: true },
+  );
+
+  expect(posted).toEqual({ ok: false, error: { code: "out_of_credits" } });
+  expect(deps.runLauncher.launched).toEqual([]);
+});

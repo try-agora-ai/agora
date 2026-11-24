@@ -39,6 +39,12 @@ export function creditsOf(costMicroUsd: number, multiplier: number): number {
   return Math.ceil((costMicroUsd * hundredths) / (MICRO_USD_PER_MILLICREDIT * 100));
 }
 
+/**
+ * How close to its expiry a grant stops counting for a Routine's decision to post: far longer than the transaction
+ * between that decision and the Run's reservation, which reads the clock again.
+ */
+const EXPIRY_MARGIN_MS = 60_000;
+
 /** The ledger's key of the reservation a Run holds (ADR-0151). */
 const reservationKey = (runId: string) => `run_${runId}:reserve`;
 
@@ -184,7 +190,7 @@ export async function holdCreditsForRunIn(
 ): Promise<boolean> {
   if (!deps.billing || (await shadowReason(deps, tx, scope)) !== null) return true;
   // Expired first, as the reservation in this same transaction will: a grant past its expiry is no credit.
-  return (await availableCreditsIn(tx, deps, scope)) >= deps.billing.runReserveMillicredits;
+  return (await availableCreditsIn(tx, deps, scope, EXPIRY_MARGIN_MS)) >= deps.billing.runReserveMillicredits;
 }
 
 /**
