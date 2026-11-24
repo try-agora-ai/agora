@@ -81,11 +81,12 @@ export const CallResponse = z.strictObject({
    */
   meetingState: MeetingState.nullable().default(null),
   /**
-   * #1294: the people in a call inside the Room now, as its media server lists them, for whoever has not joined it yet;
-   * empty for an external meeting, a reading that could not list them, and an API from before #1294. Ids only: the
-   * Room names its own people.
+   * #1294: the people in a call inside the Room now, as its media server lists them, for whoever has not joined it yet.
+   * Only in `GET /rooms/:roomId/calls/active?include=people` (`ActiveCallQuery`): a tab with an earlier bundle reads
+   * this object strictly and asks for nothing, so it never gets the field (ADR-0144's two steps). Empty for an external
+   * meeting and a reading that could not list them. Ids only: the Room names its own people.
    */
-  people: z.array(z.strictObject({ userId: UserId })).default([]),
+  people: z.array(z.strictObject({ userId: UserId })).optional(),
   agents: z.array(
     z.strictObject({
       agentId: AgentId,
@@ -99,6 +100,9 @@ export const CallResponse = z.strictObject({
   ),
 });
 export type CallResponse = z.infer<typeof CallResponse>;
+
+/** #1294: `include=people` asks the call in progress with the people in it (`CallResponse.people`). */
+export const ActiveCallQuery = z.strictObject({ include: z.literal("people").optional() });
 
 export const ActiveCallResponse = z.strictObject({ call: CallResponse.nullable() });
 export type ActiveCallResponse = z.infer<typeof ActiveCallResponse>;

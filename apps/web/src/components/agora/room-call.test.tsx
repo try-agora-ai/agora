@@ -18,7 +18,6 @@ const CALL: CallResponse = {
   startedAt: "2026-11-22T10:00:00.000Z",
   platform: "livekit",
   meetingState: null,
-  people: [],
   agents: [{ agentId: SCOUT, name: "Scout", state: "joining", silencedUntil: null, handRaised: false }],
 };
 const JOIN: CallJoinResponse = {
@@ -33,7 +32,7 @@ const CALL_B_ID = "call_0199e5c2-7f3a-7b4c-8d5e-000000000002";
 const CALL_B: CallResponse = { ...CALL, callId: CALL_B_ID };
 
 const ROOM_URL = `/api/rooms/${ROOM_A.id}`;
-const ACTIVE = `${ROOM_URL}/calls/active`;
+const ACTIVE = `${ROOM_URL}/calls/active?include=people`;
 const JOIN_URL = `POST ${ROOM_URL}/call/join`;
 type Answer = { status: number; body: unknown };
 const NO_CALL: Answer = { status: 200, body: { call: null } };

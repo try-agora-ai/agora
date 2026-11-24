@@ -42,6 +42,7 @@ export {
   BridgeUtteranceResponse,
 } from "./call-bridge.ts";
 export {
+  ActiveCallQuery,
   ActiveCallResponse,
   CallJoinResponse,
   CallParam,

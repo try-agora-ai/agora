@@ -1,4 +1,5 @@
 import {
+  ActiveCallQuery,
   type ActiveCallResponse,
   type CallJoinResponse,
   CallParam,
@@ -29,14 +30,15 @@ import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
 import { NOT_FOUND, ROOM_ARCHIVED } from "./rooms.problems.ts";
 
-const toCallDto = (call: CallView): CallResponse => ({
+/** #1294: `people` only for a client that asked for it (`ActiveCallQuery`); every other answer keeps the earlier shape. */
+const toCallDto = (call: CallView, options: { people?: boolean } = {}): CallResponse => ({
   callId: toPublicId("call", call.callId),
   roomId: toPublicId("room", call.roomId),
   state: call.state,
   startedAt: call.startedAt.toISOString(),
   platform: call.platform,
   meetingState: call.meetingState,
-  people: call.people.map((userId) => ({ userId: toPublicId("user", userId) })),
+  ...(options.people && { people: call.people.map((userId) => ({ userId: toPublicId("user", userId) })) }),
   agents: call.agents.map((agent) => ({
     agentId: toPublicId("agent", agent.agentId),
     name: agent.name,
@@ -187,14 +189,15 @@ export const roomCallRoutes = (deps: Deps) =>
       const body: RoomCallsResponse = { calls: result.value.map(toListingDto) };
       return c.json(body, 200);
     })
-    .get("/:roomId/calls/active", validate("param", RoomParam), async (c) => {
+    .get("/:roomId/calls/active", validate("param", RoomParam), validate("query", ActiveCallQuery), async (c) => {
       const result = await getActiveCall(
         { ...deps, logger: c.get("logger") },
         c.get("auth"),
         fromPublicId("room", c.req.valid("param").roomId) ?? "",
       );
       if (!result.ok) return problem(c, NOT_FOUND);
-      const body: ActiveCallResponse = { call: result.value === null ? null : toCallDto(result.value) };
+      const people = c.req.valid("query").include === "people";
+      const body: ActiveCallResponse = { call: result.value === null ? null : toCallDto(result.value, { people }) };
       return c.json(body, 200);
     })
     // After `/calls/active`, which a call's id would otherwise take.

@@ -52,7 +52,7 @@ function openRoom(events: RoomEvent[], routes: Parameters<typeof renderApp>[0] =
       "/api/rooms": NO_ROOMS,
       [`/api/rooms/${ROOM_A.id}`]: roomDetail(ROOM_A),
       [`/api/rooms/${ROOM_A.id}/events`]: { status: 200, body: { events, lastSeq: events.at(-1)?.seq ?? 0 } },
-      [`${CALLS}/active`]: { status: 200, body: { call: null } },
+      [`${CALLS}/active?include=people`]: { status: 200, body: { call: null } },
       ...routes,
     },
     `/rooms/${ROOM_A.id}`,
