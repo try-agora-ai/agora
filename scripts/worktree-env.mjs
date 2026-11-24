@@ -89,6 +89,8 @@ export function planWorktreeEnv({ name, exampleEnv, mainEnv, mainComposeFile, cu
   updates.PORT = String(api);
   updates.WEB_PORT = String(pick("WEB_PORT"));
   updates.API_ORIGIN = `http://localhost:${api}`;
+  // ADR-0159: the Connectors ask this worktree's API whether a workspace may index more.
+  updates.CONNECTORS_AGORA_API_URL = updates.API_ORIGIN;
   // The login sends the browser back to the web's own origin, which differs per worktree (ADR-0020).
   updates.BETTER_AUTH_URL = `http://localhost:${updates.WEB_PORT}/api/auth`;
   if (ownInfra) {

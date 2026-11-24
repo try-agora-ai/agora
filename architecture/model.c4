@@ -639,6 +639,11 @@ model {
           do Run; a janela contínua que faltou fica como uso desconhecido. Sem
           crédito e com a chave ligada, a Room recebe call.out_of_credits e os
           agents saem 5 minutos depois.
+          ADR-0159 (#1350): com a chave ligada e plano próprio, o upload (Library,
+          Collection, anexo) que passa do limite de arquivos é recusado com
+          storage_limit_reached, e os Connectors perguntam, antes de mandar cada
+          documento ao Core, se o workspace ainda indexa; o search_library avisa
+          o agent quando a indexação parou.
         '''
       }
 
@@ -1264,6 +1269,7 @@ model {
   agora.runWorker -> agora.api.calls 'workflow da call: a vez de cada agent e a fala da resposta (#1043)'
   agora.api.billing -> stripe 'cria o cliente do workspace, abre o checkout do plano e o portal, troca o plano da assinatura e relê a fatura ou a assinatura de cada evento (HTTP, porta PaymentProvider, #1333, ADR-0150, #1335, ADR-0152)'
   stripe -> agora.api.billing 'webhooks assinados: checkout concluído, fatura paga ou com falha e assinatura encerrada, pelo proxy da web (#1333, ADR-0150, #1335, ADR-0152)'
+  agora.connectors -> agora.api.billing 'antes de mandar cada documento ao Core, pergunta se o plano do workspace deixa indexar mais; sem resposta, o documento segue (GET /internal/connectors/workspaces/:id/indexing, HTTP interno, com o CONNECTORS_API_TOKEN; #1350, ADR-0159)'
   agora.runWorker -> agora.api.billing 'varredura de hora em hora: vence o resto das concessões vencidas e, uma vez por dia, confere o saldo contra a soma do razão (#1318, ADR-0146)'
   agora.runWorker -> agora.api.billing 'debita cada chamada ao modelo do Run, confere o saldo antes da seguinte e libera a reserva no fim (#1332, ADR-0151)'
   agora.runWorker -> agora.api.billing 'grava o evento de uso e o débito de cada chamada ao modelo fora do Run: memória, juiz de turno do chat e da call, notas, Output Checker e assistências (#1338, ADR-0154)'
