@@ -229,6 +229,7 @@ function MessageContent(props: Props) {
     <div
       ref={railRef}
       data-message-actions=""
+      data-open={barOpen ? "true" : undefined}
       onKeyDown={onBarKey}
       onFocus={() => setDismissed(false)}
       className={cn(

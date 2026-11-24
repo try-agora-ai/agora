@@ -206,10 +206,10 @@ it("on touch, More actions opens the bar and Escape closes it", () => {
   render(<MessageBubble side="end" actor="self" state="default" authorName="Ada" text="oi" />);
   const more = screen.getByRole("button", { name: "More actions" });
   expect(more).toHaveAttribute("aria-expanded", "false");
-  expect(rail().className).toContain("pointer-coarse:hidden");
+  expect(rail()).not.toHaveAttribute("data-open");
   fireEvent.click(more);
   expect(more).toHaveAttribute("aria-expanded", "true");
-  expect(rail().className).not.toContain("pointer-coarse:hidden");
+  expect(rail()).toHaveAttribute("data-open", "true");
   const copy = screen.getByRole("button", { name: "Copy message" });
   act(() => copy.focus());
   fireEvent.keyDown(copy, { key: "Escape" });
@@ -502,7 +502,7 @@ it("Copy writes message text without internal citation marks and announces succe
   expect(writeText.mock.calls).toEqual([["**Launch** "]]);
   // #1304: the bar says it in words, in place of its actions, and not with a check alone.
   expect(within(bar()).getByText("Copied", { selector: "[data-copied]" })).toBeVisible();
-  expect(copy.querySelector(".lucide-check")).toBeNull();
+  expect(within(copy).queryByRole("img")).toBeNull();
   expect(screen.getByTestId("message-text")).not.toHaveTextContent(":cite[");
 });
 
