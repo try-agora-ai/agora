@@ -13,7 +13,7 @@ type Knowledge = { documents: number; textBytes: number; chunks: number };
  * #1319: what a Collection keeps, summed over the data sources it chose whole. A data source it chose only a node of
  * is not summed, since the snapshot holds sums by data source, not by node: `partial` says so.
  */
-export type CollectionStorage = {
+type CollectionStorage = {
   collectionId: string;
   name: string;
   files: Count;
