@@ -14,7 +14,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { agent } from "../agents/index.ts";
-import { workspaceMember } from "../identity/index.ts";
+import { workspace, workspaceMember } from "../identity/index.ts";
 import { room } from "../rooms/index.ts";
 
 /**
@@ -95,6 +95,45 @@ export const usageEvent = pgTable(
     check(
       "usage_event_counts_check",
       sql`${table.inputTokens} >= 0 and ${table.cacheReadTokens} >= 0 and ${table.cacheWriteTokens} >= 0 and ${table.outputTokens} >= 0 and ${table.reasoningTokens} >= 0 and ${table.costMicroUsd} >= 0 and ${table.callIndex} >= 1`,
+    ),
+  ],
+);
+
+/** ADR-0151: why a use's credits did not move the ledger; the closed list `usage_debit_reason_check` repeats. */
+export const USAGE_DEBIT_REASONS = ["enforcement_off", "internal_plan", "subscription", "unknown_usage"] as const;
+export type UsageDebitReason = (typeof USAGE_DEBIT_REASONS)[number];
+
+/**
+ * #1332 (ADR-0151): what each usage event of a Run cost in credits, once, and its refund, once: `applied` when it moved
+ * the credit ledger (ADR-0146) under the same key, or the reason it did not, the shadow debit of `BILLING_ENFORCEMENT=off`
+ * included. Only inserted: a trigger refuses update and delete, as on `usage_event`.
+ */
+export const usageDebit = pgTable(
+  "usage_debit",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id),
+    /** `debit` when the use was billed, `refund` when its Run failed because of the provider. */
+    kind: text("kind").$type<"debit" | "refund">().notNull(),
+    /** The usage event's key (ADR-0148), also the key of the ledger's movement when applied. */
+    usageKey: text("usage_key").notNull(),
+    runId: uuid("run_id").notNull(),
+    /** The credits the use costs, in millicredits, rounded up once (ADR-0146); zero for a call by the subscription. */
+    amountMillicredits: bigint("amount_millicredits", { mode: "number" }).notNull(),
+    applied: boolean("applied").notNull(),
+    reason: text("reason").$type<UsageDebitReason>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("usage_debit_workspace_id_kind_usage_key_key").on(table.workspaceId, table.kind, table.usageKey),
+    index("usage_debit_workspace_id_run_id_idx").on(table.workspaceId, table.runId),
+    check("usage_debit_kind_check", sql`${table.kind} in ('debit', 'refund')`),
+    check("usage_debit_amount_check", sql`${table.amountMillicredits} >= 0`),
+    check(
+      "usage_debit_reason_check",
+      sql`(${table.applied} and ${table.reason} is null) or (not ${table.applied} and ${table.reason} in ('enforcement_off', 'internal_plan', 'subscription', 'unknown_usage'))`,
     ),
   ],
 );

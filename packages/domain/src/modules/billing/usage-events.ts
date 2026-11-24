@@ -41,7 +41,7 @@ export type RunCallUsage = {
 };
 
 /** #1321 (ADR-0148): the idempotency key of a call: the same call is the same key, whoever writes it. */
-const runCallKey = (runId: string, attempt: string, call: number): string =>
+export const runCallKey = (runId: string, attempt: string, call: number): string =>
   `run_${runId}:attempt:${attempt}:call:${call}`;
 
 /**

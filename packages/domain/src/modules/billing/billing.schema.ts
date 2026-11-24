@@ -130,7 +130,8 @@ export const creditBalance = pgTable(
   },
   (table) => [
     uniqueIndex("credit_balance_workspace_id_key").on(table.workspaceId),
-    check("credit_balance_available_check", sql`${table.availableMillicredits} >= 0`),
+    // ADR-0151: the last call of a Run may take the balance below zero by what it cost, never more than one movement.
+    check("credit_balance_available_check", sql`${table.availableMillicredits} >= -1000000000000`),
     check("credit_balance_reserved_check", sql`${table.reservedMillicredits} >= 0`),
   ],
 );

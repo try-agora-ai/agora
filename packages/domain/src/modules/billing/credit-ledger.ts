@@ -60,18 +60,28 @@ async function inLedger<T, E extends { code: string }>(
   const now = deps.clock.now();
   const outcome = await deps.db.transaction(async (tx) => {
     if (!(await holdWorkspaceRow(tx, scope))) return err({ code: "workspace_not_found" as const });
-    const ledger: Scoped = { tx, scope, now, balance: await lockCreditBalance(tx, scope, now), written: [] };
-    await expireDue(ledger);
-    const result = await move(ledger);
-    // A refusal still keeps the expiry it found due: the ledger is right whatever the movement's outcome.
-    await insertCreditEntries(tx, scope, ledger.written, now);
-    await writeCreditBalance(tx, scope, ledger.balance, now);
-    return { result, written: ledger.written };
+    return moveIn(tx, scope, now, move);
   });
   if ("ok" in outcome) return outcome;
   logEntries(deps, scope, outcome.written);
   if (!outcome.result.ok) return outcome.result;
   return ok({ ...outcome.result.value, entries: countByKind(outcome.written) });
+}
+
+/** Locks the balance, expires what is due, runs `move` and writes what it produced, in the caller's transaction. */
+async function moveIn<T, E extends { code: string }>(
+  tx: Tx,
+  scope: WorkspaceScope,
+  now: Date,
+  move: (ledger: Scoped) => Promise<Result<T, E>>,
+): Promise<{ result: Result<T, E>; written: NewEntry[] }> {
+  const ledger: Scoped = { tx, scope, now, balance: await lockCreditBalance(tx, scope, now), written: [] };
+  await expireDue(ledger);
+  const result = await move(ledger);
+  // A refusal still keeps the expiry it found due: the ledger is right whatever the movement's outcome.
+  await insertCreditEntries(tx, scope, ledger.written, now);
+  await writeCreditBalance(tx, scope, ledger.balance, now);
+  return { result, written: ledger.written };
 }
 
 function countByKind(entries: NewEntry[]): CreditEntryCounts {
@@ -81,7 +91,7 @@ function countByKind(entries: NewEntry[]): CreditEntryCounts {
 }
 
 /** ADR-0014: ids, kinds and amounts only. The source of the counter of ledger entries by kind. */
-function logEntries(deps: LedgerDeps, scope: WorkspaceScope, entries: NewEntry[]) {
+function logEntries(deps: Pick<Deps, "logger">, scope: WorkspaceScope, entries: NewEntry[]) {
   const byKind = new Map<CreditEntryKind, { entries: number; amountMillicredits: number }>();
   for (const entry of entries) {
     const sum = byKind.get(entry.kind) ?? { entries: 0, amountMillicredits: 0 };
@@ -267,6 +277,66 @@ async function spendIn(ledger: Scoped, kind: "reserve" | "debit", input: SpendIn
   if (!isAmount(input.amountMillicredits)) return err({ code: "invalid_amount" as const });
   const again = await replayed(ledger, kind, input.idempotencyKey, -input.amountMillicredits);
   return again ?? take(ledger, kind, input.idempotencyKey, input.amountMillicredits, input);
+}
+
+/**
+ * ADR-0151: holds credits for a Run inside the transaction that admits it, which already holds the Room's lock: the
+ * balance's lock comes after it (ADR-0146). The workspace's row is not held again: the Room locked in it proves it.
+ */
+export async function reserveCreditsIn(
+  tx: Tx,
+  deps: Pick<Deps, "clock" | "logger">,
+  scope: WorkspaceScope,
+  input: SpendInput,
+): Promise<Result<{ amountMillicredits: number }, LedgerError>> {
+  const outcome = await moveIn(tx, scope, deps.clock.now(), (ledger) => spendIn(ledger, "reserve", input));
+  // Logged before the caller's commit: a rollback after it leaves a line for entries that never landed.
+  logEntries(deps, scope, outcome.written);
+  return outcome.result;
+}
+
+/**
+ * ADR-0151: debits a use whose cost is already spent, never refused for the balance: what the spendable grants do not
+ * cover is taken from the last of them (or, with none spendable, the last grant), whose rest goes below zero, so the
+ * balance does too. The check before each call to the model keeps that to one call. The same key twice debits once.
+ * `available`, the balance's spendable credits after it.
+ */
+export async function debitUsage(deps: LedgerDeps, scope: WorkspaceScope, input: SpendInput) {
+  return inLedger(
+    deps,
+    scope,
+    async (
+      ledger,
+    ): Promise<Result<{ amountMillicredits: number; available: number }, LedgerError | { code: "no_grant" }>> => {
+      if (!isAmount(input.amountMillicredits)) return err({ code: "invalid_amount" as const });
+      const again = await replayed(ledger, "debit", input.idempotencyKey, -input.amountMillicredits);
+      if (again) return again.ok ? ok({ ...again.value, available: ledger.balance.availableMillicredits }) : again;
+      const grants = await listCreditGrants(ledger.tx, ledger.scope, { spendableAt: ledger.now });
+      const overdrawn = grants.at(-1) ?? (await listCreditGrants(ledger.tx, ledger.scope)).at(-1);
+      if (!overdrawn) return err({ code: "no_grant" as const });
+      const pieces = new Map<string, number>();
+      let left = input.amountMillicredits;
+      for (const grant of grants) {
+        const piece = Math.min(left, grant.remainingMillicredits);
+        if (piece <= 0) continue;
+        pieces.set(grant.id, piece);
+        left -= piece;
+      }
+      // One row per grant (the ledger's unique key): the rest joins what the last grant already gives.
+      if (left > 0) pieces.set(overdrawn.id, (pieces.get(overdrawn.id) ?? 0) + left);
+      for (const [grantId, piece] of pieces) {
+        record(ledger, {
+          grantId,
+          kind: "debit",
+          amountMillicredits: -piece,
+          idempotencyKey: input.idempotencyKey,
+          actor: input.actor,
+          reason: input.reason ?? null,
+        });
+      }
+      return ok({ amountMillicredits: input.amountMillicredits, available: ledger.balance.availableMillicredits });
+    },
+  );
 }
 
 type GiveBackError = { code: "reservation_not_found" } | { code: "debit_not_found" };

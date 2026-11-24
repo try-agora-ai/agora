@@ -152,7 +152,7 @@ export const run = pgTable(
     ),
     check(
       "run_outcome_check",
-      sql`${table.outcome} is null or (${table.status} = 'done' and ${table.outcome} in ('posted', 'requester_lost_access', 'agent_not_in_room', 'held')) or (${table.status} = 'limit_reached' and ${table.outcome} in ('step_limit', 'active_time_limit', 'cost_limit')) or (${table.status} = 'failed' and ${table.outcome} in ('model_unavailable', 'model_refused', 'timeout', 'unexpected_error', 'permissions_changed', 'held_by_gate')) or (${table.status} = 'cancelled' and ${table.outcome} in ('partial_posted', 'nothing_posted', 'stopped', 'removed_from_queue'))`,
+      sql`${table.outcome} is null or (${table.status} = 'done' and ${table.outcome} in ('posted', 'requester_lost_access', 'agent_not_in_room', 'held')) or (${table.status} = 'limit_reached' and ${table.outcome} in ('step_limit', 'active_time_limit', 'cost_limit', 'credit_limit')) or (${table.status} = 'failed' and ${table.outcome} in ('model_unavailable', 'model_refused', 'timeout', 'unexpected_error', 'permissions_changed', 'held_by_gate')) or (${table.status} = 'cancelled' and ${table.outcome} in ('partial_posted', 'nothing_posted', 'stopped', 'removed_from_queue'))`,
     ),
     // #20: a run that stopped or failed always says why; only a done run from before #19 has no outcome. #37: and a
     // cancelled one says what it left in the Room.
