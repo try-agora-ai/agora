@@ -589,6 +589,19 @@ model {
         '''
       }
 
+      billing = modulo 'Billing' {
+        #typescript #v1 #proprio #construindo
+        description '''
+          ADR-0146 (#1318): o saldo de créditos do workspace, no banco da API.
+          Concessões com validade e prioridade (credit_grant), lançamentos só
+          acrescentados (credit_entry, trigger recusa update e delete) e a
+          projeção do saldo (credit_balance), gravada na mesma transação sob
+          trava da linha; travas na ordem Room, depois saldo. Milicréditos
+          inteiros; consumo pelo que vence antes. O operador concede e ajusta
+          por ops:credits. O provedor de pagamento só cobra, atrás de uma porta.
+        '''
+      }
+
       attention = modulo 'Attention Broker' {
         #typescript #v1 #proprio #e4 #entregue
         description '''
@@ -1205,6 +1218,7 @@ model {
   agora.meetingGateway -> observability 'OTLP/HTTP'
   cloudflareEmail -> agora.api.calls 'convite da agenda, assinado com carimbo de tempo (#1043, F8)'
   agora.runWorker -> agora.api.calls 'workflow da call: a vez de cada agent e a fala da resposta (#1043)'
+  agora.runWorker -> agora.api.billing 'varredura de hora em hora: vence o resto das concessões vencidas e, uma vez por dia, confere o saldo contra a soma do razão (#1318, ADR-0146)'
   agora.runWorker -> agora.api.calls 'varredor: encerra pelo sistema, com meeting_failed, a call externa cujo gateway parou de relatar e cujo pedido saiu da fila no Valkey (#1270, ADR-0144)'
   agora.api.calls -> llm 'voz do agent (OpenAI TTS, porta SpeechSynthesizer, #1043)'
   agora.api.participation -> llm 'proposta de entrada sem chamado: motivo de lista fechada e nota, saída estruturada, nada guardado no provedor (porta ProactivityClassifier, #1045)'
