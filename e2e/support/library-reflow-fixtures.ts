@@ -21,6 +21,7 @@ import {
   CreateCollectionBody,
   CreateRoomBody,
   CreateToolBody,
+  CreditWarningResponse,
   DataSourceListResponse,
   FeedbackAvailableResponse,
   LibraryFileListResponse,
@@ -61,6 +62,7 @@ export const schemas = {
   CollectionResponse,
   CollectionRoomsResponse,
   FeedbackAvailableResponse,
+  CreditWarningResponse,
   ConnectionDocumentListResponse,
   ConnectionListResponse,
   ConnectionRootListResponse,
@@ -291,6 +293,8 @@ export function routesFor(surface: LibraryCase): Record<string, Reply> {
   });
   // #1232: the shell asks whether the Agora team takes feedback here, to offer "Send feedback" in the profile menu.
   get("/feedback", "FeedbackAvailableResponse", { available: true });
+  // #1351 (ADR-0160): an Owner's shell reads the share of the cycle's credits at each page; none reached here.
+  get("/billing/warning", "CreditWarningResponse", { threshold: null });
   get("/rooms?archived=true", "RoomListResponse", { rooms: [] });
   get("/collections", "CollectionListResponse", {
     collections: [{ ...collection, peopleWithAccess: 1, roomCount: 1 }],
