@@ -16,6 +16,7 @@ import {
 import { creditsText, formatCredits } from "@/lib/credits.ts";
 import { formatDate } from "@/lib/date-format.ts";
 import { readFailureText } from "@/lib/read-failure.ts";
+import { AgentCreditCaps } from "./agent-credit-caps.tsx";
 import { LibraryHeading } from "./library-heading.tsx";
 import { LibraryListContent } from "./library-list-content.tsx";
 
@@ -161,6 +162,8 @@ function BillingContent({
       ) : (
         <Credits overview={overview} />
       )}
+      {/* #1369 (ADR-0164): a workspace without a plan of its own is never held by a cap. */}
+      {!internal && <AgentCreditCaps client={client} onSignedOut={onSignedOut} />}
       <Storage storage={overview.storage} />
       <Actions overview={overview} client={client} goTo={goTo} onSignedOut={onSignedOut} />
     </>
