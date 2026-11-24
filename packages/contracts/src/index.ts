@@ -33,6 +33,7 @@ export {
   WaitingOnYouResponse,
 } from "./attention.ts";
 export {
+  BillingOverviewResponse,
   BillingPortalResponse,
   CheckoutReturnQuery,
   PlanChangeBody,
@@ -384,4 +385,4 @@ export {
   WorkspaceRunsQuery,
   WorkspaceRunsResponse,
 } from "./workspace-runs.ts";
-export { WorkspaceUsageQuery, WorkspaceUsageResponse } from "./workspace-usage.ts";
+export { CreditUsageResponse, WorkspaceUsageQuery, WorkspaceUsageResponse } from "./workspace-usage.ts";

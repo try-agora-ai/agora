@@ -1,6 +1,8 @@
 export { CREDIT_GRANT_KINDS, type CreditGrantKind } from "./billing.schema.ts";
+export { getBillingOverview } from "./billing-overview.ts";
 export { checkCreditBalances, expireDueCredits, findCreditBalance } from "./credit-balance.ts";
 export { adjustCredits, grantCredits } from "./credit-ledger.ts";
+export { creditUsageOf } from "./credit-usage.ts";
 export { changeWorkspacePlan, openBillingPortal, receivePaymentEvent, startPlanCheckout } from "./payments.ts";
 export { isPlanId, PLAN_CATALOG, PLANS } from "./plan-catalog.ts";
 export {
