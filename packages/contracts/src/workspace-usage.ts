@@ -52,11 +52,6 @@ const CreditSum = {
  */
 export const CreditUsageResponse = z.strictObject({
   total: z.strictObject(CreditSum),
-  /**
-   * #1348 (ADR-0156): the part of `total` estimated from the Runs from before the usage events, by what each Run spent;
-   * `count` is those Runs, one use each. Zero when every use of the period was recorded call by call.
-   */
-  estimated: z.strictObject(CreditSum),
   /** `YYYY-MM-DD` in the query's time zone, oldest first; a day without use is left out. */
   days: z.array(z.strictObject({ day: z.iso.date(), ...CreditSum })),
   agents: z.array(z.strictObject({ agentId: AgentId, agentName: z.string(), ...CreditSum })),

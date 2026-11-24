@@ -151,11 +151,10 @@ it("Usage in credits: the Owner gets the dollars and the profile by model, a Man
   const run = { count: 1, millicredits: 36_000 };
   const seen = {
     total: run,
-    estimated: run,
     days: [{ day: "2026-01-01", ...run }],
     agents: [{ agentId: acme.atlasId, agentName: "Atlas", ...run }],
     people: [{ userId: acme.userId, name: "Ada", ...run }],
-    sources: [{ source: "run", ...run }],
+    sources: [{ source: "run_estimated", ...run }],
   };
   expect(owner).toEqual({ ...seen, costMicroUsd: 120_000, models: [] });
   expect(manager).toEqual(seen);

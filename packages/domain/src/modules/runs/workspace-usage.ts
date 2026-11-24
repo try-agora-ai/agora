@@ -103,6 +103,9 @@ async function nameAgents<Row extends { agentId: string }>(
 
 type CreditSum = { count: number; millicredits: number };
 
+/** #1348 (ADR-0156): the source Usage gives the Runs from before the usage events, counted by what each spent. */
+const ESTIMATED_SOURCE = "run_estimated";
+
 /** The multiplier of the founder's decision (ADR-0145), when the service set none, as the Run Worker's. */
 const DEFAULT_MULTIPLIER = 3;
 
@@ -137,7 +140,7 @@ const add = (a: CreditSum, b: CreditSum): CreditSum => ({
  * by the agents and people that spent the most and by source. An Owner or a Manager sees it (ADR-0107), with the same
  * names as Usage gives; what it cost in dollars and the profile of each model only whoever sees billing (an Owner):
  * whoever does not manage billing sees credits, never money. #1348 (ADR-0156): a Run from before the usage events
- * counts by what it spent, at the text multiplier in force, as a use of source `run`; `estimated` is that part.
+ * counts by what it spent, at the text multiplier in force, as a use of its own source, `run_estimated`.
  */
 export async function getCreditUsage(
   deps: Pick<Deps, "db" | "billing"> & WithAgentCollections,
@@ -147,8 +150,6 @@ export async function getCreditUsage(
   Result<
     {
       total: CreditSum;
-      /** #1348: the part of `total` estimated from the Runs without usage events. */
-      estimated: CreditSum;
       days: Array<CreditSum & { day: string }>;
       agents: Array<CreditSum & { agentId: string; agentName: string }>;
       people: Array<CreditSum & { userId: string; name: string }>;
@@ -183,14 +184,14 @@ export async function getCreditUsage(
       addUp(events.agents, runs.agents, (row) => row.agentId, TOP),
     ),
   ]);
-  const runSource = runs.total.count === 0 ? [] : [{ source: "run", ...runs.total }];
+  // ADR-0156: a source of its own, not a field, so a screen of either side of a deploy reads the answer.
+  const estimated = runs.total.count === 0 ? [] : [{ source: ESTIMATED_SOURCE, ...runs.total }];
   return ok({
     total: add(events.total, runs.total),
-    estimated: runs.total,
     days: addUp(events.days, runs.days, (row) => row.day, null).sort((a, b) => (a.day < b.day ? -1 : 1)),
     agents,
     people,
-    sources: addUp(events.sources, runSource, (row) => row.source, null).sort((a, b) => (a.source < b.source ? -1 : 1)),
+    sources: [...events.sources, ...estimated],
     money: models === null ? null : { costMicroUsd: events.costMicroUsd + runs.costMicroUsd, models },
   });
 }

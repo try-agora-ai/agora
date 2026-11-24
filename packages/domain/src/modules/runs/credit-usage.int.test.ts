@@ -255,7 +255,7 @@ async function runBeforeUsageEvents(
 }
 
 // fails if: a Run from before the usage events is left out of Usage, counts on a day, agent or person other than its
-// own, is billed other than its cost at the multiplier rounded up once (a Run by the subscription at none), counts
+// own, is not told apart as its own source, is billed other than its cost at the multiplier rounded up once (a Run by the subscription at none), counts
 // twice when it also has usage events, debits the ledger, or counts in another workspace
 it("a Run from before the usage events counts in Usage, estimated from the Run, once and with no debit", async () => {
   const { deps, at } = depsAt("2026-03-05T12:00:00.000Z");
@@ -284,7 +284,6 @@ it("a Run from before the usage events counts in Usage, estimated from the Run, 
   const usage = await creditUsage(deps, owner);
 
   expect(usage.total).toEqual({ count: 3, millicredits: 4_831 });
-  expect(usage.estimated).toEqual({ count: 2, millicredits: 3_001 });
   expect(usage.days).toEqual([
     { day: "2026-03-05", count: 1, millicredits: 3_001 },
     { day: "2026-03-06", count: 1, millicredits: 0 },
@@ -292,13 +291,18 @@ it("a Run from before the usage events counts in Usage, estimated from the Run, 
   ]);
   expect(usage.agents).toEqual([{ agentId: run.agentId, agentName: "Atlas", count: 3, millicredits: 4_831 }]);
   expect(usage.people).toEqual([{ userId: owner.userId, name: "Ada", count: 3, millicredits: 4_831 }]);
-  expect(usage.sources).toEqual([{ source: "run", count: 3, millicredits: 4_831 }]);
+  expect(usage.sources).toEqual([
+    { source: "run", count: 1, millicredits: 1_830 },
+    { source: "run_estimated", count: 2, millicredits: 3_001 },
+  ]);
   expect(usage.money?.costMicroUsd).toBe(21_101);
   expect(await creditUsage(deps, owner)).toEqual(usage);
   // Only the call with a usage event was debited.
   expect(before).toBe(9_980_000);
   expect((await findCreditBalance(deps, owner))?.availableMillicredits).toBe(9_980_000 - 1_830);
-  expect((await creditUsage(deps, other.owner)).estimated).toEqual({ count: 1, millicredits: 27_000 });
+  expect((await creditUsage(deps, other.owner)).sources).toEqual([
+    { source: "run_estimated", count: 1, millicredits: 27_000 },
+  ]);
 });
 
 // fails if: a Run from before the usage events is billed at a multiplier other than the one in force
@@ -311,5 +315,7 @@ it("a Run from before the usage events is estimated at the multiplier in force",
 
   await runBeforeUsageEvents(deps, run, { costMicroUsd: 1_001, billingPath: "api" }); // 250.25, rounded up
 
-  expect((await creditUsage(deps, run.owner)).estimated).toEqual({ count: 1, millicredits: 251 });
+  expect((await creditUsage(deps, run.owner)).sources).toEqual([
+    { source: "run_estimated", count: 1, millicredits: 251 },
+  ]);
 });
