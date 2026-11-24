@@ -1,5 +1,5 @@
 import { RewriteDraftBody, type RewriteDraftResponse, RoomParam } from "@agora/contracts";
-import { type Deps, rewriteDraft } from "@agora/domain";
+import { type Deps, rewriteDraftWithCredits } from "@agora/domain";
 import { recordDraftRewrite } from "@agora/telemetry";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -9,7 +9,7 @@ import { type ProblemInput, problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
 import { NOT_FOUND, ROOM_ARCHIVED } from "./rooms.problems.ts";
 
-type RewriteErrorCode = Extract<Awaited<ReturnType<typeof rewriteDraft>>, { ok: false }>["error"]["code"];
+type RewriteErrorCode = Extract<Awaited<ReturnType<typeof rewriteDraftWithCredits>>, { ok: false }>["error"]["code"];
 
 /**
  * The largest body a draft of 20,000 characters makes: 4 bytes in UTF-8 each, or 6 escaped in JSON, with room for the
@@ -60,7 +60,7 @@ export const roomDraftRewriteRoutes = (deps: Deps) =>
     bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => problem(c, TOO_LARGE) }),
     validate("json", RewriteDraftBody),
     async (c) => {
-      const result = await rewriteDraft({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+      const result = await rewriteDraftWithCredits({ ...deps, logger: c.get("logger") }, c.get("auth"), {
         // The schema checked the prefix: what follows it is the bare id (ADR-0013).
         roomId: c.req.valid("param").roomId.slice("room_".length),
         ...c.req.valid("json"),

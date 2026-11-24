@@ -268,6 +268,7 @@ export {
   assistAgent,
   assistSkill,
   declineCreationProposal,
+  rewriteDraftWithCredits,
   writeAgentAssist,
 } from "./modules/metis/index.ts";
 export {
@@ -341,7 +342,6 @@ export {
   renewAgentWriting,
   renewPresence,
   restoreRoom,
-  rewriteDraft,
   searchMessages,
   searchWork,
   signalTyping,

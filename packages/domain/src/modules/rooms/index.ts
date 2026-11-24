@@ -76,6 +76,7 @@ export { removeRoomAgent } from "./remove-room-agent.ts";
 export { removeRoomMember } from "./remove-room-member.ts";
 export { renameRoom } from "./rename-room.ts";
 export { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
+// #1338: last, as it imports billing, whose tables import this module's: the rest of this index is bound first.
 export { rewriteDraft } from "./rewrite-draft.ts";
 export { announceAttention, announceRoomEvent, announceRunEndTo, roomChannel } from "./room-channel.ts";
 export type { ProposedItem } from "./room-event.ts";

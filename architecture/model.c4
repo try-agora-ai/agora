@@ -625,6 +625,11 @@ model {
           downgrade na renovação, falha de pagamento (past_due), carência e
           retenção (held) pela varredura do run-worker, recuperação e
           cancelamento. O Owner abre o portal da Stripe e troca o plano.
+          ADR-0153 (#1338): as chamadas ao modelo fora do Run (memória da
+          Room, juiz da call, notas da call, Output Checker e assistências)
+          também gravam usage_event com a sua origem e viram débito pela mesma
+          regra; sem crédito com a chave ligada, memória, juiz e notas esperam
+          e as assistências respondem out_of_credits.
         '''
       }
 
@@ -1250,6 +1255,7 @@ model {
   stripe -> agora.api.billing 'webhooks assinados: checkout concluído, fatura paga ou com falha e assinatura encerrada, pelo proxy da web (#1333, ADR-0150, #1335, ADR-0152)'
   agora.runWorker -> agora.api.billing 'varredura de hora em hora: vence o resto das concessões vencidas e, uma vez por dia, confere o saldo contra a soma do razão (#1318, ADR-0146)'
   agora.runWorker -> agora.api.billing 'debita cada chamada ao modelo do Run, confere o saldo antes da seguinte e libera a reserva no fim (#1332, ADR-0151)'
+  agora.runWorker -> agora.api.billing 'grava o evento de uso e o débito de cada chamada ao modelo fora do Run: memória, juiz e notas da call, Output Checker e assistências (#1338, ADR-0153)'
   agora.runWorker -> agora.api.calls 'varredor: encerra pelo sistema, com meeting_failed, a call externa cujo gateway parou de relatar e cujo pedido saiu da fila no Valkey (#1270, ADR-0144)'
   agora.api.calls -> llm 'voz do agent (OpenAI TTS, porta SpeechSynthesizer, #1043)'
   agora.api.participation -> llm 'proposta de entrada sem chamado: motivo de lista fechada e nota, saída estruturada, nada guardado no provedor (porta ProactivityClassifier, #1045)'
