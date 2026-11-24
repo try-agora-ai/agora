@@ -14,6 +14,7 @@ import { afterModelCall, afterWork, passedLimit, type RunLimits, type RunSpent, 
 import { buildRunContext } from "./run-context.ts";
 import { contextBudget, DYNAMIC_BAND_TOKENS, systemPromptOf, tokensOf } from "./run-prompt.ts";
 import { takeRunSteering } from "./run-steering.ts";
+import { attemptUsageRecorder, type RunUsageEvents } from "./run-usage-events.ts";
 import { findRun, recordRunSpent } from "./runs.repo.ts";
 import {
   type PendingAction,
@@ -78,6 +79,9 @@ export type ResumedReply = {
  * #22: what the run spent is written to it as the attempt ends, however it ends: the Owner's Runs read it there.
  * #37: with it, the calls whose usage never arrived: `unknownUsageCalls` of the attempts before, and this one's if
  * `signal` aborted it.
+ *
+ * #1321 (ADR-0148): with `usageEvents`, each call to the model also records its usage event, and the call `signal`
+ * aborted one with unknown usage; every write is done before the attempt's spending is.
  */
 export async function generateRunReply(
   deps: Pick<Deps, "db" | "logger" | "clock" | "libraryIndex" | "redis" | "messageAttachments"> & {
@@ -92,9 +96,11 @@ export async function generateRunReply(
   // #1313: the path the attempt's calls took, as the runtime reports it.
   let billingPath: BillingPath | undefined;
   let unknownUsageCalls = input.unknownUsageCalls;
+  const recorder: { current?: ReturnType<typeof attemptUsageRecorder> | undefined } = {};
   try {
     const generated = await generate(deps, auth, {
       ...input,
+      recorder,
       onSpent: (next) => {
         spent = next;
         input.onSpent(next);
@@ -108,7 +114,11 @@ export async function generateRunReply(
     if (generated.ok && generated.value.kind === "aborted") unknownUsageCalls += 1;
     return generated;
   } finally {
-    await recordRunSpent(deps.db, auth, { runId: input.runId, spent, ...tokens, unknownUsageCalls, billingPath });
+    try {
+      await recorder.current?.settled();
+    } finally {
+      await recordRunSpent(deps.db, auth, { runId: input.runId, spent, ...tokens, unknownUsageCalls, billingPath });
+    }
   }
 }
 
@@ -137,6 +147,8 @@ type GenerateInput = {
   pauseOnWrites?: boolean | undefined;
   /** #386: the paused reply this generation goes on from. */
   resume?: ResumedReply | undefined;
+  /** #1321: records a usage event per call to the model; the run worker always passes it. */
+  usageEvents?: RunUsageEvents | undefined;
 };
 
 async function generate(
@@ -144,7 +156,10 @@ async function generate(
     agentRuntime: AgentRuntime;
   } & ToolGatewayDeps,
   auth: AuthContext,
-  input: GenerateInput & { onUsage: (usage: AgentUsage) => void },
+  input: GenerateInput & {
+    onUsage: (usage: AgentUsage) => void;
+    recorder: { current?: ReturnType<typeof attemptUsageRecorder> | undefined };
+  },
 ): Promise<Result<GeneratedRunReply, { code: "run_not_found" } | RunAccessLost>> {
   // Active time is this attempt's from its start, as the activity's heartbeat counts it, added to what the attempts
   // before spent: the waits between them do not count.
@@ -287,6 +302,25 @@ async function generate(
     });
   };
   const steps = modelSteps(deps, { roomId: run.roomId, agentId: run.agentId, runId: input.runId }, redone);
+  const fixedTokens = tokensOf(systemPrompt) + definitionTokens();
+  // #1321: what the first call sends, as the context's bands estimate it; the calls after it send at least as much.
+  const bands = sent.contextBandTokens;
+  const recorder =
+    input.usageEvents &&
+    attemptUsageRecorder(
+      deps,
+      auth,
+      {
+        runId: input.runId,
+        agentId: run.agentId,
+        roomId: run.roomId,
+        requestedBy: run.requestedBy,
+        model: context.value.model,
+      },
+      input.usageEvents,
+      fixedTokens + bands.snapshot + bands.conversation + bands.dynamic,
+    );
+  input.recorder.current = recorder;
   let reply: Awaited<ReturnType<AgentRuntime["reply"]>>;
   try {
     reply = await deps.agentRuntime.reply({
@@ -294,7 +328,7 @@ async function generate(
       workspaceId: auth.workspaceId,
       systemPrompt,
       sessionId: sessionIdOf(auth.workspaceId, run.agentVersionId),
-      contextBandTokens: { ...sent.contextBandTokens, fixed: tokensOf(systemPrompt) + definitionTokens() },
+      contextBandTokens: { ...sent.contextBandTokens, fixed: fixedTokens },
       ...(input.maxOutputTokens !== undefined && { maxOutputTokens: input.maxOutputTokens }),
       signal: input.signal,
       onProgress: () => {
@@ -311,6 +345,9 @@ async function generate(
         },
       }),
       afterModelCall: (usage) => {
+        // #1321: a call heard after the abort is the one cut short: the provider reports zero for it (ADR-0037).
+        if (input.signal.aborted) recorder?.aborted();
+        else recorder?.known(usage);
         input.onUsage(usage);
         record(afterModelCall(spent, usage));
         return reachedLimit(spent, input.limits) === null;
@@ -333,7 +370,10 @@ async function generate(
     await steps.end();
   }
   // #37: stopped from outside, whether it passed a limit or not; the caller knows why.
-  if (reply.kind === "aborted") return ok({ kind: "aborted", text: reply.text, spent });
+  if (reply.kind === "aborted") {
+    recorder?.aborted();
+    return ok({ kind: "aborted", text: reply.text, spent });
+  }
   if (permissionsChangedTo !== null) {
     // ADR-0014: ids and versions. The source of the gate's redone decisions taken before a tool.
     deps.logger.info("run redone after permissions changed", {

@@ -708,6 +708,13 @@
       "when": 1795489826639,
       "tag": "0100_messy_beast",
       "breakpoints": true
+    },
+    {
+      "idx": 101,
+      "version": "7",
+      "when": 1795491675356,
+      "tag": "0101_serious_shocker",
+      "breakpoints": true
     }
   ]
 }
