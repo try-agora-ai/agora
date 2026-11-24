@@ -118,7 +118,11 @@ it("uses the defaults when only the required variables are set", () => {
     signUp: "invite",
     ownerOpeningWindowMs: 1_800_000,
     agentRequestCaps: { messageMaxAgents: 3, agentMaxQueuedRuns: 5 },
-    billingEnforcement: { enforcement: "off", runReserveMillicredits: 5_000 },
+    billingEnforcement: {
+      enforcement: "off",
+      runReserveMillicredits: 5_000,
+      multipliers: { voice: 3, meeting: 3 },
+    },
     libraryUpload: { maxBytes: 52_428_800, kinds: ["md", "txt", "pdf", "docx", "pptx", "csv"] },
     toolServerAllowedHosts: [],
     toolCatalogClients: [],
@@ -500,4 +504,14 @@ it("the prices command takes only a Stripe test key", () => {
   expect(loadPaymentsCommandConfig({ STRIPE_SECRET_KEY: stripeKey("test") })).toEqual({ secretKey: stripeKey("test") });
   expect(() => loadPaymentsCommandConfig({ STRIPE_SECRET_KEY: stripeKey("live") })).toThrow("only a Stripe test key");
   expect(() => loadPaymentsCommandConfig({})).toThrow("STRIPE_SECRET_KEY");
+});
+
+// fails if: the API bills a call's minutes at another multiplier than the one set for voice or the meeting, or takes one
+// out of 1 to 10 (#1339, ADR-0145)
+it("reads the voice and meeting multipliers over the general one, and refuses one out of range", () => {
+  expect(
+    loadConfig({ ...valid, BILLING_MULTIPLIER: "2", BILLING_MULTIPLIER_MEETING: "4.5" }).billingEnforcement.multipliers,
+  ).toEqual({ voice: 2, meeting: 4.5 });
+  expect(() => loadConfig({ ...valid, BILLING_MULTIPLIER_VOICE: "11" })).toThrow("BILLING_MULTIPLIER_VOICE");
+  expect(() => loadConfig({ ...valid, BILLING_MULTIPLIER: "0.5" })).toThrow("BILLING_MULTIPLIER");
 });
