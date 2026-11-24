@@ -6,6 +6,8 @@
 // - `node scripts/ci-budget.mjs --run`, the workflow's last job: what a job runs after its last step (the actions'
 //   cleanup, cache saves, the service containers' teardown) is out of that step's reach, so this job reads every
 //   finished job's whole duration and fails the run when one of them took longer than the budget its step names.
+// A job the API does not list in time, or jobs it does not return, are not measured: a warning, never a failure (#1362).
+import { appendFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const millis = (from, to) => new Date(to).getTime() - new Date(from).getTime();
@@ -119,25 +121,70 @@ async function runJobs(signal) {
   }
 }
 
-// Not `import.meta.main`: the Rust and image jobs run the runner's own Node, which may predate it.
-if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === "--run") {
-  const report = runReport(await runJobs());
-  console.log(report.lines.join("\n"));
-  if (!report.ok) {
-    console.error("A job took longer than its budget, counting what ran after its Time budget step.");
-    process.exit(1);
+/**
+ * #1362: an API that does not answer in time is not the job being slow. Failing here turned the run red and, in the
+ * Plan job, skipped every test job, so a failed measure only warns, in the log and in the job's summary; the budget
+ * fails a job only once it measured it.
+ */
+function unmeasured(what, reason, { log, summary }) {
+  log(`::warning title=Time budget not measured::${reason}`);
+  summary(`> [!WARNING]\n> ${what}: ${reason}.\n`);
+}
+
+/**
+ * The script's entry point, with the API, the clock and the output passed in so the tests drive it.
+ * @param {string[]} args
+ * @param {{ readJobs: typeof runJobs, runnerName: string, now: () => Date, log: (line: string) => void,
+ *   summary: (text: string) => void, wait?: { timeoutMs?: number, pauseMs?: number } }} io
+ * @returns {Promise<number>} the exit code
+ */
+export async function main(args, { readJobs, runnerName, now, log, summary, wait }) {
+  if (args[0] === "--run") {
+    // The same wait as a job's own step, well inside this job's one-minute timeout, so a read that hangs warns.
+    const timeoutMs = wait?.timeoutMs ?? OWN_JOB_WAIT_MS;
+    const signal = AbortSignal.timeout(timeoutMs);
+    let jobs;
+    try {
+      jobs = await untilAborted(readJobs(signal), signal);
+    } catch (error) {
+      const reason = signal.aborted
+        ? `the Actions API did not return the jobs of the run within ${timeoutMs / 1000} s`
+        : error.message;
+      unmeasured("The time budgets were not measured", reason, { log, summary });
+      return 0;
+    }
+    const report = runReport(jobs);
+    log(report.lines.join("\n"));
+    if (report.ok) return 0;
+    log("A job took longer than its budget, counting what ran after its Time budget step.");
+    return 1;
   }
-} else if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const minutes = Number(process.argv[2]);
+  const minutes = Number(args[0]);
   if (!Number.isInteger(minutes) || minutes <= 0) {
-    console.error(`usage: node scripts/ci-budget.mjs <minutes>, got ${process.argv[2]}`);
-    process.exit(2);
+    log(`usage: node scripts/ci-budget.mjs <minutes>, got ${args[0]}`);
+    return 2;
   }
-  const own = await waitForOwnJob(runJobs, process.env.RUNNER_NAME).catch((error) => {
-    console.error(error.message);
-    process.exit(1);
+  let own;
+  try {
+    own = await waitForOwnJob(readJobs, runnerName, wait);
+  } catch (error) {
+    unmeasured("The time budget was not measured", error.message, { log, summary });
+    return 0;
+  }
+  const report = budgetReport(own, minutes, now());
+  log(report.lines.join("\n"));
+  return report.ok ? 0 : 1;
+}
+
+// Not `import.meta.main`: the Rust and image jobs run the runner's own Node, which may predate it.
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  process.exitCode = await main(process.argv.slice(2), {
+    readJobs: runJobs,
+    runnerName: process.env.RUNNER_NAME,
+    now: () => new Date(),
+    log: (line) => console.log(line),
+    summary: (text) => {
+      if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
+    },
   });
-  const report = budgetReport(own, minutes, new Date());
-  console.log(report.lines.join("\n"));
-  if (!report.ok) process.exit(1);
 }
