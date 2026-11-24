@@ -55,6 +55,20 @@ async function startAll(deps: TestDeps, owner: AuthContext, runIds: string[]) {
   });
 }
 
+/** A Room of its own named `name`, with the agent in it and a Run of it queued there. */
+async function runInRoomOfItsOwn(deps: TestDeps, owner: AuthContext, agentId: string, name: string) {
+  const room = await createRoom(deps, owner, { name });
+  if (!room.ok) throw new Error(room.error.code);
+  const roomId = room.value.id;
+  const added = await addRoomAgent(deps, owner, { roomId, eventId: randomUUID(), agentId });
+  if (!added.ok) throw new Error(added.error.code);
+  const asked = await postMessage(deps, owner, { roomId, eventId: randomUUID(), text: "the quarter, please" });
+  if (!asked.ok) throw new Error(asked.error.code);
+  const [queued] = await queueRuns(deps, owner, { roomId, triggerSeq: asked.value.event.seq, agentIds: [agentId] });
+  if (!queued) throw new Error("no Run queued");
+  return { roomId, runId: queued.runId };
+}
+
 /**
  * Starts the Runs in order, each after the one before answered. Started at once, which of them takes the last place is
  * a race (ADR-0164: across Rooms, who passes is not who came first; within a Room, whoever takes its lock first), so a
@@ -76,6 +90,22 @@ it("four Runs starting at once with room for two: exactly two work, the other tw
   expect(outcomes.filter((outcome) => outcome === "working")).toHaveLength(2);
   expect(outcomes.filter((outcome) => outcome === "waiting")).toHaveLength(2);
   expect(deps.logger.lines.filter((line) => line.msg === "run start deferred")).toHaveLength(2);
+});
+
+// fails if: starts in different Rooms, which do not share the Room's lock, both see the free place and more Runs than
+// the limit work in the workspace. A limit of one, so the first two starts that overlap already break it.
+it("four Runs of four Rooms starting at once with room for one: exactly one works, the other three wait", async () => {
+  const deps = makeTestDeps({ billing: { ...LIMITED, workspaceMaxWorkingRuns: 1 } });
+  const { owner, agentIds, runIds } = await fourQueuedRuns(deps, ada);
+  const others = [];
+  for (const [index, agentId] of agentIds.slice(1).entries()) {
+    others.push(await runInRoomOfItsOwn(deps, owner, agentId, `Room ${index + 2}`));
+  }
+
+  const outcomes = await startAll(deps, owner, [runIds[0] ?? "", ...others.map((other) => other.runId)]);
+
+  expect(outcomes.filter((outcome) => outcome === "working")).toHaveLength(1);
+  expect(outcomes.filter((outcome) => outcome === "waiting")).toHaveLength(3);
 });
 
 // fails if: a waiting Run never gets the place a Run that ended gave back, or a waiting start moved the Run anyway
@@ -145,21 +175,13 @@ it("a waiting Run whose agent left the Room starts at once, even with the worksp
 it("a waiting Run of a Room archived meanwhile is answered removed, even with the workspace at its limit", async () => {
   const deps = makeTestDeps({ billing: { ...LIMITED, workspaceMaxWorkingRuns: 1 } });
   const { owner, agentIds, runIds } = await fourQueuedRuns(deps, ada);
-  const room = await createRoom(deps, owner, { name: "Finance" });
-  if (!room.ok) throw new Error(room.error.code);
-  const roomId = room.value.id;
-  const iris = agentIds[1] ?? "";
-  const added = await addRoomAgent(deps, owner, { roomId, eventId: randomUUID(), agentId: iris });
-  if (!added.ok) throw new Error(added.error.code);
-  const asked = await postMessage(deps, owner, { roomId, eventId: randomUUID(), text: "the quarter, please" });
-  if (!asked.ok) throw new Error(asked.error.code);
-  const [waiting] = await queueRuns(deps, owner, { roomId, triggerSeq: asked.value.event.seq, agentIds: [iris] });
-  expect(await startOneByOne(deps, owner, [runIds[0] ?? "", waiting?.runId ?? ""])).toEqual(["working", "waiting"]);
+  const waiting = await runInRoomOfItsOwn(deps, owner, agentIds[1] ?? "", "Finance");
+  expect(await startOneByOne(deps, owner, [runIds[0] ?? "", waiting.runId])).toEqual(["working", "waiting"]);
 
-  const archived = await archiveRoomStoppingRuns(deps, owner, { roomId, eventId: randomUUID() });
+  const archived = await archiveRoomStoppingRuns(deps, owner, { roomId: waiting.roomId, eventId: randomUUID() });
   if (!archived.ok) throw new Error(archived.error.code);
 
-  expect(await startAll(deps, owner, [waiting?.runId ?? ""])).toEqual(["removed"]);
+  expect(await startAll(deps, owner, [waiting.runId])).toEqual(["removed"]);
 });
 
 // fails if: the limit is read once and a waiting Run keeps waiting after its workspace left the plans that hold it
