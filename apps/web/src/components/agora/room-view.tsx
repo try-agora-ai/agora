@@ -1,4 +1,4 @@
-import type { AttachmentResponse, MeResponse, ProblemCode, RoomResponse } from "@agora/contracts";
+import type { AttachmentResponse, MeResponse, ProblemCode, RoomResponse, RoomTurnTakingBody } from "@agora/contracts";
 import { MessageCircle, MessageSquare } from "lucide-react";
 import {
   type ComponentProps,
@@ -34,6 +34,7 @@ import {
   type RefusedMention,
   renameRoom,
   rewriteDraft,
+  saveRoomTurnTaking,
   uploadAttachment,
 } from "@/lib/api.ts";
 import type { CallAudioParticipant } from "@/lib/call-audio.ts";
@@ -67,6 +68,7 @@ import { ReadOnlyBar } from "./read-only-bar.tsx";
 import { ROOM_CONTEXT_SOURCES_ID, RoomContext } from "./room-context.tsx";
 import { RoomConversation } from "./room-conversation.tsx";
 import { RoomSettings } from "./room-settings.tsx";
+import { RoomTurnTaking } from "./room-turn-taking.tsx";
 import { StartCallDialog } from "./start-call-dialog.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
 import { WorkHeader } from "./work-header.tsx";
@@ -517,6 +519,8 @@ export function RoomView({
     onSignedOut,
   });
   const permissions = useRoomPermissions(client, room, user.id, log.events);
+  // #1328: how the Room's agents join the conversation, as read with the Room and as the admin last saved it.
+  const [turnTaking, setTurnTaking] = useState(room.turnTaking ?? "natural");
   const roomName = nameAfter(room.name, log.events);
   const archive = useRoomArchive({
     client,
@@ -905,6 +909,21 @@ export function RoomView({
     };
   }, [tellSeen]);
 
+  /** #1328: saves how the Room's agents join the conversation; resolves with what to show when it was not saved. */
+  async function changeTurnTaking(next: RoomTurnTakingBody["turnTaking"]): Promise<string | null> {
+    const result = await saveRoomTurnTaking(client, room.id, next);
+    if (result.ok) {
+      setTurnTaking(result.value.turnTaking);
+      return null;
+    }
+    if (result.failure === "refused") return result.message;
+    if (result.failure === "unauthenticated") {
+      onSignedOut();
+      return null;
+    }
+    return failureText(result.failure);
+  }
+
   /** Renames the Room; resolves with what to show when it was not renamed, or `null`. */
   async function rename(name: string): Promise<string | null> {
     const trimmed = name.trim();
@@ -1244,6 +1263,15 @@ export function RoomView({
           onJoin={readOnly && !archived ? () => void join() : undefined}
           archived={archived}
           onArchive={permissions.canArchive ? archive.ask : undefined}
+          turnTaking={
+            people.agents.length > 0 ? (
+              <RoomTurnTaking
+                turnTaking={turnTaking}
+                canChange={!archived && (room.canChangeTurnTaking ?? false)}
+                onChange={changeTurnTaking}
+              />
+            ) : undefined
+          }
           calls={
             callsListed ? (
               <Suspense fallback={null}>
