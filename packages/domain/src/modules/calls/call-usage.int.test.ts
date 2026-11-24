@@ -321,7 +321,7 @@ it("with billing enforced, the agents leave a call no one spoke in for 10 minute
   const lines = await listEvents(deps.db, owner, { roomId, after: 0, limit: 100 });
   expect(
     lines.filter((event) => event.type === "call.agents_idle").map((event) => [event.author, event.payload]),
-  ).toEqual([[{ type: "system" }, { callId }]]);
+  ).toEqual([[{ type: "system" }, { callId, idleMinutes: 10 }]]);
   const otherLines = await listEvents(deps.db, other.owner, { roomId: other.roomId, after: 0, limit: 100 });
   expect(otherLines.filter((event) => event.type === "call.agents_idle")).toEqual([]);
 });

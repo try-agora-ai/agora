@@ -1002,7 +1002,7 @@ const CallOutOfCredits = z.strictObject({
 });
 
 /**
- * #1370 (ADR-0165): no one spoke in the call inside the Room for 10 minutes, with billing enforced: the system says so
+ * #1370 (ADR-0165): no one spoke in the call inside the Room for `idleMinutes`, with billing enforced: the system says so
  * in the Room, and the agents leave the call, which goes on for the people. Once per call.
  */
 const CallAgentsIdle = z.strictObject({
@@ -1010,7 +1010,7 @@ const CallAgentsIdle = z.strictObject({
   eventId: EventId,
   type: z.literal("call.agents_idle"),
   author: z.strictObject({ type: z.literal("system") }),
-  payload: z.strictObject({ callId: CallId }),
+  payload: z.strictObject({ callId: CallId, idleMinutes: z.number().int().positive() }),
   createdAt: z.iso.datetime(),
 });
 

@@ -180,7 +180,7 @@ async function agentsForgotten(
       eventId: agentsIdleEventId(found.id),
       type: "call.agents_idle",
       author: { type: "system" },
-      payload: { callId: found.id },
+      payload: { callId: found.id, idleMinutes: Math.round(idleMs / 60_000) },
     },
     // Under the Room's lock: a call that ended meanwhile is told nothing after its `call.ended`.
     {

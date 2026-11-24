@@ -1688,10 +1688,14 @@ export function toRoomEvent(row: EventRow): RoomEvent {
     if (
       row.type === "call.transcription_paused" ||
       row.type === "call.nothing_to_summarize" ||
-      row.type === "call.out_of_credits" ||
-      row.type === "call.agents_idle"
+      row.type === "call.out_of_credits"
     )
       return { ...base, type: row.type, payload: { callId } };
+    if (row.type === "call.agents_idle") {
+      const idleMinutes = field("idleMinutes");
+      if (typeof idleMinutes !== "number") throw new Error("A call.agents_idle event has no idle minutes");
+      return { ...base, type: row.type, payload: { callId, idleMinutes } };
+    }
     if (row.type === "call.ended") {
       const reason = CallEndReason.safeParse(field("reason"));
       return { ...base, type: row.type, payload: { callId, ...(reason.success && { reason: reason.data }) } };

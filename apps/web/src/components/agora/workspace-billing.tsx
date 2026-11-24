@@ -19,6 +19,7 @@ import { readFailureText } from "@/lib/read-failure.ts";
 import { AgentCreditCaps } from "./agent-credit-caps.tsx";
 import { LibraryHeading } from "./library-heading.tsx";
 import { LibraryListContent } from "./library-list-content.tsx";
+import { SpendPause } from "./spend-pause.tsx";
 
 type Overview = BillingOverviewResponse;
 type PaidPlan = NonNullable<Overview["payments"]>["plans"][number]["plan"];
@@ -153,6 +154,8 @@ function BillingContent({
   const internal = overview.plan === "internal";
   return (
     <>
+      {/* #1370 (ADR-0165): the Routines paused for spending fast, never on a workspace without a plan of its own. */}
+      {!internal && <SpendPause client={client} onSignedOut={onSignedOut} />}
       <PlanSummary overview={overview} />
       {internal && overview.grants.length === 0 ? (
         <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-xl border border-border px-6 text-center text-sm text-muted-foreground">
