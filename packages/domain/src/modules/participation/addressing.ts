@@ -52,9 +52,9 @@ export function callsByName(text: string, name: string, { exact = false, loose =
   const asks = isQuestion(text) || (atStart && opensQuestion(all.slice(start + target.length)));
   // At the end only set apart by a comma ("…, Lumi?"): "did Bruno ask Atlas?" is about Atlas, not to it.
   if ((atStart && start > 0) || (atStart && asks)) return true;
-  // Set apart by a comma or a colon, the part is the name alone, or names joined ("Atlas e Lumi, …"): a part that
-  // only ends with it ("did Bruno ask Atlas, …") is a sentence about it.
-  const parts = plain.split(/[,:;]/).map((part) => words(part));
+  // Set apart by a comma, a colon or an exclamation ("Atlas! …"), the part is the name alone, or names joined ("Atlas e
+  // Lumi, …"): a part that only ends with it ("did Bruno ask Atlas, …") is a sentence about it.
+  const parts = plain.split(/[,:;!]/).map((part) => words(part));
   const alone = (part: string[]) =>
     part.length >= target.length &&
     part.length <= target.length + 2 &&

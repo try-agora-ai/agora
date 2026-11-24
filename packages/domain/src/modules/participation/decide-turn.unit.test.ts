@@ -110,6 +110,12 @@ describe("rules, without the judge", () => {
       expected: ["Atlas:silent:called_only", "Lumi:silent:called_only"],
     },
     {
+      name: "the Room's switch 'called_only' still answers a call by name set apart by an exclamation",
+      said: [["Ana", "Atlas! Please check the churn numbers."]],
+      over: { mode: "called_only" },
+      expected: ["Atlas:speak:addressed", "Lumi:silent:addressed_to_someone_else"],
+    },
+    {
       name: "the Room's switch 'called_only' still answers a call by name",
       said: [["Ana", "Atlas, when is the launch?"]],
       over: { mode: "called_only" },
