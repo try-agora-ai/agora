@@ -1,6 +1,6 @@
 import { MemoryKind } from "@agora/contracts";
 import type { Logger } from "../../platform/logger.ts";
-import { type AgentRuntime, AgentRuntimeError } from "../../ports/agent-runtime.ts";
+import { type AgentRuntime, AgentRuntimeError, type AgentUsage } from "../../ports/agent-runtime.ts";
 import type { AdmissionInput } from "./admit-room-memory.ts";
 
 export type Candidate = Pick<AdmissionInput, "kind" | "statement" | "rationale" | "evidence">;
@@ -180,7 +180,7 @@ export async function askMaintenanceModel(
   prompt: string,
   data: unknown,
   signal: AbortSignal,
-  usage: (input: number, output: number, cost: number) => void,
+  usage: (input: number, output: number, cost: number, call: AgentUsage, model: string) => void,
   measurement?: { logger: Logger; stage: "extractor" | "verifier" | "summary"; model?: string },
 ): Promise<unknown> {
   for (let attempt = 0; ; attempt++) {
@@ -199,7 +199,7 @@ async function askOnce(
   prompt: string,
   data: unknown,
   signal: AbortSignal,
-  usage: (input: number, output: number, cost: number) => void,
+  usage: (input: number, output: number, cost: number, call: AgentUsage, model: string) => void,
   measurement?: { logger: Logger; stage: "extractor" | "verifier" | "summary"; model?: string },
 ): Promise<unknown> {
   let measured = false;
@@ -214,7 +214,7 @@ async function askOnce(
       maxOutputTokens: 6000,
       afterModelCall: (value) => {
         measured = true;
-        usage(value.inputTokens, value.outputTokens, value.costUsd);
+        usage(value.inputTokens, value.outputTokens, value.costUsd, value, measurement?.model ?? PROCESSOR.model);
         measurement?.logger.info("memory model usage", {
           ...MEASUREMENT_CONFIGURATION,
           model: measurement?.model ?? PROCESSOR.model,

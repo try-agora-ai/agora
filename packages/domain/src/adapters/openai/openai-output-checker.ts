@@ -41,6 +41,7 @@ export function createOpenAiOutputChecker(options: OpenAiOutputCheckerOptions): 
   assertPriced(options.model);
   const url = `${options.baseUrl ?? OPENAI}/responses`;
   return {
+    model: options.model,
     async check(input, { signal }) {
       let response: Response;
       try {

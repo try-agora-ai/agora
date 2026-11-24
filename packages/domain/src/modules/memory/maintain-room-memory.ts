@@ -1,6 +1,6 @@
 import type { Deps } from "../../deps.ts";
 import { err, ok } from "../../platform/result.ts";
-import type { AgentRuntime } from "../../ports/agent-runtime.ts";
+import type { AgentRuntime, AgentUsage } from "../../ports/agent-runtime.ts";
 import { findPeopleNamesEverInWorkspace, holdWorkspaceRoomMemory, readWorkspaceRoomMemory } from "../identity/index.ts";
 import { canAdmitRoomMemory } from "../policy/index.ts";
 import {
@@ -28,10 +28,11 @@ import {
   VERIFY_PROMPT,
 } from "./maintenance-model.ts";
 import { applyMaintenanceOperations, type OperationReport, type VerifiedCandidate } from "./maintenance-operations.ts";
+import { maintenanceUsage } from "./maintenance-usage.ts";
 import { findItem, listExcludedEvidence, listPanelItems } from "./memory.repo.ts";
 import { propagateRoomMemory } from "./propagate-memory.ts";
 
-type MaintenanceDeps = Pick<Deps, "db" | "redis" | "clock" | "logger"> & {
+type MaintenanceDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "billing"> & {
   agentRuntime: AgentRuntime;
   memoryMaintenanceModel?: string;
 };
@@ -39,7 +40,12 @@ type MaintenanceDeps = Pick<Deps, "db" | "redis" | "clock" | "logger"> & {
 export async function maintainRoomMemory(
   deps: MaintenanceDeps,
   actor: MemorySystemActor,
-  input: { throughSeq: number; signal?: AbortSignal },
+  input: {
+    throughSeq: number;
+    signal?: AbortSignal;
+    /** #1338: the Temporal attempt of the step, the key of its calls' usage events. */
+    attempt?: string;
+  },
 ) {
   const { roomId } = actor;
   if (!Number.isSafeInteger(input.throughSeq) || input.throughSeq < 1) return err({ code: "invalid_range" } as const);
@@ -130,10 +136,12 @@ export async function maintainRoomMemory(
   let candidates: ReturnType<typeof parseCandidates>;
   const verified: VerifiedCandidate[] = [];
   const usage = { inputTokens: 0, outputTokens: 0, costUsd: 0 };
-  const measure = (input: number, output: number, cost: number) => {
+  const billed = maintenanceUsage(deps, actor, input.attempt);
+  const measure = (input: number, output: number, cost: number, call: AgentUsage, callModel: string) => {
     usage.inputTokens += input;
     usage.outputTokens += output;
     usage.costUsd += cost;
+    billed.add(callModel, call);
   };
   const signal = input.signal ?? AbortSignal.timeout(120_000);
   try {
@@ -195,6 +203,7 @@ export async function maintainRoomMemory(
       }
     }
   } catch (error) {
+    await billed.record();
     // ADR-0014: provider/schema errors may quote Room content, so only a stable reason leaves this boundary.
     deps.logger.info("memory maintenance", {
       outcome: "retry",
@@ -208,6 +217,7 @@ export async function maintainRoomMemory(
     });
     return err({ code: "model_unavailable" } as const);
   }
+  await billed.record();
   const events: RoomEvent[] = [];
   let reports: OperationReport[] = [];
   let hygiene: Awaited<ReturnType<typeof inspectMaintenanceHygiene>>;

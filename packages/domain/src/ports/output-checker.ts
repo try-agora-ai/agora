@@ -20,6 +20,8 @@ export type OutputCheckVerdict = {
 };
 
 export type OutputChecker = {
+  /** #1338: the model behind the verdicts, which its usage events name. */
+  readonly model: string;
   /** Aborting `signal` stops the call; it then rejects. Any failure rejects with an `OutputCheckerError`. */
   check(input: OutputCheckInput, options: { signal: AbortSignal }): Promise<OutputCheckVerdict>;
 };
