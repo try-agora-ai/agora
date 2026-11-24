@@ -581,11 +581,12 @@ export async function settleAutoTopUpChargePaid(
   scope: WorkspaceScope,
   charge: ChargeRef,
   invoiceId: string,
+  settledBy: string,
   now: Date,
 ) {
   await db
     .update(autoTopUpCharge)
-    .set({ status: "paid", invoiceId, settledAt: now, updatedAt: now })
+    .set({ status: "paid", invoiceId, settledAt: now, settledBy, updatedAt: now })
     .where(and(chargeIs(scope, charge), sql`${autoTopUpCharge.status} <> 'paid'`));
 }
 
@@ -598,14 +599,20 @@ export async function settleAutoTopUpChargeUnpaid(
   db: Db | Tx,
   scope: WorkspaceScope,
   charge: ChargeRef,
-  settled: { final: boolean; invoiceId: string | null },
+  settled: { final: boolean; invoiceId: string | null; settledBy: string },
   now: Date,
 ) {
   await db
     .update(autoTopUpCharge)
     .set(
       settled.final
-        ? { status: "failed", invoiceId: settled.invoiceId, settledAt: now, updatedAt: now }
+        ? {
+            status: "failed",
+            invoiceId: settled.invoiceId,
+            settledAt: now,
+            settledBy: settled.settledBy,
+            updatedAt: now,
+          }
         : { status: "abandoned", invoiceId: settled.invoiceId, updatedAt: now },
     )
     .where(and(chargeIs(scope, charge), isOpen));

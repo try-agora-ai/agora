@@ -450,8 +450,13 @@ it("a charge made on the last minutes of a month and paid on its retry in the ne
   expect(view.ok && view.value?.chargedThisMonthCredits).toBe(2_500);
 });
 
+/** The operator settling, without confirming that the provider's dashboard shows no invoice. */
+const OPERATOR = { by: "operator:gabriel", confirmedNoInvoice: false };
+/** The same operator, who checked the provider's dashboard and saw no invoice for the charge. */
+const CONFIRMED = { by: "operator:gabriel", confirmedNoInvoice: true };
+
 /** A workspace whose only charge was given up unanswered a day later: abandoned, holding the automatic top-up. */
-async function abandoned(s: Setup, card: "paid_unanswered" | "unreachable") {
+async function abandoned(s: Setup, card: "paid_unanswered" | "unreachable" | "draft_unanswered") {
   const owner = await subscribed(s);
   await alwaysBelow(s, owner.auth, 2_500);
   s.payments.card = card;
@@ -469,8 +474,8 @@ it("the operator settles an abandoned charge paid at the provider: its pack is g
   const owner = await abandoned(s, "paid_unanswered");
   const before = (await available(s, owner.auth)) ?? 0;
 
-  const settled = await settleAbandonedTopUp({ ...s.deps, payments: s.payments }, owner.auth);
-  const again = await settleAbandonedTopUp({ ...s.deps, payments: s.payments }, owner.auth);
+  const settled = await settleAbandonedTopUp({ ...s.deps, payments: s.payments }, owner.auth, OPERATOR);
+  const again = await settleAbandonedTopUp({ ...s.deps, payments: s.payments }, owner.auth, OPERATOR);
 
   expect(settled.ok && [settled.value.settled, settled.value.charge]).toEqual(["paid", "2027-01:1"]);
   expect(again).toEqual({ ok: false, error: { code: "no_abandoned_charge" } });
@@ -497,7 +502,7 @@ it("the operator voids an abandoned charge's open invoice before settling it as 
   s.moveTo(new Date(NOW.getTime() + 24 * 60 * MINUTE));
   await topUpIfLow({ ...s.deps, payments: s.payments }, owner.auth);
 
-  const settled = await settleAbandonedTopUp({ ...s.deps, payments: s.payments }, owner.auth);
+  const settled = await settleAbandonedTopUp({ ...s.deps, payments: s.payments }, owner.auth, OPERATOR);
 
   expect(settled.ok && settled.value.settled).toBe("voided");
   expect(s.payments.voided.has(invoice.invoiceId)).toBe(true);
@@ -506,16 +511,70 @@ it("the operator voids an abandoned charge's open invoice before settling it as 
   expect(view.ok && [view.value?.pausedReason, view.value?.chargedThisMonthCredits]).toEqual([null, 0]);
 });
 
-// fails if: a charge the provider has no invoice for is settled as charging nothing while the provider's search may
-// still lag, or never
-it("an abandoned charge with no invoice at the provider is settled only an hour after its last try", async () => {
+// fails if: a charge the provider's search finds no invoice for is settled as charging nothing without the operator
+// confirming it in the provider's dashboard, or never once they do (ADR-0161)
+it("an abandoned charge with no invoice is settled only with the operator's confirmation", async () => {
   const s = setup();
   const owner = await abandoned(s, "unreachable");
 
   // The charge's last try was a day ago: the hour passed.
-  const settled = await settleAbandonedTopUp({ ...s.deps, payments: s.payments }, owner.auth);
+  const unconfirmed = await settleAbandonedTopUp({ ...s.deps, payments: s.payments }, owner.auth, OPERATOR);
+  const stillHeld = await topUpIfLow({ ...s.deps, payments: s.payments }, owner.auth);
+  const confirmed = await settleAbandonedTopUp({ ...s.deps, payments: s.payments }, owner.auth, CONFIRMED);
+
+  expect(unconfirmed).toEqual({ ok: false, error: { code: "no_invoice", charge: "2027-01:1" } });
+  expect(stillHeld.outcome).toBe("unsettled");
+  expect(confirmed.ok && confirmed.value.settled).toBe("no_invoice");
+  expect((await topUpIfLow({ ...s.deps, payments: s.payments }, owner.auth)).outcome).toBe("charged");
+});
+
+// fails if: a try suspended before creating its invoice, back after the operator settled its charge as having none,
+// creates or pays an invoice, so the month is charged twice past its limit (review of the new design of #1353)
+it("a try suspended past its deadline, back after the operator's settlement, neither creates nor pays", async () => {
+  const s = setup();
+  s.payments.clock = () => s.deps.clock.now();
+  const owner = await subscribed(s);
+  await alwaysBelow(s, owner.auth, 2_500);
+  const held = s.payments.holdNextCharge();
+
+  const suspended = topUpIfLow({ ...s.deps, payments: s.payments }, owner.auth);
+  await expect.poll(() => s.payments.waitingCharges).toBe(1);
+  s.payments.card = "missing";
+  s.moveTo(new Date(NOW.getTime() + 6 * MINUTE));
+  expect((await topUpIfLow({ ...s.deps, payments: s.payments }, owner.auth)).outcome).toBe("declined");
+  s.moveTo(new Date(NOW.getTime() + 67 * MINUTE));
+  const settled = await settleAbandonedTopUp({ ...s.deps, payments: s.payments }, owner.auth, CONFIRMED);
+  s.payments.card = "pays";
+  await alwaysBelow(s, owner.auth, 2_500);
+  const fresh = await topUpIfLow({ ...s.deps, payments: s.payments }, owner.auth);
+  held.release();
+  const back = await suspended;
 
   expect(settled.ok && settled.value.settled).toBe("no_invoice");
+  expect([fresh.outcome, back.outcome]).toEqual(["charged", "expired"]);
+  expect(s.payments.topUpCharges.map((c) => c.idempotencyKey.slice(-9))).toEqual(["2027-01:2"]);
+  const view = await findAutoTopUp(s.deps, owner.auth);
+  expect(view.ok && view.value?.chargedThisMonthCredits).toBe(2_500);
+});
+
+// fails if: a draft left by a try that stopped before finalizing is voided (Stripe refuses that, and the workspace
+// stays held) instead of deleted, or a delete that failed settles the charge anyway
+it("the operator deletes an abandoned charge's draft, and a delete that fails leaves the charge open", async () => {
+  const s = setup();
+  const owner = await abandoned(s, "draft_unanswered");
+  const draft = [...s.payments.drafts][0] ?? "";
+  s.payments.failDelete = true;
+
+  await expect(settleAbandonedTopUp({ ...s.deps, payments: s.payments }, owner.auth, OPERATOR)).rejects.toThrow(
+    "only a draft is deleted",
+  );
+  const stillHeld = await topUpIfLow({ ...s.deps, payments: s.payments }, owner.auth);
+  s.payments.failDelete = false;
+  const settled = await settleAbandonedTopUp({ ...s.deps, payments: s.payments }, owner.auth, OPERATOR);
+
+  expect(stillHeld.outcome).toBe("unsettled");
+  expect(settled.ok && settled.value.settled).toBe("deleted_draft");
+  expect(s.payments.deleted.has(draft)).toBe(true);
   expect((await topUpIfLow({ ...s.deps, payments: s.payments }, owner.auth)).outcome).toBe("charged");
 });
 
@@ -531,11 +590,11 @@ it("a charge just abandoned without a card is not settled while the provider's s
   s.moveTo(new Date(NOW.getTime() + 6 * MINUTE));
   await topUpIfLow({ ...s.deps, payments: s.payments }, owner.auth);
 
-  const soon = await settleAbandonedTopUp({ ...s.deps, payments: s.payments }, owner.auth);
+  const soon = await settleAbandonedTopUp({ ...s.deps, payments: s.payments }, owner.auth, CONFIRMED);
   s.moveTo(new Date(NOW.getTime() + 67 * MINUTE));
-  const later = await settleAbandonedTopUp({ ...s.deps, payments: s.payments }, owner.auth);
+  const later = await settleAbandonedTopUp({ ...s.deps, payments: s.payments }, owner.auth, CONFIRMED);
 
-  expect(soon).toEqual({ ok: false, error: { code: "too_recent" } });
+  expect(soon).toEqual({ ok: false, error: { code: "too_recent", charge: "2027-01:1" } });
   expect(later.ok && later.value.settled).toBe("no_invoice");
 });
 
@@ -611,7 +670,7 @@ it.each(Array.from({ length: 40 }, (_, i) => i + 1))(
       } else if (action === "save") {
         await alwaysBelow(s, owner.auth, limit);
       } else {
-        await settleAbandonedTopUp({ ...s.deps, payments: s.payments }, owner.auth);
+        await settleAbandonedTopUp({ ...s.deps, payments: s.payments }, owner.auth, pick([OPERATOR, CONFIRMED]));
       }
 
       const view = await findAutoTopUp(s.deps, owner.auth);

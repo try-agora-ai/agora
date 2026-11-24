@@ -48,9 +48,14 @@ export class FakePaymentProvider implements PaymentProvider {
   readonly voided = new Set<string>();
   /**
    * What the saved card does with the next charges; `unreachable` throws, as the provider being down; `paid_unanswered`
-   * pays and then throws, as an answer lost on the way back.
+   * pays and then throws, as an answer lost on the way back; `draft_unanswered` creates the invoice and then throws
+   * before finalizing it, leaving a draft.
    */
-  card: "pays" | "declines" | "missing" | "unreachable" | "paid_unanswered" = "pays";
+  card: "pays" | "declines" | "missing" | "unreachable" | "paid_unanswered" | "draft_unanswered" = "pays";
+  /** ADR-0161: the top-up invoices left as drafts, and those deleted. */
+  readonly drafts = new Set<string>();
+  readonly deleted = new Set<string>();
+  private invoiceCount = 0;
 
   async startTopUpCheckout(input: {
     customerId: string;
@@ -89,6 +94,7 @@ export class FakePaymentProvider implements PaymentProvider {
     credits: number;
     amountUsdCents: number;
     idempotencyKey: string;
+    onTime: () => boolean;
   }): Promise<TopUpCharge> {
     const gate = this.gate;
     this.gate = null;
@@ -102,10 +108,13 @@ export class FakePaymentProvider implements PaymentProvider {
     const known = this.topUpCharges.find((charge) => charge.idempotencyKey === input.idempotencyKey);
     if (known) return known.result;
     if (this.card === "unreachable") throw new Error("FakePaymentProvider: the provider is down");
-    const invoiceId = `in_top_up_${this.topUpCharges.length + 1}`;
+    // As the adapter, a try past its deadline creates no invoice.
+    if (!input.onTime()) return { outcome: "expired" };
+    this.invoiceCount++;
+    const invoiceId = `in_top_up_${this.invoiceCount}`;
     const paid = this.card === "pays" || this.card === "paid_unanswered";
     const result: TopUpCharge = { outcome: paid ? "paid" : "declined", invoiceId };
-    const { workspaceRef: _, ...charge } = input;
+    const { workspaceRef: _, onTime: __, ...charge } = input;
     const now = this.clock();
     this.topUpCharges.push({ ...charge, result, paidAt: paid ? now : null });
     if (!paid) this.voided.add(invoiceId);
@@ -122,6 +131,12 @@ export class FakePaymentProvider implements PaymentProvider {
       topUpChargeId: input.chargeId,
     });
     if (this.card === "paid_unanswered") throw new Error("FakePaymentProvider: the answer was lost");
+    if (this.card === "draft_unanswered") {
+      this.drafts.add(invoiceId);
+      this.voided.delete(invoiceId);
+      this.topUpCharges.pop();
+      throw new Error("FakePaymentProvider: the try stopped before finalizing");
+    }
     return result;
   }
 
@@ -130,14 +145,34 @@ export class FakePaymentProvider implements PaymentProvider {
       (one) => one.customerId === input.customerId && one.topUpChargeId === input.chargeId,
     );
     if (invoice === undefined) return null;
-    const state = invoice.paid ? "paid" : this.voided.has(invoice.invoiceId) ? "void" : "open";
+    if (this.deleted.has(invoice.invoiceId)) return null;
+    const state = invoice.paid
+      ? "paid"
+      : this.voided.has(invoice.invoiceId)
+        ? "void"
+        : this.drafts.has(invoice.invoiceId)
+          ? "draft"
+          : "open";
     return { invoiceId: invoice.invoiceId, state } as const;
   }
 
   async voidTopUpInvoice(input: { invoiceId: string; idempotencyKey: string }) {
     const invoice = this.invoices.get(input.invoiceId);
-    if (invoice === undefined || invoice.paid) throw new Error("FakePaymentProvider: only an unpaid invoice is voided");
+    // As Stripe: only a finalized, unpaid invoice is voided.
+    if (invoice === undefined || invoice.paid || this.drafts.has(input.invoiceId)) {
+      throw new Error("FakePaymentProvider: only a finalized unpaid invoice is voided");
+    }
     this.voided.add(input.invoiceId);
+  }
+
+  /** `failDelete` makes the next delete fail, as the provider refusing it. */
+  failDelete = false;
+
+  async deleteTopUpDraft(input: { invoiceId: string }) {
+    if (this.failDelete || !this.drafts.has(input.invoiceId)) {
+      throw new Error("FakePaymentProvider: only a draft is deleted");
+    }
+    this.deleted.add(input.invoiceId);
   }
 
   async createCustomer(input: { workspaceRef: string; idempotencyKey: string }) {

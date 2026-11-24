@@ -40,7 +40,7 @@ type Form = Array<[string, string]>;
 async function call(
   options: StripeOptions,
   operation: PaymentProviderError["operation"],
-  request: { method: "GET" | "POST"; path: string; form?: Form; idempotencyKey?: string },
+  request: { method: "GET" | "POST" | "DELETE"; path: string; form?: Form; idempotencyKey?: string },
 ): Promise<{ status: number; body: unknown }> {
   const query = request.method === "GET" && request.form ? `?${new URLSearchParams(request.form)}` : "";
   let response: Response;
@@ -268,10 +268,13 @@ async function chargeSavedCard(
     credits: number;
     amountUsdCents: number;
     idempotencyKey: string;
+    onTime: () => boolean;
   },
 ): Promise<TopUpCharge> {
   const paymentMethod = await savedPaymentMethod(options, input.customerId);
   if (paymentMethod === null) return { outcome: "no_payment_method" };
+  // ADR-0161: a try past its deadline creates no invoice: the operator may then settle a charge it finds none for.
+  if (!input.onTime()) return { outcome: "expired" };
   const description = `Agora (test) automatic top-up, ${input.credits} credits`;
   const created = await call(options, "charge_top_up", {
     method: "POST",
@@ -311,6 +314,8 @@ async function chargeSavedCard(
     idempotencyKey: `${input.idempotencyKey}:finalize`,
   });
   if (finalized.status !== 200) throw new PaymentProviderError("charge_top_up", finalized.status);
+  // ADR-0161: nor pays one: the operator may have settled the charge meanwhile.
+  if (!input.onTime()) return { outcome: "expired" };
   const paid = await call(options, "charge_top_up", {
     method: "POST",
     path: `${path}/pay`,
@@ -421,8 +426,25 @@ export function createStripePayments(options: StripePaymentsOptions): PaymentPro
       const [invoice] = list;
       const invoiceId = invoice ? text(invoice.id) : null;
       if (!invoice || invoiceId === null) return null;
-      const state = invoice.status === "paid" ? "paid" : invoice.status === "void" ? "void" : "open";
+      const state =
+        invoice.status === "paid"
+          ? "paid"
+          : invoice.status === "void"
+            ? "void"
+            : invoice.status === "draft"
+              ? "draft"
+              : "open";
       return { invoiceId, state };
+    },
+
+    async deleteTopUpDraft({ invoiceId }) {
+      // Stripe deletes only a draft; a draft already deleted answers 404, which is the same outcome.
+      const { status, body } = await call(options, "charge_top_up", {
+        method: "DELETE",
+        path: `/v1/invoices/${encodeURIComponent(invoiceId)}`,
+      });
+      const deleted = status === 404 || (status === 200 && isObject(body) && body.deleted === true);
+      if (!deleted) throw new PaymentProviderError("charge_top_up", status);
     },
 
     async voidTopUpInvoice({ invoiceId, idempotencyKey }) {

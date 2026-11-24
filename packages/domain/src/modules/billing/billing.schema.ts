@@ -312,6 +312,8 @@ export const autoTopUpCharge = pgTable(
     attemptedAt: timestamp("attempted_at", { withTimezone: true }).notNull(),
     /** When it was settled as paid or failed; a paid charge counts toward the limit of this month (UTC). */
     settledAt: timestamp("settled_at", { withTimezone: true }),
+    /** Who settled it: `system`, `provider:stripe` (its paid invoice) or `operator:<handle>` (never an email). */
+    settledBy: text("settled_by"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
   },
@@ -326,7 +328,7 @@ export const autoTopUpCharge = pgTable(
       .where(sql`${table.status} in ('pending', 'abandoned')`),
     check(
       "auto_top_up_charge_settled_at_check",
-      sql`(${table.settledAt} is null) = (${table.status} in ('pending', 'abandoned'))`,
+      sql`(${table.settledAt} is null) = (${table.status} in ('pending', 'abandoned')) and (${table.settledBy} is null) = (${table.settledAt} is null)`,
     ),
     check("auto_top_up_charge_credits_check", sql`${table.credits} > 0`),
     check("auto_top_up_charge_status_check", sql`${table.status} in ('pending', 'paid', 'failed', 'abandoned')`),

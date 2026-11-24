@@ -66,6 +66,10 @@ it("refuses a malformed command, a handle that is not one, and a server without 
 
   expect(await runTopUpCommand(deps, ["show", "acme"])).toEqual({ ok: false, output: USAGE });
   expect(await runTopUpCommand(deps, ["settle", workspace])).toEqual({ ok: false, output: USAGE });
+  expect(await runTopUpCommand(deps, ["settle", workspace, "--by", "gabriel", "--yes"])).toEqual({
+    ok: false,
+    output: USAGE,
+  });
   expect(await runTopUpCommand(deps, ["settle", workspace, "--by", "ada@acme.test"])).toEqual({
     ok: false,
     output: USAGE,
@@ -78,4 +82,49 @@ it("refuses a malformed command, a handle that is not one, and a server without 
     ok: true,
     output: "no automatic top-up\nno open charge\npaid this month: 0 credits",
   });
+});
+
+// fails if: a charge with no invoice at the provider is settled without the operator's explicit confirmation, or the
+// command says nothing of what to check (ADR-0161)
+it("settles a charge with no invoice only with --confirmed-no-invoice, and says so without it", async () => {
+  const payments = new FakePaymentProvider();
+  let now = NOW;
+  const deps = makeTestDeps({ clock: { now: () => now }, payments });
+  const owner = await ownerOfNewWorkspace(deps, ada, "Acme");
+  await startPlanCheckout(deps, owner.auth, { plan: "starter", successUrl: "http://w/ok", cancelUrl: "http://w/no" });
+  const customerId = payments.checkouts[0]?.customerId ?? "";
+  payments.invoices.set("in_cycle", {
+    invoiceId: "in_cycle",
+    customerId,
+    paid: true,
+    reason: "cycle",
+    plan: "starter",
+    fromPlan: null,
+    periodStart: new Date("2027-01-10T08:00:00.000Z"),
+    periodEnd: new Date("2027-02-10T08:00:00.000Z"),
+  });
+  await receivePaymentEvent(deps, { kind: "invoice_paid", eventId: "evt_cycle", invoiceId: "in_cycle" });
+  await setAutoTopUp(deps, owner.auth, { thresholdCredits: 1_000_000, packCredits: 2_500, monthlyLimitCredits: 2_500 });
+  payments.card = "unreachable";
+  await topUpLowBalances({ ...deps, payments });
+  now = new Date(NOW.getTime() + DAY);
+  await topUpLowBalances({ ...deps, payments });
+  const workspace = `workspace_${owner.auth.workspaceId}`;
+
+  const unconfirmed = await runTopUpCommand(deps, ["settle", workspace, "--by", "gabriel"]);
+  const stillOpen = await runTopUpCommand(deps, ["show", workspace]);
+  const confirmed = await runTopUpCommand(deps, ["settle", workspace, "--by", "gabriel", "--confirmed-no-invoice"]);
+
+  expect(unconfirmed).toEqual({
+    ok: false,
+    output:
+      "charge 2027-01:1: the payment provider's search finds no invoice; nothing changed. Check the provider's dashboard and, if it shows none, run again with --confirmed-no-invoice",
+  });
+  expect(stillOpen.output).toContain("open charge 2027-01:1 (abandoned)");
+  expect(confirmed).toEqual({
+    ok: true,
+    output:
+      "charge 2027-01:1 has no invoice, as the operator confirmed: nothing was charged; the automatic top-up resumes",
+  });
+  expect((await runTopUpCommand(deps, ["show", workspace])).output).toContain("no open charge");
 });

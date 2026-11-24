@@ -26,9 +26,10 @@ CREATE TABLE "auto_top_up_charge" (
 	"attempts" integer NOT NULL,
 	"attempted_at" timestamp with time zone NOT NULL,
 	"settled_at" timestamp with time zone,
+	"settled_by" text,
 	"created_at" timestamp with time zone NOT NULL,
 	"updated_at" timestamp with time zone NOT NULL,
-	CONSTRAINT "auto_top_up_charge_settled_at_check" CHECK (("auto_top_up_charge"."settled_at" is null) = ("auto_top_up_charge"."status" in ('pending', 'abandoned'))),
+	CONSTRAINT "auto_top_up_charge_settled_at_check" CHECK (("auto_top_up_charge"."settled_at" is null) = ("auto_top_up_charge"."status" in ('pending', 'abandoned')) and ("auto_top_up_charge"."settled_by" is null) = ("auto_top_up_charge"."settled_at" is null)),
 	CONSTRAINT "auto_top_up_charge_credits_check" CHECK ("auto_top_up_charge"."credits" > 0),
 	CONSTRAINT "auto_top_up_charge_status_check" CHECK ("auto_top_up_charge"."status" in ('pending', 'paid', 'failed', 'abandoned'))
 );

@@ -47,6 +47,11 @@ const REDRIVE_AFTER_MS = 5 * 60_000;
  * the workspace stops until its paid invoice, or the operator asking the provider (`ops:top-up settle`), settles it.
  */
 const ABANDON_AFTER_MS = 23 * 60 * 60_000;
+/**
+ * ADR-0161: a try of a charge creates and pays its invoice only within this of its start; past it, it stops. Well under
+ * the hour the operator waits before settling a charge with no invoice, so no try older than that creates or pays one.
+ */
+const TRY_DEADLINE_MS = 10 * 60_000;
 /** The operator settles a charge with no invoice at the provider only after this, as the provider's search lags. */
 const SETTLE_WITHOUT_INVOICE_AFTER_MS = 60 * 60_000;
 
@@ -169,7 +174,13 @@ export async function removeAutoTopUp(
 export async function grantPaidTopUp(
   deps: Pick<Deps, "db" | "clock" | "logger">,
   scope: WorkspaceScope,
-  paid: { invoiceId: string; credits: number; charge: { period: string; sequence: number } | null },
+  paid: {
+    invoiceId: string;
+    credits: number;
+    charge: { period: string; sequence: number } | null;
+    /** Who settles the charge: `system` on the charge's own answer, the provider by its webhook, or the operator. */
+    settledBy: string;
+  },
 ) {
   const now = deps.clock.now();
   const granted = await grantCredits(deps, scope, {
@@ -183,7 +194,7 @@ export async function grantPaidTopUp(
   // The workspace is never deleted and the pack is far below the ledger's limits: a refusal is a bug.
   if (!granted.ok) throw new Error(`granting a top-up failed: ${granted.error.code}`);
   if (paid.charge !== null) {
-    await settleAutoTopUpChargePaid(deps.db, scope, paid.charge, paid.invoiceId, now);
+    await settleAutoTopUpChargePaid(deps.db, scope, paid.charge, paid.invoiceId, paid.settledBy, now);
   }
   return granted.value;
 }
@@ -199,28 +210,35 @@ export function parseChargeRef(ref: string): { period: string; sequence: number 
 
 /** What says an open charge charged nothing, and how sure it is. */
 type UnchargedEvidence =
-  /** The provider confirmed its invoice void: the same invoice for every try of the charge, it can never be paid. */
-  | { kind: "voided" }
+  /**
+   * The provider confirmed its invoice can never be paid: voided (the same invoice for every try of the charge), or a
+   * draft deleted.
+   */
+  | { kind: "unpayable_at_provider" }
   /** A try found no card before any call of the charge; `attemptsStarted` is read under the lock. */
   | { kind: "no_card"; attempt: number; attemptsStarted: number | null }
-  /** The provider has no invoice for the charge, `lastTryAgeMs` after its last try. */
-  | { kind: "no_invoice_at_provider"; lastTryAgeMs: number };
+  /**
+   * The provider's search found no invoice for the charge, `lastTryAgeMs` after its last try, and the operator
+   * `confirmed` in the provider's dashboard that there is none.
+   */
+  | { kind: "no_invoice_at_provider"; lastTryAgeMs: number; confirmed: boolean };
 
 /**
  * ADR-0161: the ONLY two ways an open charge is settled as charging nothing (`failed`). (1) The provider confirmed its
- * invoice void. (2) Proof that nothing was asked of it: the only try that started found no card before any call of
- * the charge, or the provider has no invoice for it an hour after its last try (a charge is only paid through its
- * invoice; the hour covers the lag of the provider's search). Anything else stays open, as abandoned. A third way is a
- * change of the ADR, and `top-ups.unit.test.ts` fails on it.
+ * invoice can never be paid (void, or a draft deleted). (2) Proof that nothing was asked of it: the only try that
+ * started found no card before any call of the charge; or, an hour after its last try (past every try's deadline, so
+ * none can still create or pay an invoice), the provider has no invoice for it and the operator confirmed so in the
+ * provider's dashboard. Anything else stays open, as abandoned. A third way is a change of the ADR, and
+ * `top-ups.unit.test.ts` fails on it.
  */
 export function settlesAsUncharged(evidence: UnchargedEvidence): boolean {
   switch (evidence.kind) {
-    case "voided":
+    case "unpayable_at_provider":
       return true;
     case "no_card":
       return evidence.attempt === 1 && evidence.attemptsStarted === 1;
     case "no_invoice_at_provider":
-      return evidence.lastTryAgeMs >= SETTLE_WITHOUT_INVOICE_AFTER_MS;
+      return evidence.confirmed && evidence.lastTryAgeMs >= SETTLE_WITHOUT_INVOICE_AFTER_MS;
     default:
       return assertNever(evidence);
   }
@@ -239,7 +257,8 @@ type TopUpOutcome =
   | "unavailable"
   | "abandoned"
   | "charged"
-  | "declined";
+  | "declined"
+  | "expired";
 
 /**
  * ADR-0161: the automatic top-up of one workspace, under the lock of its rule. With a charge open, no other is made: a
@@ -264,7 +283,7 @@ export async function topUpIfLow(
     if (open !== null) {
       if (now.getTime() - open.attemptedAt.getTime() < REDRIVE_AFTER_MS) return { outcome: "in_flight" as const };
       if (now.getTime() - open.createdAt.getTime() >= ABANDON_AFTER_MS || customerId === null) {
-        await settleAutoTopUpChargeUnpaid(tx, scope, open, { final: false, invoiceId: null }, now);
+        await settleAutoTopUpChargeUnpaid(tx, scope, open, { final: false, invoiceId: null, settledBy: "system" }, now);
         return { outcome: "abandoned" as const };
       }
       const attempt = await startAutoTopUpAttempt(tx, scope, open, now);
@@ -300,14 +319,21 @@ export async function topUpIfLow(
     credits: charge.credits,
     amountUsdCents: charge.amountUsdCents,
     idempotencyKey: `auto_top_up:${workspaceRef}:${chargeRef(charge)}`,
+    onTime: () => deps.clock.now().getTime() - now.getTime() < TRY_DEADLINE_MS,
   });
   // ADR-0014: ids, the charge's reference and amounts; nothing of the customer.
   const fields = { workspaceId: workspaceRef, charge: chargeRef(charge), credits: charge.credits };
+  if (charged.outcome === "expired") {
+    // The charge stays as it is: pending, for a later try or the operator.
+    deps.logger.warn("automatic top-up try expired", fields);
+    return { outcome: "expired", entries: {} };
+  }
   if (charged.outcome === "paid") {
     const granted = await grantPaidTopUp(deps, scope, {
       invoiceId: charged.invoiceId,
       credits: charge.credits,
       charge,
+      settledBy: "system",
     });
     deps.logger.info("automatic top-up charged", { ...fields, invoiceId: charged.invoiceId });
     return { outcome: "charged", entries: granted.entries };
@@ -320,11 +346,11 @@ export async function topUpIfLow(
     const row = await lockAutoTopUpCharge(tx, scope, charge);
     const final = settlesAsUncharged(
       charged.outcome === "declined"
-        ? { kind: "voided" }
+        ? { kind: "unpayable_at_provider" }
         : { kind: "no_card", attempt, attemptsStarted: row?.attempts ?? null },
     );
     const invoiceId = charged.outcome === "declined" ? charged.invoiceId : null;
-    await settleAutoTopUpChargeUnpaid(tx, scope, charge, { final, invoiceId }, now);
+    await settleAutoTopUpChargeUnpaid(tx, scope, charge, { final, invoiceId, settledBy: "system" }, now);
     await pauseAutoTopUp(tx, scope, reason, now);
   });
   deps.logger.warn("automatic top-up not charged", { ...fields, reason });
@@ -353,23 +379,26 @@ export async function inspectAutoTopUp(deps: Pick<Deps, "db" | "clock">, scope: 
   };
 }
 
-type SettledByOperator = "paid" | "voided" | "void" | "no_invoice";
+type SettledByOperator = "paid" | "voided" | "void" | "deleted_draft" | "no_invoice";
 
 /**
  * ADR-0161: the operator settles the workspace's abandoned charge by asking the provider for its invoice: paid, its
- * credits are granted and the charge settled as paid; void, it is settled as charging nothing; open, the operator's
- * command voids it first, so it can never be paid. A charge that made no invoice at all is settled as charging
- * nothing only once its last try is an hour old, as the provider's search lags. A pending charge is still the sweep's.
+ * credits are granted and the charge settled as paid; void, it is settled as charging nothing; open, the command voids
+ * it first, and a draft is deleted first, so it can never be paid (a void or a delete that fails leaves the charge
+ * open). A charge the provider's search finds no invoice for is settled only an hour after its last try (past every
+ * try's deadline) and only with the operator's confirmation, `confirmedNoInvoice`, that the provider's dashboard shows
+ * none; without it nothing changes. `by` is recorded as who settled it. A pending charge is still the sweep's.
  */
 export async function settleAbandonedTopUp(
   deps: Pick<Deps, "db" | "clock" | "logger"> & {
-    payments: Pick<PaymentProvider, "findTopUpInvoice" | "voidTopUpInvoice">;
+    payments: Pick<PaymentProvider, "findTopUpInvoice" | "voidTopUpInvoice" | "deleteTopUpDraft">;
   },
   scope: WorkspaceScope,
+  operator: { by: string; confirmedNoInvoice: boolean },
 ): Promise<
   Result<
     { settled: SettledByOperator; charge: string; entries: CreditEntryCounts },
-    { code: "no_abandoned_charge" } | { code: "too_recent" }
+    { code: "no_abandoned_charge" } | { code: "too_recent"; charge: string } | { code: "no_invoice"; charge: string }
   >
 > {
   const now = deps.clock.now();
@@ -383,25 +412,49 @@ export async function settleAbandonedTopUp(
       invoiceId: invoice.invoiceId,
       credits: open.credits,
       charge: open,
+      settledBy: operator.by,
     });
     return ok({ settled: "paid", charge: ref, entries: granted.entries });
   }
-  if (invoice?.state === "open") {
+  if (invoice === null) {
+    const lastTryAgeMs = now.getTime() - open.attemptedAt.getTime();
+    if (lastTryAgeMs < SETTLE_WITHOUT_INVOICE_AFTER_MS) return err({ code: "too_recent", charge: ref });
+    if (!operator.confirmedNoInvoice) return err({ code: "no_invoice", charge: ref });
+  } else if (invoice.state === "open") {
     const workspaceRef = toPublicId("workspace", scope.workspaceId);
     await deps.payments.voidTopUpInvoice({
       invoiceId: invoice.invoiceId,
       idempotencyKey: `auto_top_up:${workspaceRef}:${ref}:void`,
     });
+  } else if (invoice.state === "draft") {
+    await deps.payments.deleteTopUpDraft({ invoiceId: invoice.invoiceId });
   }
-  // An open invoice was just voided, and the void answered: the provider's word, as a void found already.
+  // A void or a delete that did not happen threw above: the charge stays open.
   const final = settlesAsUncharged(
     invoice === null
-      ? { kind: "no_invoice_at_provider", lastTryAgeMs: now.getTime() - open.attemptedAt.getTime() }
-      : { kind: "voided" },
+      ? {
+          kind: "no_invoice_at_provider",
+          lastTryAgeMs: now.getTime() - open.attemptedAt.getTime(),
+          confirmed: operator.confirmedNoInvoice,
+        }
+      : { kind: "unpayable_at_provider" },
   );
-  if (!final) return err({ code: "too_recent" });
-  await settleAutoTopUpChargeUnpaid(deps.db, scope, open, { final, invoiceId: invoice?.invoiceId ?? null }, now);
-  const settled = invoice === null ? "no_invoice" : invoice.state === "open" ? "voided" : "void";
+  if (!final) throw new Error("an abandoned charge the operator settles was not shown to charge nothing");
+  await settleAutoTopUpChargeUnpaid(
+    deps.db,
+    scope,
+    open,
+    { final, invoiceId: invoice?.invoiceId ?? null, settledBy: operator.by },
+    now,
+  );
+  const settled =
+    invoice === null
+      ? "no_invoice"
+      : invoice.state === "open"
+        ? "voided"
+        : invoice.state === "draft"
+          ? "deleted_draft"
+          : "void";
   return ok({ settled, charge: ref, entries: {} });
 }
 

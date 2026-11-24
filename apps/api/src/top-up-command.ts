@@ -10,8 +10,10 @@ import { assertNever } from "./routes/rooms.problems.ts";
 export const USAGE = [
   "Usage: top-up <command>",
   "  show <workspace_…>                the automatic top-up, its open charge and what was paid this month",
-  "  settle <workspace_…> --by <operator>",
-  "                                    settle the abandoned charge by its invoice at the payment provider",
+  "  settle <workspace_…> --by <operator> [--confirmed-no-invoice]",
+  "                                    settle the abandoned charge by its invoice at the payment provider;",
+  "                                    with no invoice found, only with --confirmed-no-invoice, after checking the",
+  "                                    provider's dashboard",
   "<operator> is a short handle, never an email.",
 ].join("\n");
 
@@ -45,16 +47,26 @@ export async function runTopUpCommand(deps: Pick<Deps, "db" | "clock" | "logger"
     }
     case "settle": {
       const [flag, by = "", ...extra] = rest;
-      if (flag !== "--by" || !HANDLE.test(by) || extra.length > 0) return refused;
+      const confirmedNoInvoice = extra.length === 1 && extra[0] === "--confirmed-no-invoice";
+      if (flag !== "--by" || !HANDLE.test(by) || (extra.length > 0 && !confirmedNoInvoice)) return refused;
       const payments = deps.payments;
       if (payments === undefined) return { ok: false, output: "the payment provider is not configured" };
-      const settled = await settleAbandonedTopUp({ ...deps, payments }, scope);
+      const operator = `operator:${by}`;
+      const settled = await settleAbandonedTopUp({ ...deps, payments }, scope, { by: operator, confirmedNoInvoice });
       if (!settled.ok) {
         switch (settled.error.code) {
           case "no_abandoned_charge":
             return { ok: false, output: `${publicId} has no abandoned charge` };
           case "too_recent":
-            return { ok: false, output: "no invoice found yet; the last try is under an hour old, try again later" };
+            return {
+              ok: false,
+              output: `charge ${settled.error.charge}: no invoice found yet, and its last try is under an hour old; nothing changed, try again later`,
+            };
+          case "no_invoice":
+            return {
+              ok: false,
+              output: `charge ${settled.error.charge}: the payment provider's search finds no invoice; nothing changed. Check the provider's dashboard and, if it shows none, run again with --confirmed-no-invoice`,
+            };
           default:
             return assertNever(settled.error);
         }
@@ -65,13 +77,14 @@ export async function runTopUpCommand(deps: Pick<Deps, "db" | "clock" | "logger"
         workspaceId: publicId,
         charge: settled.value.charge,
         settled: settled.value.settled,
-        by: `operator:${by}`,
+        by: operator,
       });
       const said = {
         paid: "was paid: its credits are granted",
         voided: "had an open invoice, now voided: nothing was charged",
         void: "had a void invoice: nothing was charged",
-        no_invoice: "made no invoice: nothing was charged",
+        deleted_draft: "had a draft invoice, now deleted: nothing was charged",
+        no_invoice: "has no invoice, as the operator confirmed: nothing was charged",
       }[settled.value.settled];
       return { ok: true, output: `charge ${settled.value.charge} ${said}; the automatic top-up resumes` };
     }

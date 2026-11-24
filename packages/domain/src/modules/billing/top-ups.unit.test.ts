@@ -7,17 +7,19 @@ import { settlesAsUncharged } from "./top-ups.ts";
 // ADR-0161: an open charge of the automatic top-up is settled as charging nothing (`failed`) in exactly two ways. These
 // tests fail when a third appears: in the decision, or anywhere else that writes `failed`.
 
-// fails if: an open charge is settled as charging nothing other than with its invoice voided by the provider, or with
-// proof nothing was asked of it (no card on the only try that started; no invoice at the provider an hour after)
+// fails if: an open charge is settled as charging nothing other than with its invoice unpayable at the provider (void,
+// or a draft deleted), or with proof nothing was asked of it (no card on the only try that started; no invoice at the
+// provider an hour after its last try, confirmed by the operator)
 it.each<{ evidence: Parameters<typeof settlesAsUncharged>[0]; uncharged: boolean }>([
-  { evidence: { kind: "voided" }, uncharged: true },
+  { evidence: { kind: "unpayable_at_provider" }, uncharged: true },
   { evidence: { kind: "no_card", attempt: 1, attemptsStarted: 1 }, uncharged: true },
   { evidence: { kind: "no_card", attempt: 1, attemptsStarted: 2 }, uncharged: false },
   { evidence: { kind: "no_card", attempt: 2, attemptsStarted: 2 }, uncharged: false },
   { evidence: { kind: "no_card", attempt: 3, attemptsStarted: 1 }, uncharged: false },
   { evidence: { kind: "no_card", attempt: 1, attemptsStarted: null }, uncharged: false },
-  { evidence: { kind: "no_invoice_at_provider", lastTryAgeMs: 3_600_000 }, uncharged: true },
-  { evidence: { kind: "no_invoice_at_provider", lastTryAgeMs: 3_599_999 }, uncharged: false },
+  { evidence: { kind: "no_invoice_at_provider", lastTryAgeMs: 3_600_000, confirmed: true }, uncharged: true },
+  { evidence: { kind: "no_invoice_at_provider", lastTryAgeMs: 3_600_000, confirmed: false }, uncharged: false },
+  { evidence: { kind: "no_invoice_at_provider", lastTryAgeMs: 3_599_999, confirmed: true }, uncharged: false },
 ])("$evidence.kind settles as uncharged: $uncharged", ({ evidence, uncharged }) => {
   expect(settlesAsUncharged(evidence)).toBe(uncharged);
 });

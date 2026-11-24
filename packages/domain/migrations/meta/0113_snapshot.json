@@ -1,5 +1,5 @@
 {
-  "id": "ec3d628c-a9fb-456f-b32c-c34ecdb75583",
+  "id": "d78260e8-365b-4876-b926-72b8c72e1fa2",
   "prevId": "a59a2edf-d603-46b5-b379-ae61f8b4ccdc",
   "version": "7",
   "dialect": "postgresql",
@@ -774,6 +774,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "settled_by": {
+          "name": "settled_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -853,7 +859,7 @@
       "checkConstraints": {
         "auto_top_up_charge_settled_at_check": {
           "name": "auto_top_up_charge_settled_at_check",
-          "value": "(\"auto_top_up_charge\".\"settled_at\" is null) = (\"auto_top_up_charge\".\"status\" in ('pending', 'abandoned'))"
+          "value": "(\"auto_top_up_charge\".\"settled_at\" is null) = (\"auto_top_up_charge\".\"status\" in ('pending', 'abandoned')) and (\"auto_top_up_charge\".\"settled_by\" is null) = (\"auto_top_up_charge\".\"settled_at\" is null)"
         },
         "auto_top_up_charge_credits_check": {
           "name": "auto_top_up_charge_credits_check",

@@ -49,7 +49,12 @@ export type PaymentInvoice = {
 export type TopUpCharge =
   | { outcome: "paid"; invoiceId: string }
   | { outcome: "declined"; invoiceId: string }
-  | { outcome: "no_payment_method" };
+  | { outcome: "no_payment_method" }
+  /**
+   * The try ran past its deadline (`onTime` said no) before creating or paying the invoice, and stopped: it charged
+   * nothing more, and the charge stays as it was, for a later try or the operator.
+   */
+  | { outcome: "expired" };
 
 /**
  * ADR-0152: a subscription as the provider has it now. `live` while it charges (active, past due or in trial); `endedAt`
@@ -106,16 +111,24 @@ export type PaymentProvider = {
     credits: number;
     amountUsdCents: number;
     idempotencyKey: string;
+    /**
+     * ADR-0161: whether the try is still within its deadline, asked right before creating and before paying the
+     * invoice: a try suspended past it never creates nor pays one, so the operator may settle a charge with no invoice.
+     */
+    onTime: () => boolean;
   }): Promise<TopUpCharge>;
   /**
    * ADR-0161: the invoice of an automatic top-up's charge (`chargeId`) of the customer, as the provider has it now:
-   * `paid`, `void` (can never be paid), or `open` (anything else, which could still be paid); `null` when the charge
-   * made none. For the operator settling a charge whose fate was never told.
+   * `paid`, `void` (can never be paid), `draft` (not finalized: deleting it makes it unpayable), or `open` (anything
+   * else, which could still be paid); `null` when the search finds none. For the operator settling a charge whose fate
+   * was never told.
    */
   findTopUpInvoice(input: {
     customerId: string;
     chargeId: string;
-  }): Promise<{ invoiceId: string; state: "paid" | "open" | "void" } | null>;
+  }): Promise<{ invoiceId: string; state: "paid" | "open" | "void" | "draft" } | null>;
+  /** ADR-0161: deletes a draft top-up invoice, so it can never be paid; fails when the provider does not delete it. */
+  deleteTopUpDraft(input: { invoiceId: string }): Promise<void>;
   /** ADR-0161: voids a top-up invoice not paid, so it can never be paid; fails when the provider does not void it. */
   voidTopUpInvoice(input: { invoiceId: string; idempotencyKey: string }): Promise<void>;
   /** The invoice as the provider has it now; `null` when it does not exist. */

@@ -150,7 +150,11 @@ async function topUpApplied(
   const credits = invoice.topUpCredits;
   if (credits === undefined || !TOP_UP_PACKS.some((pack) => pack === credits)) return nothing("unknown_price", ids);
   const charge = invoice.topUpChargeId === undefined ? null : parseChargeRef(invoice.topUpChargeId);
-  const { entries } = await grantPaidTopUp(deps, { workspaceId }, { invoiceId: invoice.invoiceId, credits, charge });
+  const { entries } = await grantPaidTopUp(
+    deps,
+    { workspaceId },
+    { invoiceId: invoice.invoiceId, credits, charge, settledBy: PROVIDER_ACTOR },
+  );
   if (!entries.grant) return { result: "duplicate", entries, statusChange: null };
   deps.logger.info("payment event applied", {
     workspaceId: toPublicId("workspace", workspaceId),

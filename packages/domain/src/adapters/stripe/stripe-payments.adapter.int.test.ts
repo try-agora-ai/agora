@@ -412,6 +412,7 @@ const charge = {
   credits: 2_500,
   amountUsdCents: 2_187,
   idempotencyKey: "auto_top_up:workspace_abc:2027-01:2",
+  onTime: () => true,
 };
 
 // fails if: the pack's checkout is not a one-time payment of its price whose invoice names the pack's credits (what
@@ -562,19 +563,24 @@ it("reads a top-up invoice's credits and charge, and fails loudly when Stripe is
 // invoice is told as another, or none is taken for an error
 it("finds a charge's invoice by its reference and tells paid, void and open apart", async () => {
   const invoice = (status: string) => ({ status: 200, body: { data: [{ id: "in_9", status }] } });
-  const api = await fakeStripe(invoice("paid"), invoice("void"), invoice("open"), invoice("uncollectible"), {
-    status: 200,
-    body: { data: [] },
-  });
+  const api = await fakeStripe(
+    invoice("paid"),
+    invoice("void"),
+    invoice("open"),
+    invoice("uncollectible"),
+    invoice("draft"),
+    { status: 200, body: { data: [] } },
+  );
   const find = () => stripe(api.baseUrl).findTopUpInvoice({ customerId: "cus_1", chargeId: "2027-01:2" });
 
-  const found = [await find(), await find(), await find(), await find(), await find()];
+  const found = [await find(), await find(), await find(), await find(), await find(), await find()];
 
   expect(found).toEqual([
     { invoiceId: "in_9", state: "paid" },
     { invoiceId: "in_9", state: "void" },
     { invoiceId: "in_9", state: "open" },
     { invoiceId: "in_9", state: "open" },
+    { invoiceId: "in_9", state: "draft" },
     null,
   ]);
   expect(api.received[0]?.url).toBe(
@@ -594,4 +600,51 @@ it("voids an invoice under the key, and fails when the provider does not confirm
   await expect(voidIt()).rejects.toBeInstanceOf(PaymentProviderError);
   expect(api.received[0]?.url).toBe("/v1/invoices/in_9/void");
   expect(api.received[0]?.headers["idempotency-key"]).toBe("k:void");
+});
+
+// fails if: a try past its deadline creates an invoice, or pays one it finalized before the deadline passed (ADR-0161:
+// the operator may have settled the charge meanwhile)
+it("a try past its deadline creates no invoice, and one that passes it before paying does not pay", async () => {
+  const lateFromStart = await fakeStripe({
+    status: 200,
+    body: { id: "cus_1", invoice_settings: { default_payment_method: "pm_card" } },
+  });
+  const lateBeforePay = await fakeStripe(
+    { status: 200, body: { id: "cus_1", invoice_settings: { default_payment_method: "pm_card" } } },
+    { status: 200, body: { id: "in_7", status: "draft" } },
+    { status: 200, body: { id: "ii_1" } },
+    { status: 200, body: { id: "in_7", status: "open" } },
+  );
+  let checks = 0;
+
+  const fromStart = await stripe(lateFromStart.baseUrl).chargeTopUp({ ...charge, onTime: () => false });
+  const beforePay = await stripe(lateBeforePay.baseUrl).chargeTopUp({ ...charge, onTime: () => ++checks === 1 });
+
+  expect([fromStart, beforePay]).toEqual([{ outcome: "expired" }, { outcome: "expired" }]);
+  expect(lateFromStart.received.map((r) => r.url)).toEqual(["/v1/customers/cus_1"]);
+  expect(lateBeforePay.received.map((r) => r.url)).toEqual([
+    "/v1/customers/cus_1",
+    "/v1/invoices",
+    "/v1/invoiceitems",
+    "/v1/invoices/in_7/finalize",
+  ]);
+});
+
+// fails if: a draft is not deleted, a delete the provider refused is taken as done, or a draft already gone fails
+it("deletes a draft invoice, takes one already gone as deleted, and fails when the provider refuses", async () => {
+  const api = await fakeStripe(
+    { status: 200, body: { id: "in_9", deleted: true } },
+    { status: 404, body: { error: { message: "No such invoice" } } },
+    { status: 400, body: { error: { message: "only drafts" } } },
+  );
+  const remove = () => stripe(api.baseUrl).deleteTopUpDraft({ invoiceId: "in_9" });
+
+  await remove();
+  await remove();
+  await expect(remove()).rejects.toBeInstanceOf(PaymentProviderError);
+  expect(api.received.map((r) => [r.method, r.url])).toEqual([
+    ["DELETE", "/v1/invoices/in_9"],
+    ["DELETE", "/v1/invoices/in_9"],
+    ["DELETE", "/v1/invoices/in_9"],
+  ]);
 });
