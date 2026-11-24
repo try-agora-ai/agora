@@ -15,7 +15,7 @@ export type RunLimits = { maxSteps: number; maxActiveMs: number; maxCostMicroUsd
 export type RunSpent = { steps: number; activeMs: number; costMicroUsd: number };
 
 /** Dollars, as the provider gives them, in whole millionths of a dollar, the nearest one. */
-const toMicroUsd = (usd: number): number => Math.round(usd * 1_000_000);
+export const toMicroUsd = (usd: number): number => Math.round(usd * 1_000_000);
 
 /** The limit `spent` has reached, checked before each call to the model: the steps first, then time, then cost. */
 export function reachedLimit(spent: RunSpent, limits: RunLimits): RunLimit | null {

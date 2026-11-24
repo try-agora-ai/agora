@@ -1,9 +1,17 @@
 import { type RunRequest, runWorkflowId } from "@agora/contracts";
-import { type AuthContext, createTemporalRunLauncher, listWorkspaceRuns, queueRuns } from "@agora/domain";
+import {
+  type AuthContext,
+  createTemporalRunLauncher,
+  listRunUsageEvents,
+  listWorkspaceRuns,
+  queueRuns,
+} from "@agora/domain";
 import { FakeAgentRuntime, makeTestDeps, roomWithAgent } from "@agora/domain/testing";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
+import { Worker } from "@temporalio/worker";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { defaultSettings, runWorkerFor, startTemporal, untilStarted } from "../testing/temporal.ts";
+import { workflowInterceptorModules, workflowsPath } from "../worker.ts";
 
 // #22: a finished run keeps, durably, what it took: its time, steps, tokens, cost, model and how it ended.
 
@@ -184,4 +192,52 @@ it.each([
   await worker.runUntil(runToEnd(request));
 
   expect(await runsOf(deps, owner)).toMatchObject([record]);
+});
+
+// fails if: a model's turn retried after its stream stalled records again the calls its first attempt made, loses the
+// call the stall cut short, or a replay of the Run's workflow records any event; or the known events do not add up to
+// what the Run records it cost (#1321)
+it("a retried model's turn records each call once, the stalled one unknown, and a replay of the run records none", async () => {
+  const deps = makeTestDeps();
+  const { request, owner } = await queuedRun(deps);
+  const runtime = new FakeAgentRuntime()
+    .willTellRequests()
+    .willGenerateUntilAborted(2, { inputTokens: 1000, outputTokens: 100, costUsd: 0.003 })
+    .willWork(2, "Friday.", { inputTokens: 800, outputTokens: 50, costUsd: 0.002, billingPath: "api" });
+  const worker = await runWorkerFor(env, runtime, {
+    deps,
+    settings: { streamIdleTimeoutMs: 500, modelMaxAttempts: 2, modelRetryInitialMs: 100 },
+  });
+
+  await worker.runUntil(runToEnd(request));
+  const history = await env.client.workflow.getHandle(runWorkflowId(request.runId)).fetchHistory();
+  await Worker.runReplayHistory(
+    { workflowsPath, interceptors: { workflowModules: workflowInterceptorModules } },
+    history,
+  );
+
+  // Both attempts read the test's clock, so the events are read by their key: attempt, then call.
+  const events = (await listRunUsageEvents(deps, owner, { runId: request.runId })).sort((a, b) =>
+    a.idempotencyKey.localeCompare(b.idempotencyKey),
+  );
+  const attempts = [...new Set(events.map((event) => event.idempotencyKey.split(":call:")[0]))];
+  expect(attempts).toHaveLength(2);
+  expect(attempts.map((attempt) => attempt?.split(":").at(-1))).toEqual(["1", "2"]);
+  const byAttempt = (index: number) =>
+    events
+      .filter((event) => event.idempotencyKey.startsWith(`${attempts[index]}:call:`))
+      .map(({ callIndex, usageKnown, costMicroUsd }) => ({ callIndex, usageKnown, costMicroUsd }));
+  expect(byAttempt(0)).toEqual([
+    { callIndex: 1, usageKnown: true, costMicroUsd: 3000 },
+    { callIndex: 2, usageKnown: true, costMicroUsd: 3000 },
+    { callIndex: 3, usageKnown: false, costMicroUsd: 0 },
+  ]);
+  expect(byAttempt(1)).toEqual([
+    { callIndex: 1, usageKnown: true, costMicroUsd: 2000 },
+    { callIndex: 2, usageKnown: true, costMicroUsd: 2000 },
+  ]);
+  expect(events.every((event) => event.multiplier === 3)).toBe(true);
+  expect(await runsOf(deps, owner)).toMatchObject([
+    { status: "done", outcome: "posted", costMicroUsd: 10_000, unknownUsageCalls: 1 },
+  ]);
 });

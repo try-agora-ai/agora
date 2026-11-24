@@ -7,6 +7,7 @@ import {
   type AuthContext,
   createTemporalRunLauncher,
   listRoomEvents,
+  listRunUsageEvents,
   listWorkspaceRuns,
   queueRuns,
 } from "@agora/domain";
@@ -244,20 +245,25 @@ it("killing the worker in the middle of a call to the model keeps the time it wo
 });
 
 // fails if: the call to the model a dead worker left open, paid and never reported, is not counted, so the run's
-// cost looks complete (#37, item 3)
+// cost looks complete (#37, item 3); #1321: or the next attempt does not record its usage event, as unknown
 it("killing the worker in the middle of a call to the model leaves the run's cost marked incomplete", async () => {
   const deps = makeTestDeps();
-  const { request } = await queuedRun(deps);
+  const { request, owner } = await queuedRun(deps);
   const doomed = await startDoomedWorker(3_000, { settings: { heartbeatIntervalMs: 200 } });
   await launcher.launch(request);
   await doomed.said("generating");
   const handle = env.client.workflow.getHandle(runWorkflowId(request.runId));
-  // Killed once the server holds a heartbeat of the open call: before that, nothing says the call was made.
+  // Killed once the server holds a heartbeat of the open call: before that, nothing says the call was made. #1321: one
+  // that says the request is in flight, which the next attempt records as a call whose usage never arrived.
   await expect
-    .poll(async () => (await handle.describe()).raw.pendingActivities?.[0]?.lastHeartbeatTime ?? null, {
-      timeout: 10_000,
-    })
-    .not.toBeNull();
+    .poll(
+      async () => {
+        const [payload] = (await handle.describe()).raw.pendingActivities?.[0]?.heartbeatDetails?.payloads ?? [];
+        return payload ? defaultPayloadConverter.fromPayload<{ requestOpen?: boolean }>(payload).requestOpen : null;
+      },
+      { timeout: 10_000 },
+    )
+    .toBe(true);
 
   doomed.child.kill("SIGKILL");
   await once(doomed.child, "exit");
@@ -274,6 +280,16 @@ it("killing the worker in the middle of a call to the model leaves the run's cos
   expect(results).toContainEqual(
     expect.objectContaining({ kind: "reply", cost: { microUsd: 20_000, complete: false } }),
   );
+  // The dead worker's clock is the system's and the test's is fixed: read by the key, the dead attempt's first.
+  const events = (await listRunUsageEvents(deps, owner, { runId: request.runId })).sort((a, b) =>
+    a.idempotencyKey.localeCompare(b.idempotencyKey),
+  );
+  expect(events.map(({ callIndex, usageKnown, costMicroUsd }) => ({ callIndex, usageKnown, costMicroUsd }))).toEqual([
+    { callIndex: 1, usageKnown: false, costMicroUsd: 0 },
+    { callIndex: 1, usageKnown: true, costMicroUsd: 20_000 },
+  ]);
+  expect(events[0]?.idempotencyKey).toMatch(/:1:call:1$/);
+  expect(events[1]?.idempotencyKey).toMatch(/:2:call:1$/);
 });
 
 // fails if: the call a dead worker left open on the model's last attempt is counted only by an attempt that never
@@ -289,9 +305,11 @@ it("killing the worker on the model's last attempt records the open call as unkn
   // Killed once the server holds a heartbeat of the third call, open: the two before it cost US$ 0.01 each.
   const heartbeat = async () => {
     const [payload] = (await handle.describe()).raw.pendingActivities?.[0]?.heartbeatDetails?.payloads ?? [];
-    return payload ? defaultPayloadConverter.fromPayload<{ steps: number; callOpen: boolean }>(payload) : null;
+    return payload
+      ? defaultPayloadConverter.fromPayload<{ steps: number; callOpen: boolean; requestOpen?: boolean }>(payload)
+      : null;
   };
-  await expect.poll(heartbeat, { timeout: 10_000 }).toMatchObject({ steps: 2, callOpen: true });
+  await expect.poll(heartbeat, { timeout: 10_000 }).toMatchObject({ steps: 2, callOpen: true, requestOpen: true });
 
   doomed.child.kill("SIGKILL");
   await once(doomed.child, "exit");
@@ -305,4 +323,15 @@ it("killing the worker on the model's last attempt records the open call as unkn
   expect(listed.value.runs).toMatchObject([
     { status: "failed", outcome: "timeout", unknownUsageCalls: 1, steps: 2, costMicroUsd: 20_000 },
   ]);
+  // #1321: the two calls the dead worker made keep their events, and the Run's end records the open one, unknown. The
+  // dead worker's clock is the system's and the test's is fixed, so the events are read in the order of their calls.
+  const events = (await listRunUsageEvents(deps, owner, { runId: request.runId })).sort(
+    (a, b) => a.callIndex - b.callIndex,
+  );
+  expect(events.map(({ callIndex, usageKnown, costMicroUsd }) => ({ callIndex, usageKnown, costMicroUsd }))).toEqual([
+    { callIndex: 1, usageKnown: true, costMicroUsd: 10_000 },
+    { callIndex: 2, usageKnown: true, costMicroUsd: 10_000 },
+    { callIndex: 3, usageKnown: false, costMicroUsd: 0 },
+  ]);
+  expect(events.reduce((sum, event) => sum + event.costMicroUsd, 0)).toBe(20_000);
 });

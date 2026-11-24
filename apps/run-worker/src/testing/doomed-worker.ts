@@ -29,7 +29,10 @@ type DoomedWorkerInput = {
 };
 
 const input: DoomedWorkerInput = JSON.parse(process.argv[2] ?? "{}");
-const runtime = new FakeAgentRuntime().willGenerateUntilAborted(input.modelCalls ?? 0, { costUsd: 0.01 });
+// #1321: it tells its requests, as pi does, so the one a SIGKILL leaves in flight is known to be open.
+const runtime = new FakeAgentRuntime()
+  .willTellRequests()
+  .willGenerateUntilAborted(input.modelCalls ?? 0, { costUsd: 0.01 });
 void runtime.callStarted(1).then(() => process.stdout.write("generating\n"));
 const db = createDb({ url: input.databaseUrl });
 const redis = createRedis({ url: input.redisUrl, keyPrefix: input.redisPrefix });

@@ -60,6 +60,8 @@ export {
   expireDueCredits,
   findCreditBalance,
   grantCredits,
+  listRunUsageEvents,
+  runUsageProfile,
 } from "./modules/billing/index.ts";
 export {
   type CallListing,
@@ -383,6 +385,7 @@ export {
   listWaitingOnYou,
   listWorkspaceRuns,
   type PendingAction,
+  pendingCallsOf,
   postMessageAndRequestRuns,
   postRunReply,
   proposeCreation,
@@ -396,6 +399,7 @@ export {
   readAgentReplyRatings,
   readPersonalRunReply,
   readRunStart,
+  recordLostRunCalls,
   relaunchQueuedRuns,
   reportFinishedRun,
   reportStuckRuns,
