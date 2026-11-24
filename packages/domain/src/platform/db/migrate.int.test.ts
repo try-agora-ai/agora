@@ -136,6 +136,7 @@ it("the real migrations build the database from scratch and record each one in t
     "0098_agent_version_system_change.sql",
     "0099_retired_models_move.sql",
     "0100_messy_beast.sql",
+    "0101_storage_snapshot.sql",
   ];
   expect(result.applied).toEqual(all);
   expect(await appliedNames(databaseUrl)).toEqual(all);

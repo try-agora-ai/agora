@@ -185,6 +185,24 @@ export function createConnectorsLibrarySources(
       return answer.files.map(toLibraryFile);
     },
 
+    async storageUsage(workspaceId, fileIds) {
+      const body = JSON.stringify({
+        workspace_id: toPublicId("workspace", workspaceId),
+        file_ids: fileIds.map((id) => toPublicId("file", id)),
+      });
+      const answer = await call("/v1/storage", { method: "POST", body }, ConnectorsContract.StorageUsageResponse);
+      // The contract's schema checked each prefix: what follows it is the bare id (ADR-0013).
+      return {
+        dataSources: answer.data_sources.map((source) => ({
+          dataSourceId: source.data_source_id.slice("datasource_".length),
+          files: source.files,
+          fileBytes: source.file_bytes,
+        })),
+        attachments: answer.attachments,
+        files: answer.files.map((file) => ({ fileId: file.file_id.slice("file_".length), sizeBytes: file.size_bytes })),
+      };
+    },
+
     // #316: asked by a removal, which answers source_unavailable rather than a 500 when the Connectors are down.
     async isFileListed(workspaceId, connectionId, fileId) {
       const query = connectorQuery(workspaceId, connectionId);

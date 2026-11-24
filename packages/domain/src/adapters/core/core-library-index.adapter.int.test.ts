@@ -339,3 +339,35 @@ it("sends with every call the trace headers the caller gives at that moment", as
     ],
   ]);
 });
+
+// fails if: #1319's storage sums are asked without the token, the prefixed workspace or the selections, or keep the
+// Core's prefixes
+it("reads the storage of the workspace's data sources and of each selection, in the ids of the domain", async () => {
+  const core = await fakeCore({
+    "/v1/storage": {
+      status: 200,
+      body: {
+        data_sources: [{ data_source_id: `datasource_${SOURCE}`, documents: 2, text_bytes: 900, chunks: 5 }],
+        selections: [{ selection_id: "c1", documents: 1, text_bytes: 300, chunks: 2 }],
+      },
+    },
+  });
+  const index = createCoreLibraryIndex({ url: core.url, token: TOKEN });
+
+  const usage = await index.storageUsage(WORKSPACE, [{ id: "c1", dataSourceId: SOURCE, nodeIds: ["page-1"] }]);
+
+  expect(usage).toEqual({
+    dataSources: [{ dataSourceId: SOURCE, documents: 2, textBytes: 900, chunks: 5 }],
+    selections: [{ id: "c1", documents: 1, textBytes: 300, chunks: 2 }],
+  });
+  expect(core.received.map((request) => [request.url, request.headers.authorization, request.body])).toEqual([
+    [
+      "/v1/storage",
+      `Bearer ${TOKEN}`,
+      {
+        workspace_id: `workspace_${WORKSPACE}`,
+        selections: [{ selection_id: "c1", data_source_id: `datasource_${SOURCE}`, node_ids: ["page-1"] }],
+      },
+    ],
+  ]);
+});

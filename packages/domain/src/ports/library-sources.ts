@@ -91,7 +91,20 @@ export type SourceDocument = {
 
 type SourceDocumentPage = { documents: SourceDocument[]; nextCursor: string | null };
 
+/**
+ * #1319: what a workspace keeps in the Connectors: the files sent to the Library that were not removed, by data source,
+ * and the attachments of the Rooms' messages. Only ids and numbers.
+ */
+export type SourceStorage = {
+  dataSources: Array<{ dataSourceId: string; files: number; fileBytes: number }>;
+  attachments: { files: number; bytes: number };
+  /** The files asked for one by one that are the workspace's and active, with their bytes; ids bare. */
+  files: Array<{ fileId: string; sizeBytes: number }>;
+};
+
 export type LibrarySources = {
+  /** #1319: the sums of the workspace's files and attachments, and the bytes of each of `fileIds` (bare). */
+  storageUsage(workspaceId: string, fileIds: string[]): Promise<SourceStorage>;
   /** Stores the file, records it and puts its text on the queue to the Core's data source of the Connection. */
   storeFile(input: {
     workspaceId: string;

@@ -3,11 +3,14 @@ import type {
   DataSourceKind,
   IndexedDataSource,
   IndexedNode,
+  IndexStorage,
   LibraryIndex,
   NodePage,
   SearchHit,
   SearchSlice,
+  StorageSelection,
 } from "../../ports/library-index.ts";
+import { ServiceUnavailableError } from "../../ports/service-unavailable.ts";
 
 type StoredNode = { id: string; title: string; kind: string; parentId: string | null };
 /**
@@ -50,6 +53,8 @@ export class FakeLibraryIndex implements LibraryIndex {
   private readonly dataSources: StoredDataSource[] = [];
   private readonly leaked: Array<{ dataSourceId: string; documentId: string }> = [];
   private readonly pageSize: number;
+  /** #1319: the storage sums reject, as a Core that does not answer. */
+  private storageDown = false;
 
   constructor(pageSize = 200) {
     this.pageSize = pageSize;
@@ -151,6 +156,34 @@ export class FakeLibraryIndex implements LibraryIndex {
       .filter((source) => source.workspaceId === workspaceId)
       .map(({ id, name, kind }) => ({ id, name, kind }))
       .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  }
+
+  /** #1319: from now on `storageUsage` rejects as a Core that is down; `true` brings it back. */
+  setStorageAnswering(answering: boolean): void {
+    this.storageDown = !answering;
+  }
+
+  /** #1319: each document is one chunk here, and its bytes of text are those of its text in UTF-8. */
+  async storageUsage(workspaceId: string, selections: StorageSelection[]): Promise<IndexStorage> {
+    if (this.storageDown) throw new ServiceUnavailableError("core", "The Core did not answer");
+    const sums = (documents: StoredDocument[]) => ({
+      documents: documents.length,
+      textBytes: documents.reduce((sum, document) => sum + Buffer.byteLength(document.text), 0),
+      chunks: documents.length,
+    });
+    const own = this.dataSources.filter((source) => source.workspaceId === workspaceId);
+    return {
+      dataSources: own
+        .map((source) => ({ dataSourceId: source.id, ...sums(source.documents) }))
+        .sort((a, b) => a.dataSourceId.localeCompare(b.dataSourceId)),
+      selections: selections.map((selection) => {
+        const source = own.find((candidate) => candidate.id === selection.dataSourceId);
+        const chosen = (source?.documents ?? []).filter((document) =>
+          document.parents.some((parent) => selection.nodeIds.includes(parent)),
+        );
+        return { id: selection.id, ...sums(chosen) };
+      }),
+    };
   }
 
   async listNodes(

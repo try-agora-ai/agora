@@ -8,8 +8,10 @@ import type {
   SourceChild,
   SourceDocument,
   SourceRoot,
+  SourceStorage,
   SourceSync,
 } from "../../ports/library-sources.ts";
+import { ServiceUnavailableError } from "../../ports/service-unavailable.ts";
 import type { FakeLibraryIndex } from "./library-index.ts";
 
 type StoreFileInput = Parameters<LibrarySources["storeFile"]>[0];
@@ -43,6 +45,9 @@ export class FakeLibrarySources implements LibrarySources {
   /** #298: the cut and skipped documents of each Connection, each with the cursor that pages after it. */
   private readonly documents = new Map<string, Array<SourceDocument & { cursor: string }>>();
   private connectorsDown = false;
+  /** #1319: the attachments of the Rooms' messages, kept apart from the Library's files: their bytes by workspace. */
+  private readonly attachmentBytes = new Map<string, number[]>();
+  private storageDown = false;
   /** #316: the Connections whose removal reached the Connectors, once each. */
   readonly removedConnections: Array<Parameters<LibrarySources["removeConnection"]>[0]> = [];
   private readonly removedFiles = new Set<string>();
@@ -82,6 +87,38 @@ export class FakeLibrarySources implements LibrarySources {
       .filter((file) => !this.removedFiles.has(file.id))
       .reverse()
       .map((file) => this.toFile(file));
+  }
+
+  /** #1319: an attachment of a message, for the storage sums; its content does not matter here. */
+  addAttachment(workspaceId: string, sizeBytes: number): void {
+    this.attachmentBytes.set(workspaceId, [...(this.attachmentBytes.get(workspaceId) ?? []), sizeBytes]);
+  }
+
+  /** #1319: from now on `storageUsage` rejects as Connectors that are down; `true` brings them back. */
+  setStorageAnswering(answering: boolean): void {
+    this.storageDown = !answering;
+  }
+
+  async storageUsage(workspaceId: string, fileIds: string[]): Promise<SourceStorage> {
+    if (this.storageDown) throw new ServiceUnavailableError("connectors", "The Connectors did not answer");
+    const bySource = new Map<string, { files: number; fileBytes: number }>();
+    for (const file of this.files) {
+      if (file.workspaceId !== workspaceId || this.removedFiles.has(file.id)) continue;
+      const sum = bySource.get(file.dataSourceId) ?? { files: 0, fileBytes: 0 };
+      bySource.set(file.dataSourceId, { files: sum.files + 1, fileBytes: sum.fileBytes + file.sizeBytes });
+    }
+    const attachments = this.attachmentBytes.get(workspaceId) ?? [];
+    return {
+      dataSources: [...bySource]
+        .map(([dataSourceId, sum]) => ({ dataSourceId, ...sum }))
+        .sort((a, b) => a.dataSourceId.localeCompare(b.dataSourceId)),
+      attachments: { files: attachments.length, bytes: attachments.reduce((sum, bytes) => sum + bytes, 0) },
+      files: this.files
+        .filter(
+          (file) => file.workspaceId === workspaceId && fileIds.includes(file.id) && !this.removedFiles.has(file.id),
+        )
+        .map((file) => ({ fileId: file.id, sizeBytes: file.sizeBytes })),
+    };
   }
 
   async isFileListed(workspaceId: string, connectionId: string, fileId: string) {

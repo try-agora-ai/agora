@@ -404,6 +404,7 @@ export {
   type WorkspaceRunDetail,
 } from "./modules/runs/index.ts";
 export { addDomain, type DomainView, listDomains, removeDomain, verifyDomain } from "./modules/security/index.ts";
+export { takeStorageSnapshots } from "./modules/storage/index.ts";
 export type { AuthContext } from "./platform/auth-context.ts";
 export { systemClock } from "./platform/clock.ts";
 export { closeDb, createDb } from "./platform/db/create-db.ts";

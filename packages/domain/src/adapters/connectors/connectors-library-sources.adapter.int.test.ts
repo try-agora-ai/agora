@@ -570,3 +570,37 @@ it("asks the Connectors to remove a Connection or a file, and tells apart a file
     await nowhere.removeConnection({ workspaceId: WORKSPACE, connectionId: CONNECTION, dataSourceId: SOURCE }),
   ).toEqual({ ok: false, error: { code: "source_unavailable" } });
 });
+
+// fails if: #1319's storage sums are asked without the token, the prefixed workspace or the files, keep the
+// Connectors' prefixes, or Connectors that answer 503 pass as an empty workspace
+it("reads the storage of the workspace's files and attachments in the domain's ids, and rejects when they are down", async () => {
+  const connectors = await fakeConnectors({
+    "POST /v1/storage": {
+      status: 200,
+      body: {
+        data_sources: [{ data_source_id: `datasource_${SOURCE}`, files: 2, file_bytes: 30 }],
+        attachments: { files: 1, bytes: 7 },
+        files: [{ file_id: `file_${FILE}`, size_bytes: 10 }],
+      },
+    },
+  });
+  const down = await fakeConnectors({ "POST /v1/storage": { status: 503, body: { code: "unavailable" } } });
+  const sources = createConnectorsLibrarySources({ url: connectors.url, token: TOKEN });
+
+  const usage = await sources.storageUsage(WORKSPACE, [FILE]);
+  const refused = await createConnectorsLibrarySources({ url: down.url, token: TOKEN })
+    .storageUsage(WORKSPACE, [])
+    .catch((error: unknown) => error);
+
+  expect(usage).toEqual({
+    dataSources: [{ dataSourceId: SOURCE, files: 2, fileBytes: 30 }],
+    attachments: { files: 1, bytes: 7 },
+    files: [{ fileId: FILE, sizeBytes: 10 }],
+  });
+  expect(
+    connectors.received.map((request) => [request.method, request.url, request.authorization, request.json]),
+  ).toEqual([
+    ["POST", "/v1/storage", `Bearer ${TOKEN}`, { workspace_id: `workspace_${WORKSPACE}`, file_ids: [`file_${FILE}`] }],
+  ]);
+  expect(refused).toBeInstanceOf(ServiceUnavailableError);
+});
