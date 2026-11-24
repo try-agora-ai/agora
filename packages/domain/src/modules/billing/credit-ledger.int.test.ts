@@ -472,14 +472,19 @@ it("an adjustment key used with the opposite sign is refused, in either order", 
 });
 
 // fails if: a balance can grow past the point where its projection is no longer exact in a number (ADR-0146)
+// A thousand movements, one transaction each, reach the limit: seconds on an idle database, more under the full suite.
 it("a movement or a balance past the limit is refused", async () => {
   const { deps } = movableDeps();
   const acme = await workspace(deps);
-  for (let i = 0; i < 1_000; i += 100) {
-    const batch = Array.from({ length: 100 }, (_, j) =>
-      grantCredits(deps, acme, grant({ idempotencyKey: `g${i + j}`, amountMillicredits: 1_000_000_000_000 })),
+  // One at a time: every movement waits on the workspace's balance row, so sent together they would queue for the
+  // pool's connections past its timeout instead of for the lock.
+  for (let i = 0; i < 1_000; i++) {
+    const result = await grantCredits(
+      deps,
+      acme,
+      grant({ idempotencyKey: `g${i}`, amountMillicredits: 1_000_000_000_000 }),
     );
-    for (const result of await Promise.all(batch)) expect(result.ok).toBe(true);
+    expect(result.ok).toBe(true);
   }
 
   expect(await grantCredits(deps, acme, grant({ idempotencyKey: "one-more", amountMillicredits: 1 }))).toEqual({
@@ -504,7 +509,7 @@ it("a movement or a balance past the limit is refused", async () => {
   });
   expect(await balanceOf(deps, acme)).toMatchObject({ availableMillicredits: 1_000_000_000_000_000 });
   expect(await checkCreditBalances(deps)).toEqual({ checked: 1, diverged: 0 });
-});
+}, 60_000);
 
 // fails if: the nightly check skips a workspace whose projection row is gone while its ledger remains (ADR-0146)
 it("the nightly check logs a ledger whose balance row is missing", async () => {
