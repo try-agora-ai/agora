@@ -8,8 +8,11 @@ export type FakeGatewayAnswer =
   | { kind: "openai"; answer: FakeOpenAiAnswer }
   /** Anthropic's Messages API, streamed: a text reply. */
   | { kind: "anthropic"; text: string }
-  /** DeepSeek's Chat Completions, streamed: a text reply. */
-  | { kind: "deepseek"; text: string }
+  /**
+   * DeepSeek's Chat Completions, streamed: a text reply. #1302: with `reasoning`, the model's reasoning streamed first
+   * as `reasoning_content`, and its tokens counted in the output's as DeepSeek reports them.
+   */
+  | { kind: "deepseek"; text: string; reasoning?: { text: string; tokens: number } }
   /**
    * An error. With `upstreamStatus`, the provider's, which the gateway passes on with `x-antirion-upstream-status`;
    * without it, the gateway's own refusal (a key it does not know, a model it has no deployment of). `said` is the
@@ -102,7 +105,7 @@ export class FakeLlmGateway {
       response.end();
       return;
     }
-    const chunk = (delta: Record<string, unknown>, finish: string | null, usage?: Record<string, number>) =>
+    const chunk = (delta: Record<string, unknown>, finish: string | null, usage?: Record<string, unknown>) =>
       response.write(
         `data: ${JSON.stringify({
           id: "chatcmpl_fake",
@@ -113,8 +116,15 @@ export class FakeLlmGateway {
           ...(usage && { usage }),
         })}\n\n`,
       );
+    if (answer.reasoning) chunk({ role: "assistant", reasoning_content: answer.reasoning.text }, null);
     chunk({ role: "assistant", content: answer.text }, null);
-    chunk({}, "stop", { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 });
+    const reasoning = answer.reasoning?.tokens ?? 0;
+    chunk({}, "stop", {
+      prompt_tokens: 3,
+      completion_tokens: 2 + reasoning,
+      total_tokens: 5 + reasoning,
+      ...(answer.reasoning && { completion_tokens_details: { reasoning_tokens: reasoning } }),
+    });
     response.write("data: [DONE]\n\n");
     response.end();
   }
