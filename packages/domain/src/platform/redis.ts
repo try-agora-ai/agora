@@ -278,6 +278,9 @@ export function createRedis(options: CreateRedisOptions): Redis {
     async close() {
       const connection = await subscriber?.catch(() => undefined);
       if (connection?.isOpen) connection.destroy();
+      // #1356: destroyed while its socket is still being created, the client finishes connecting afterwards and that
+      // socket keeps the process alive; a short command closes before the first attempt ends, so it waits for it.
+      await firstAttempt;
       if (client.isOpen) client.destroy();
     },
   };
