@@ -37,13 +37,22 @@ export class FakeAgoraApi implements AgoraApi {
   /** #1339: each usage report taken, in order; `leaveForCredits` is its answer. */
   readonly usage: Array<{ callId: string } & MeetingGatewayUsageBody> = [];
   leaveForCredits = false;
+  /** #1339: how many of the next usage reports fail, as an API that restarts does. */
+  failUsage = 0;
+  /** #1339: runs as each state is told, before it is answered: a test moves its clock there, as a slow API would. */
+  whileReporting: (state: GatewayState) => void = () => undefined;
 
   async reportUsage(callId: string, usage: MeetingGatewayUsageBody) {
+    if (this.failUsage > 0) {
+      this.failUsage -= 1;
+      throw new Error("FakeAgoraApi: the API failed");
+    }
     this.usage.push({ callId, ...usage });
     return { leave: this.leaveForCredits };
   }
 
   async report(callId: string, state: GatewayState) {
+    this.whileReporting(state);
     this.reports.push({ callId, state });
     this.reported.resolve();
     this.reported = Promise.withResolvers<void>();

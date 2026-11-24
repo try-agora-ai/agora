@@ -1,5 +1,6 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { Logger } from "@agora/domain/logger";
 import { errorFields } from "@agora/domain/logger";
 import { asksToLeave, onlyBotsBesides } from "./meeting-rules.ts";
@@ -24,6 +25,10 @@ export type GatewayTimes = {
   /** How long the guest stays with only bots (or no one) before it leaves. */
   aloneMs: number;
 };
+
+/** #1339: how many times the last minutes of a meeting are sent, and the wait before each new try (times the try). */
+const FINAL_USAGE_ATTEMPTS = 3;
+const FINAL_USAGE_RETRY_MS = 1_000;
 
 /** Why the gateway went out of a meeting it was in. */
 type LeaveReason =
@@ -201,6 +206,8 @@ export function createGateway(deps: {
         await Promise.race([ended, roomClosed, untilAborted(quit.signal)]);
         const reason = leftFor() ?? "meeting_ended";
         await meeting.leave();
+        // #1339: out of the meeting now; what the API takes to hear it is not time in it.
+        minutes.stop(now());
         logger.info("meeting left", { callId, reason, ms: now() - startedAt });
         await report(reason === "notice_failed" ? "failed" : "left");
       } catch (error) {
@@ -228,12 +235,19 @@ export function createGateway(deps: {
         } else {
           logger.warn("meeting failed", { callId, ...errorFields(error) });
           await meeting?.leave().catch(() => undefined);
+          minutes.stop(now());
           await report("failed");
         }
       } finally {
         clearInterval(heartbeat);
         minutes.stop(now());
-        await sendUsage(true);
+        // #1339: the last minutes have no heartbeat after them: a report that fails is tried again a few times.
+        for (let attempt = 0; attempt < FINAL_USAGE_ATTEMPTS; attempt += 1) {
+          if (attempt > 0) await sleep(FINAL_USAGE_RETRY_MS * attempt);
+          await sendUsage(true);
+          if (unsent.length === 0) break;
+        }
+        if (unsent.length > 0) logger.warn("meeting usage lost", { callId, minutes: unsent.length });
         clearTimeout(ceiling);
         clearTimeout(lobbyTimer);
         stop.removeEventListener("abort", onStop);

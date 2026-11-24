@@ -475,6 +475,8 @@ it("takes the bridge's minutes of a call once, only with its token, and never fo
       leave: false,
     });
   }
+  // #1339: no minute at all is the bridge asking whether the agents must leave.
+  expect(await expectJson(await app.request(path, usage([])), 200, CallUsageResponse)).toEqual({ leave: false });
   const other = { ...minute, source: "call_session", participant: toPublicId("agent", theirs.agentId) };
   await expectJson(await app.request(path, usage([other])), 404, Problem);
   // Not a minute's start: refused before anything is written.

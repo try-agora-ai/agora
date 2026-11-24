@@ -109,3 +109,20 @@ it("takes the agents out of the call, and stops listening, when the API answers 
   expect(voice.sessions[0]?.closed).toBe(true);
   await scene.bridge.stop();
 });
+
+// fails if: a call that went quiet after running out of credits keeps its agents (and its listening) past the grace,
+// because the bridge only asks the API when it has a minute of use to send (#1339)
+it("asks the API once a minute even with nothing used, and takes the agents out when it says so", async () => {
+  const scene = bridgeWith(new FakeSpeechTranscriber());
+  scene.api.startCall(CALL, [ATLAS]);
+  await scene.bridge.reconcile();
+  await vi.waitFor(() => expect(scene.media.present()).toHaveLength(1));
+
+  scene.api.leave = true;
+  scene.advance(60_000);
+  await scene.bridge.reconcile();
+
+  await vi.waitFor(() => expect(scene.media.present()).toHaveLength(0));
+  expect(scene.api.usage).toEqual([{ callId: CALL, windows: [] }]);
+  await scene.bridge.stop();
+});

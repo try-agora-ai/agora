@@ -5,6 +5,12 @@ import type { CallMeter, MeteredMinute } from "./call-meter.ts";
 // #1339 (ADR-0153): sends a call's minutes to the API as they end. A report that fails keeps its minutes for the next
 // one: each minute has a key of its own on the API's side, so sending it again, or out of order, is written once.
 
+/**
+ * #1339: with no minute to send, the bridge still asks this often, with an empty report: a call gone quiet after running
+ * out of credits hears that its agents must leave.
+ */
+const ASK_EVERY_MS = 60_000;
+
 /** The most minutes one report carries; the rest go in the next one. */
 const MAX_MINUTES_PER_REPORT = 500;
 
@@ -26,9 +32,12 @@ export function createUsageReporter(deps: {
 }): UsageReporter {
   let waiting: MeteredMinute[] = [];
   let sending: Promise<void> | null = null;
+  let askedAt = deps.now();
 
-  async function send() {
-    while (waiting.length > 0) {
+  async function send(ask: boolean) {
+    let empty = ask;
+    while (waiting.length > 0 || empty) {
+      empty = false;
       const batch = waiting.slice(0, MAX_MINUTES_PER_REPORT);
       let answer: { leave: boolean } | null;
       try {
@@ -43,6 +52,7 @@ export function createUsageReporter(deps: {
         return;
       }
       waiting = waiting.slice(batch.length);
+      askedAt = deps.now();
       if (answer === null) {
         // The API no longer knows the call: there is nowhere to write its minutes.
         deps.logger.warn("call usage dropped", { callId: deps.callId, minutes: batch.length });
@@ -62,8 +72,9 @@ export function createUsageReporter(deps: {
       waiting.push(...deps.meter.take(deps.now(), all));
       // One report at a time: the next flush waits for the one under way, then sends what is left.
       while (sending !== null) await sending;
-      if (waiting.length === 0) return;
-      sending = send().finally(() => {
+      const ask = !all && waiting.length === 0 && deps.now() - askedAt >= ASK_EVERY_MS;
+      if (waiting.length === 0 && !ask) return;
+      sending = send(ask).finally(() => {
         sending = null;
       });
       await sending;

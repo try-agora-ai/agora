@@ -88,7 +88,7 @@ export const UsageMinute = z.iso
  * #1339 (ADR-0153): body of `POST /internal/call-bridge/calls/:callId/usage`: what the bridge measured in each minute of
  * the call, by use and participant: a person's speech transcribed (`user_…`, or `call_…` for an external meeting's one
  * track), an agent's reply said by the pipeline, or its speech-to-speech session open (`agent_…`). Ids and milliseconds
- * only. A minute sent again changes nothing.
+ * only. A minute sent again changes nothing; none at all is the bridge asking whether the agents must leave.
  */
 export const BridgeUsageBody = z.strictObject({
   windows: z
@@ -100,7 +100,7 @@ export const BridgeUsageBody = z.strictObject({
         ms: z.number().int().min(0).max(60_000),
       }),
     )
-    .min(1)
+    .min(0)
     .max(500),
 });
 export type BridgeUsageBody = z.infer<typeof BridgeUsageBody>;

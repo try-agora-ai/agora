@@ -250,3 +250,52 @@ it("reports its minutes in the meeting as they end and at the end, and leaves wh
   ]);
   expect(api.states()).toContain("left");
 });
+
+/** #1339: a gateway on a clock the test moves. */
+function clockedScene() {
+  const api = new FakeAgoraApi();
+  const browser = new FakeMeetingBrowser();
+  const clock = { at: Date.parse("2026-11-24T10:00:30.000Z") };
+  const gateway = createGateway({
+    api,
+    browser,
+    channel: new FakeCallChannel(),
+    logger: createJsonLogger({ write: () => undefined }),
+    now: () => clock.at,
+    times: { ...TIMES, reportMs: 60_000 },
+    profileRoot,
+  });
+  return { api, browser, clock, gateway };
+}
+
+// fails if: the gateway's last minute is lost when its report fails once at the end of the meeting (#1339)
+it("sends its last minute again when the report at the end fails once", async () => {
+  const { api, browser, clock, gateway } = clockedScene();
+  const attending = gateway.attend(assignment(), new AbortController().signal);
+  const meeting = await browser.inMeeting();
+  await vi.waitFor(() => expect(meeting.chats).toHaveLength(1));
+
+  clock.at += 5_000;
+  api.failUsage = 1;
+  meeting.finish();
+  await attending;
+
+  expect(api.usage.flatMap((one) => one.windows)).toEqual([{ windowStart: "2026-11-24T10:00:00.000Z", ms: 5_000 }]);
+});
+
+// fails if: the time the API takes to hear that the gateway left the meeting is billed as time in it (#1339)
+it("stops counting the meeting once it left it, however long the API takes to hear it", async () => {
+  const { api, browser, clock, gateway } = clockedScene();
+  const attending = gateway.attend(assignment(), new AbortController().signal);
+  const meeting = await browser.inMeeting();
+  await vi.waitFor(() => expect(meeting.chats).toHaveLength(1));
+  api.whileReporting = (state) => {
+    if (state === "left") clock.at += 20_000;
+  };
+
+  clock.at += 5_000;
+  meeting.finish();
+  await attending;
+
+  expect(api.usage.flatMap((one) => one.windows)).toEqual([{ windowStart: "2026-11-24T10:00:00.000Z", ms: 5_000 }]);
+});
