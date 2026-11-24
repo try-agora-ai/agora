@@ -54,6 +54,7 @@ const toAgentDto = (agent: AgentView, inviteDomain?: string): AgentResponse => (
   description: agent.description,
   instructions: agent.instructions,
   model: { id: agent.model.id, name: agent.model.name },
+  reasoningLevel: agent.reasoningLevel,
   version: agent.version,
   archived: agent.archived,
   createdBy: { id: toPublicId("user", agent.createdBy.id), name: agent.createdBy.name },

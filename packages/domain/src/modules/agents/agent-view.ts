@@ -2,6 +2,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import type { Tx } from "../../platform/db/tx.ts";
+import type { ReasoningLevel } from "../../ports/agent-runtime.ts";
 import { findPeopleNames } from "../identity/index.ts";
 import { canManageAgents, canSeeAgent, canSeeCollection } from "../policy/index.ts";
 import type { AgentCollections, WithAgentCollections } from "./agent-collections.ts";
@@ -20,6 +21,8 @@ export type AgentView = {
   description: string;
   instructions: string;
   model: { id: string; name: string };
+  /** #1302: how much the current version's model reasons before it answers. */
+  reasoningLevel: ReasoningLevel;
   version: number;
   archived: boolean;
   createdBy: Author;
@@ -161,6 +164,7 @@ export async function toAgentViews(
       description: record.current.description,
       instructions: record.current.instructions,
       model: modelOf(record.current),
+      reasoningLevel: record.current.reasoningLevel,
       version: record.current.number,
       archived: record.status === "archived",
       createdBy: author(record.createdBy),

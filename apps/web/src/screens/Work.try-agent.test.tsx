@@ -13,6 +13,7 @@ const SCOUT: AgentResponse = {
   description: "Finds sources",
   instructions: "Cite them.",
   model: { id: "gpt-5", name: "GPT-5" },
+  reasoningLevel: "low",
   version: 1,
   archived: false,
   createdBy: ADA,

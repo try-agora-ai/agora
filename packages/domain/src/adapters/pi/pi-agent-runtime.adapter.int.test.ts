@@ -161,6 +161,8 @@ describe("the pi agent runtime", () => {
       usage: {
         inputTokens: 1000,
         outputTokens: 500,
+        // #1302: OpenAI reports the reasoning part of the output, here none.
+        reasoningTokens: 0,
         cacheReadTokens: 200,
         cacheWriteTokens: 0,
         totalTokens: 1700,

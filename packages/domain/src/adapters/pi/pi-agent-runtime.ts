@@ -1,5 +1,5 @@
 import { Agent, type AgentMessage, type AgentTool as PiTool } from "@earendil-works/pi-agent-core";
-import { type AssistantMessage, createModels, Type, type UserMessage } from "@earendil-works/pi-ai";
+import { type AssistantMessage, clampThinkingLevel, createModels, Type, type UserMessage } from "@earendil-works/pi-ai";
 import { deepseekProvider } from "@earendil-works/pi-ai/providers/deepseek";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import {
@@ -147,7 +147,9 @@ const asksForTools = (message: AssistantMessage) => message.content.some((block)
 
 const usageOf = (message: AssistantMessage): AgentUsage => ({
   inputTokens: message.usage.input,
+  // pi's `output` already counts the reasoning tokens, its `reasoning` a part of them (#1302).
   outputTokens: message.usage.output,
+  ...(message.usage.reasoning !== undefined && { reasoningTokens: message.usage.reasoning }),
   cacheReadTokens: message.usage.cacheRead,
   cacheWriteTokens: message.usage.cacheWrite,
   totalTokens: message.usage.totalTokens,
@@ -553,6 +555,9 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
         initialState: {
           systemPrompt: input.systemPrompt,
           model,
+          // #1302: pi turns the level into each API's own field; a model that cannot reason, or not at this level, gets
+          // the nearest level it can (pi's Anthropic client would send thinking to any model it is asked to).
+          thinkingLevel: clampThinkingLevel(model, input.reasoningLevel ?? "off"),
           tools: [
             ...(input.tools ?? []).map((tool) =>
               piToolOf(tool, input.signal, (toolCallId) => {
@@ -740,6 +745,9 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
       const usage = assistants.map(usageOf).reduce((total, call) => ({
         inputTokens: total.inputTokens + call.inputTokens,
         outputTokens: total.outputTokens + call.outputTokens,
+        ...((total.reasoningTokens ?? call.reasoningTokens) !== undefined && {
+          reasoningTokens: (total.reasoningTokens ?? 0) + (call.reasoningTokens ?? 0),
+        }),
         cacheReadTokens: total.cacheReadTokens + call.cacheReadTokens,
         cacheWriteTokens: total.cacheWriteTokens + call.cacheWriteTokens,
         totalTokens: total.totalTokens + call.totalTokens,

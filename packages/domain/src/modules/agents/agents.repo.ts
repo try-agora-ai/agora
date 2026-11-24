@@ -4,6 +4,7 @@ import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { mustExist } from "../../platform/must-exist.ts";
+import type { ReasoningLevel } from "../../ports/agent-runtime.ts";
 import { agent, agentVersion, modelSetting } from "./agents.schema.ts";
 
 type AgentStatus = "active" | "archived";
@@ -17,6 +18,19 @@ const asModelAccess = (access: string | null): ModelAccess | null => {
   throw new Error(`agent_version.model_access has an unknown value: ${access}`);
 };
 
+const asReasoningLevel = (level: string): ReasoningLevel => {
+  // The check constraint on agent_version.reasoning_level allows only these four.
+  if (level === "off" || level === "low" || level === "medium" || level === "high") return level;
+  throw new Error(`agent_version.reasoning_level has an unknown value: ${level}`);
+};
+
+/** The columns of a version as the database has them, read into a record. */
+const asVersion = <Row extends { modelAccess: string | null; reasoningLevel: string }>(row: Row) => ({
+  ...row,
+  modelAccess: asModelAccess(row.modelAccess),
+  reasoningLevel: asReasoningLevel(row.reasoningLevel),
+});
+
 /** The configuration an agent had at one version (glossary: agent version). */
 export type AgentVersionRecord = {
   id: string;
@@ -27,6 +41,8 @@ export type AgentVersionRecord = {
   model: string;
   /** #1292: by API key or by the subscription; `null` before #1292 (`agent_version.model_access`). */
   modelAccess: ModelAccess | null;
+  /** #1302: how much the model reasons; `low` for a version written before #1302. */
+  reasoningLevel: ReasoningLevel;
   createdBy: string;
 };
 
@@ -48,6 +64,8 @@ export type AgentFields = {
   model: string;
   /** #1292: how the model is reached; left out, `null`, the rule of the versions written before #1292. */
   modelAccess?: ModelAccess | null | undefined;
+  /** #1302: left out, `low` on a new version; an edit fills in the agent's own before it is written. */
+  reasoningLevel?: ReasoningLevel | undefined;
   /**
    * #384: the Tools of the workspace the agent may use (P8). Left out, a new agent has none and an edit keeps the ones
    * the agent has; an empty list takes them all away. Written by `AgentTools`, not with the version's row.
@@ -73,6 +91,7 @@ const versionColumns = {
   instructions: agentVersion.instructions,
   model: agentVersion.model,
   modelAccess: agentVersion.modelAccess,
+  reasoningLevel: agentVersion.reasoningLevel,
   createdBy: agentVersion.createdBy,
 };
 
@@ -91,13 +110,11 @@ const toRecord = (row: {
   name: string;
   status: string;
   createdBy: string;
-  current: Omit<AgentVersionRecord, "modelAccess"> & { modelAccess: string | null };
-}) =>
-  ({
-    ...row,
-    status: asStatus(row.status),
-    current: { ...row.current, modelAccess: asModelAccess(row.current.modelAccess) },
-  }) satisfies AgentRecord;
+  current: Omit<AgentVersionRecord, "modelAccess" | "reasoningLevel"> & {
+    modelAccess: string | null;
+    reasoningLevel: string;
+  };
+}) => ({ ...row, status: asStatus(row.status), current: asVersion(row.current) }) satisfies AgentRecord;
 
 const withCurrentVersion = (db: Db | Tx) =>
   db
@@ -228,7 +245,7 @@ export async function findAgentVersion(
       ),
     )
     .limit(1);
-  return row && { ...row, modelAccess: asModelAccess(row.modelAccess) };
+  return row && asVersion(row);
 }
 
 /** Whether an active agent of the caller's workspace, other than `exceptAgentId`, has this name in any case. */
@@ -346,7 +363,7 @@ export async function findAgentVersionById(
     .from(agentVersion)
     .where(and(inWorkspace(agentVersion.workspaceId, auth), eq(agentVersion.id, versionId)))
     .limit(1);
-  return row && { ...row, modelAccess: asModelAccess(row.modelAccess) };
+  return row && asVersion(row);
 }
 
 /** ADR-0086: database uniqueness serializes the first Metis requests from different conversations. */

@@ -45,7 +45,9 @@ const unchanged = (current: AgentVersionRecord, fields: AgentFields, catalog: Su
   current.name === fields.name &&
   current.description === fields.description &&
   current.instructions === fields.instructions &&
-  choiceOfVersion(current, catalog) === fields.model;
+  choiceOfVersion(current, catalog) === fields.model &&
+  // #1302: an edit that leaves the level out keeps the agent's.
+  current.reasoningLevel === (fields.reasoningLevel ?? current.reasoningLevel);
 
 /**
  * The creator, while still allowed, or an Owner saves the agent's fields (#16). A change writes a new version and
@@ -119,7 +121,11 @@ export async function editAgent(
       const versionId = uuidv7(now);
       const version = agent.current.number + 1;
       // #1292: the version keeps the provider's id and how it is reached, out of the catalog's choice.
-      const stored = { ...fields, ...modelOfChoice(fields.model) };
+      const stored = {
+        ...fields,
+        ...modelOfChoice(fields.model),
+        reasoningLevel: fields.reasoningLevel ?? agent.current.reasoningLevel,
+      };
       await insertVersion(tx, auth, { agentId, versionId, number: version, fields: stored, now });
       await deps.agentTools.giveVersionTools(tx, auth, { agentId, versionId, toolIds: tools.value, now });
       await deps.agentSkills.giveVersionSkills(tx, auth, { agentId, versionId, skillIds: skills.value, now });

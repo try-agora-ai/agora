@@ -8,6 +8,7 @@ import {
   type CollectionListResponse,
   type DataSourceListResponse,
   type ModelListResponse,
+  type ReasoningLevel,
 } from "@agora/contracts";
 import { Bot, ChevronDown, MessageSquare } from "lucide-react";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
@@ -83,7 +84,7 @@ type AgentSuggestion = AgentAssistResponse["suggestions"][number];
 
 // The text fields; the Tools (#390), the Skills (#645) and the Collections (#756) are picked in Capabilities and
 // knowledge (#740).
-type AgentField = Exclude<keyof AgentBody, "toolIds" | "skillIds" | "collectionIds">;
+type AgentField = Exclude<keyof AgentBody, "toolIds" | "skillIds" | "collectionIds" | "reasoningLevel">;
 type Draft = Record<AgentField, string>;
 
 const FIELDS: readonly AgentField[] = ["name", "description", "instructions", "model"];
@@ -92,6 +93,15 @@ const draftOf = (agent: AgentResponse | null): Draft =>
   agent === null
     ? { name: "", description: "", instructions: "", model: "" }
     : { name: agent.name, description: agent.description, instructions: agent.instructions, model: agent.model.id };
+
+/** #1302: the reasoning levels as the picker names them, in the contract's order. */
+const REASONING_LEVELS: ReadonlyArray<{ value: ReasoningLevel; name: string }> = [
+  { value: "off", name: "Off" },
+  { value: "low", name: "Low" },
+  { value: "medium", name: "Medium" },
+  { value: "high", name: "High" },
+];
+const reasoningName = (level: ReasoningLevel) => REASONING_LEVELS.find((each) => each.value === level)?.name ?? level;
 
 // The limit of the contract, so the hint and the API never disagree.
 const DESCRIPTION_MAX = AgentBody.shape.description.maxLength ?? 160;
@@ -172,6 +182,10 @@ function BuilderForm({
   const initial = agent === null ? { ...draftOf(null), model: defaultModel } : draftOf(agent);
   const initialTools = agent?.tools.map((tool) => tool.id) ?? [];
   const [draft, setDraft] = useState<Draft>(initial);
+  // #1302: a new agent starts at the API's default, `low`.
+  const initialReasoning = agent?.reasoningLevel ?? "low";
+  const [reasoningLevel, setReasoningLevel] = useState<ReasoningLevel>(initialReasoning);
+  const reasoningChanged = reasoningLevel !== initialReasoning;
   const [toolIds, setToolIds] = useState<string[]>(initialTools);
   const initialSkills = agent?.skills.map((skill) => skill.id) ?? [];
   const [skillIds, setSkillIds] = useState<string[]>(initialSkills);
@@ -223,7 +237,11 @@ function BuilderForm({
     collectionIds.some((collectionId) => !initialCollections.includes(collectionId));
   // The API keeps the fields trimmed, so the saved ones need no trimming.
   const dirty =
-    FIELDS.some((key) => draft[key].trim() !== initial[key]) || toolsChanged || skillsChanged || collectionsChanged;
+    FIELDS.some((key) => draft[key].trim() !== initial[key]) ||
+    reasoningChanged ||
+    toolsChanged ||
+    skillsChanged ||
+    collectionsChanged;
   // ADR-0082: who does not read every Collection the agent knows cannot save it.
   const locked = agent !== null && agent.hiddenCollectionCount > 0;
 
@@ -445,6 +463,8 @@ function BuilderForm({
     // #645: the Skills likewise.
     const checked = AgentBody.safeParse({
       ...draft,
+      // #1302: left out, the API keeps the agent's level (a new agent's is `low`).
+      ...(reasoningChanged && { reasoningLevel }),
       ...(toolsChanged && { toolIds }),
       ...(skillsChanged && { skillIds }),
       // #756: the Collections likewise.
@@ -510,6 +530,14 @@ function BuilderForm({
           ...(draft.model === initial.model
             ? []
             : [{ label: "Model", detail: `${modelName(initial.model)} → ${modelName(draft.model)}` }]),
+          ...(reasoningChanged
+            ? [
+                {
+                  label: "Reasoning",
+                  detail: `${reasoningName(initialReasoning)} → ${reasoningName(reasoningLevel)}`,
+                },
+              ]
+            : []),
           ...selectionChange("Tools", initialTools, toolIds, toolName),
           ...selectionChange("Skills", initialSkills, skillIds, skillName),
           ...selectionChange("Knowledge", initialCollections, collectionIds, collectionName),
@@ -675,6 +703,38 @@ function BuilderForm({
                     <LoadError message={modelsError} pending={modelReading.pending} onRetry={modelReading.retry} />
                   )}
                 </Field>
+                <Field className="gap-2">
+                  <FieldLabel htmlFor="agent-reasoning" className="text-13 leading-5 font-medium">
+                    Reasoning
+                  </FieldLabel>
+                  <div className="relative">
+                    <select
+                      id="agent-reasoning"
+                      aria-describedby="agent-reasoning-hint"
+                      value={reasoningLevel}
+                      disabled={submitting}
+                      onChange={(event) => {
+                        const chosen = REASONING_LEVELS.find((each) => each.value === event.target.value);
+                        if (chosen) setReasoningLevel(chosen.value);
+                      }}
+                      className="h-10 w-full appearance-none rounded-lg border border-input bg-transparent pr-9 pl-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                    >
+                      {REASONING_LEVELS.map((each) => (
+                        <option key={each.value} value={each.value} className="text-foreground">
+                          {each.name}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      aria-hidden
+                      className="pointer-events-none absolute top-3 right-3 size-4 text-muted-foreground"
+                    />
+                  </div>
+                  <FieldDescription id="agent-reasoning-hint" className="text-xs leading-normal">
+                    How much the model thinks before it answers. More is slower and costs more; a model that cannot
+                    reason at this level uses the nearest one it can.
+                  </FieldDescription>
+                </Field>
               </section>
               <CapabilitiesBlock
                 tools={tools}
@@ -734,6 +794,7 @@ function BuilderForm({
                 ["Description", draft.description.trim() || "None"],
                 ["Instructions", draft.instructions.trim()],
                 ["Model", modelName(draft.model)],
+                ["Reasoning", reasoningName(reasoningLevel)],
                 ["Tools", toolIds.map(toolName).join(", ") || "None"],
                 ["Skills", skillIds.map(skillName).join(", ") || "None"],
                 ["Knowledge", collectionIds.map(collectionName).join(", ") || "None"],
