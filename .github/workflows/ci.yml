@@ -54,9 +54,11 @@ jobs:
           package-manager-cache: false
       - id: plan
         run: node scripts/ci-matrix.mjs
-      # #1090, ADR-0015: the job fails past its budget, measured from its start; the output names the slow steps. The
-      # name carries the budget, which the last job reads to hold the whole job to it.
+      # #1090, ADR-0015: the output names the slow steps, and the name carries the budget, which the last job reads to
+      # hold the whole job to it. #1362: unlike the other jobs, a Plan past its budget does not fail here, since every
+      # test job waits for it and would be skipped; the last job fails the run instead, after the tests ran.
       - name: Time budget (1 min)
+        continue-on-error: true
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/ci-budget.mjs 1

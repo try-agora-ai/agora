@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { budgetReport, OWN_JOB_WAIT_MS, ownJob, runReport, waitForOwnJob } from "./ci-budget.mjs";
+import { budgetReport, main, OWN_JOB_WAIT_MS, ownJob, runReport, waitForOwnJob } from "./ci-budget.mjs";
 
 const step = (name, started, completed) => ({
   name,
@@ -133,6 +133,73 @@ test("the limit covers the reads: a read that hangs is cut at the deadline and a
   assert.equal(hangs.signals.at(-1).aborted, true);
 });
 
+/** The script's entry point with the API, the clock and the job summary in memory. */
+async function runMain(args, readJobs) {
+  const out = [];
+  const summary = [];
+  const code = await main(args, {
+    readJobs,
+    runnerName: job.runner_name,
+    now: () => new Date("2026-11-18T10:02:21Z"),
+    log: (line) => out.push(line),
+    summary: (text) => summary.push(text),
+    wait: { timeoutMs: 200, pauseMs: 20 },
+  });
+  return { code, out: out.join("\n"), summary: summary.join("") };
+}
+
+// fails if: a job the API does not list in time fails the CI (#1362: the Plan job failed and every test job was
+// skipped), or the unmeasured time goes by without a warning in the job's summary
+test("an unmeasured job passes with a warning in its summary", async () => {
+  const { code, out, summary } = await runMain(["2"], api([]).readJobs);
+  assert.equal(code, 0);
+  assert.match(out, /^::warning title=Time budget not measured::the Actions API did not list this job/m);
+  assert.match(summary, /^> \[!WARNING\]\n> The time budget was not measured: the Actions API did not list this job/);
+});
+
+// fails if: an API that answers with an error fails the job instead of leaving it unmeasured
+test("a job whose jobs are unreadable passes with a warning", async () => {
+  const broken = () => Promise.reject(new Error("the jobs of the run are unreadable: 502 Bad Gateway"));
+  const { code, out, summary } = await runMain(["2"], broken);
+  assert.equal(code, 0);
+  assert.match(out, /^::warning title=Time budget not measured::the jobs of the run are unreadable: 502 Bad Gateway/m);
+  assert.match(summary, /the jobs of the run are unreadable: 502 Bad Gateway/);
+});
+
+// fails if: the change that tolerates an unmeasured job also lets a measured job past its budget pass
+test("a measured job past its budget still fails, and one within it passes", async () => {
+  const over = await runMain(["2"], api([job]).readJobs);
+  assert.equal(over.code, 1);
+  assert.match(over.out, /^The job took 141 s, over its budget of 120 s \(2 min\)\.$/m);
+  assert.equal(over.summary, "");
+  assert.equal((await runMain(["3"], api([job]).readJobs)).code, 0);
+});
+
+// fails if: the run's last job fails when the API does not answer, or passes a job that took longer than its budget
+test("the run's check passes with a warning when the jobs are unreadable, and still fails a job past its budget", async () => {
+  const broken = () => Promise.reject(new Error("the jobs of the run are unreadable: 502 Bad Gateway"));
+  const unread = await runMain(["--run"], broken);
+  assert.equal(unread.code, 0);
+  assert.match(
+    unread.summary,
+    /The time budgets were not measured: the jobs of the run are unreadable: 502 Bad Gateway/,
+  );
+  const rust = finished("Rust (fmt, clippy and tests)", 3, "00:00", "03:05");
+  assert.equal((await runMain(["--run"], () => Promise.resolve([rust]))).code, 1);
+});
+
+// fails if: a read of the run's jobs that hangs holds the last job until its one-minute timeout fails the run
+test("the run's check gives up on a read that hangs, with a warning", async () => {
+  const hangs = api(null);
+  const { code, summary } = await runMain(["--run"], hangs.readJobs);
+  assert.equal(code, 0);
+  assert.equal(
+    summary,
+    "> [!WARNING]\n> The time budgets were not measured: the Actions API did not return the jobs of the run within 0.2 s.\n",
+  );
+  assert.equal(hangs.signals.at(-1).aborted, true);
+});
+
 // fails if: the default wait outgrows a static job's whole budget of one minute
 test("the default wait stays well inside a static job's budget", () => {
   assert.ok(OWN_JOB_WAIT_MS > 0 && OWN_JOB_WAIT_MS <= 30_000, `the step waits ${OWN_JOB_WAIT_MS} ms`);
@@ -181,4 +248,14 @@ test("every job of the merge gate ends with its time budget, and the run checks 
     budgets: "run",
   });
   assert.deepEqual(workflowBudgets("pr-format.yml"), { "pr-format": "1", budgets: "run" });
+});
+
+// fails if: the Plan job's own budget step can fail it, so a slow or unmeasured Plan skips every test job (#1362); its
+// budget stays held by the run's last job, which reads the Plan job's whole duration
+test("the Plan job's budget step never holds back the test jobs", () => {
+  const workflow = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
+  const plan = workflow.slice(workflow.indexOf("\n  plan:\n"), workflow.indexOf("\n  checks:\n"));
+  const step = plan.slice(plan.indexOf("      - name: Time budget (1 min)\n"));
+  assert.match(step, /^ {8}continue-on-error: true$/m, "the Plan job fails when its budget step does");
+  assert.match(workflow, /^ {4}needs: \[plan, /m, "the run's last job does not measure the Plan job");
 });
