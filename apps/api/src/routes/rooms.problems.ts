@@ -4,6 +4,7 @@ import type {
   addRoomMember,
   archiveRoomStoppingRuns,
   changeMemberRole,
+  changeRoomTurnTaking,
   decideApproval,
   dismissRun,
   joinRoom,
@@ -438,6 +439,27 @@ export function stopRunProblem(error: StopRunError): ProblemInput<404 | 403 | 40
       };
     case "event_id_conflict":
       return EVENT_ID_CONFLICT;
+    default:
+      return assertNever(error);
+  }
+}
+
+type TurnTakingError = Extract<Awaited<ReturnType<typeof changeRoomTurnTaking>>, { ok: false }>["error"];
+
+/** #1328: why the switch of the Room's turn-taking was refused. */
+export function turnTakingProblem(error: TurnTakingError): ProblemInput<403 | 404 | 409> {
+  switch (error.code) {
+    case "room_not_found":
+      return NOT_FOUND;
+    case "not_room_admin":
+      return {
+        status: 403,
+        code: "forbidden",
+        title: "Forbidden",
+        detail: "Only admins of the Room can change how its agents join the conversation.",
+      };
+    case "room_archived":
+      return ROOM_ARCHIVED;
     default:
       return assertNever(error);
   }

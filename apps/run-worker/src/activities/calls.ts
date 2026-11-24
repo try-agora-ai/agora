@@ -18,7 +18,10 @@ type CallActivities = {
 };
 
 export function createCallActivities(
-  deps: Pick<ActivityDeps, "db" | "redis" | "clock" | "logger" | "runLauncher" | "messageAttachments" | "calls">,
+  deps: Pick<
+    ActivityDeps,
+    "db" | "redis" | "clock" | "logger" | "runLauncher" | "messageAttachments" | "calls" | "turnJudge"
+  >,
 ): CallActivities {
   return {
     async writeCallNotes(input: CallSessionStart) {

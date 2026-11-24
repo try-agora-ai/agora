@@ -8,6 +8,7 @@ export {
   countActiveAgents,
   dangerouslyFindAgentsByIdSuffix,
   findActiveAgentIdByName,
+  findAgentDescriptions,
   findAgentIdsNamed,
   findAgentRecord,
   findAgentSummaries,

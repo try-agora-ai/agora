@@ -17,7 +17,6 @@ export { FakeAgentRuntime } from "./fakes/agent-runtime.ts";
 export { FakeOpenAiResponses } from "./fakes/openai-responses.ts";
 export { FakeOutputChecker } from "./fakes/output-checker.ts";
 export { FAKE_PAYMENT_SIGNATURE, FakePaymentProvider } from "./fakes/payment-provider.ts";
-export { FakeProactivityClassifier } from "./fakes/proactivity-classifier.ts";
 export { FakeRoutineScheduler } from "./fakes/routine-scheduler.ts";
 export { FakeRunLauncher } from "./fakes/run-launcher.ts";
 export { setCreationRule } from "./governance.ts";
