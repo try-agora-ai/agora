@@ -28,8 +28,8 @@ const ACTIVE: BillingOverviewResponse = {
   credits: {
     availableMillicredits: 7_500_000,
     reservedMillicredits: 5_000,
-    grantedMillicredits: 10_000_000,
-    usedMillicredits: 2_500_000,
+    cycleGrantedMillicredits: 10_000_000,
+    cycleUsedMillicredits: 2_500_000,
   },
   grants: [
     {
@@ -45,7 +45,7 @@ const ACTIVE: BillingOverviewResponse = {
     indexedChunks: 4_210,
     indexedChunksLimit: 100_000,
   },
-  payments: { customer: true, plans: [...PLANS] },
+  payments: { customer: true, subscribedPlan: "starter", plans: [...PLANS] },
 };
 
 const INTERNAL: BillingOverviewResponse = {
@@ -53,7 +53,7 @@ const INTERNAL: BillingOverviewResponse = {
   status: "active",
   cycle: null,
   pastDueSince: null,
-  credits: { availableMillicredits: 0, reservedMillicredits: 0, grantedMillicredits: 0, usedMillicredits: 0 },
+  credits: { availableMillicredits: 0, reservedMillicredits: 0, cycleGrantedMillicredits: 0, cycleUsedMillicredits: 0 },
   grants: [],
   storage: { storedFileBytes: 0, storedFileBytesLimit: null, indexedChunks: 0, indexedChunksLimit: null },
   payments: null,
@@ -90,7 +90,7 @@ it("an active plan shows the cycle, the credits, the grants, the storage and the
 
   expect(plan).toHaveTextContent("PlanActiveStarterCurrent cycle: Jan 10 to Feb 10");
   expect(region("Credits available")).toHaveTextContent(
-    "Credits available7,5005 credits held by agents at workUsed of the credits in force2,500 of 10,000 credits",
+    "Credits available7,5005 credits held by agents at workUsed of this cycle's credits2,500 of 10,000 credits",
   );
   expect(
     within(screen.getByRole("list", { name: "Credit grants" }))
@@ -128,7 +128,7 @@ it("a workspace on Trial subscribes to a plan through the checkout", async () =>
     ...ACTIVE,
     plan: "trial",
     status: "trial",
-    payments: { customer: false, plans: [...PLANS] },
+    payments: { customer: false, subscribedPlan: null, plans: [...PLANS] },
   };
   const { visited } = renderBilling({
     "/api/billing": ok(trial),
@@ -141,6 +141,18 @@ it("a workspace on Trial subscribes to a plan through the checkout", async () =>
   fireEvent.click(screen.getByRole("button", { name: "Subscribe to Scale" }));
 
   await vi.waitFor(() => expect(visited).toEqual(["https://checkout.fake/c/1"]));
+});
+
+// fails if: a customer kept from a checkout left halfway reads as a subscription, so the Owner, on a paid plan the
+// operator set, is offered only a plan change the API refuses instead of the checkout
+it("a paid plan without a live subscription offers the checkout, and the portal for the customer", async () => {
+  renderBilling({
+    "/api/billing": ok({ ...ACTIVE, payments: { customer: true, subscribedPlan: null, plans: [...PLANS] } }),
+  });
+
+  expect(await screen.findByRole("heading", { name: "Subscribe to a plan" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Subscribe to Starter" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Manage payment and invoices" })).toBeVisible();
 });
 
 // fails if: a past-due plan does not warn since when, or a held one does not say agents stopped (ADR-0152)
@@ -156,7 +168,9 @@ it.each([
 
 // fails if: a canceled plan is offered its own plan as current, or does not say until when the credits last
 it("a canceled plan says until when the credits last, and offers to subscribe again", async () => {
-  renderBilling({ "/api/billing": ok({ ...ACTIVE, status: "canceled" }) });
+  renderBilling({
+    "/api/billing": ok({ ...ACTIVE, status: "canceled", payments: { ...ACTIVE.payments, subscribedPlan: null } }),
+  });
 
   expect(
     await screen.findByText("The subscription was canceled. The credits already paid for last until Feb 10."),

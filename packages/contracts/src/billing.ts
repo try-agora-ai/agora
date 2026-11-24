@@ -52,9 +52,9 @@ export const BillingOverviewResponse = z.strictObject({
     availableMillicredits: Millicredits,
     /** What the open Runs hold, already out of the available balance. */
     reservedMillicredits: Millicredits.nonnegative(),
-    /** What the grants in force gave, and how much of it was spent or is held. */
-    grantedMillicredits: Millicredits.nonnegative(),
-    usedMillicredits: Millicredits,
+    /** The cycle's pool: what the plan's grants of the cycle gave, and how much of it was spent or is held. */
+    cycleGrantedMillicredits: Millicredits.nonnegative(),
+    cycleUsedMillicredits: Millicredits,
   }),
   /** The grants not expired yet, in the order credits are spent. */
   grants: z.array(
@@ -73,12 +73,14 @@ export const BillingOverviewResponse = z.strictObject({
     indexedChunksLimit: z.number().int().positive().nullable(),
   }),
   /**
-   * The payment provider, when the server has one: the plans sold by checkout and whether the workspace already has
-   * a customer (the portal needs one). `null`: no checkout nor portal, the operator sets the plan.
+   * The payment provider, when the server has one: the plans sold by checkout, whether the workspace already has a
+   * customer (the portal needs one) and the plan of its live subscription, if any (a plan change needs one). `null`:
+   * no checkout nor portal, the operator sets the plan.
    */
   payments: z
     .strictObject({
       customer: z.boolean(),
+      subscribedPlan: PaidPlanName.nullable(),
       plans: z.array(
         z.strictObject({
           plan: PaidPlanName,

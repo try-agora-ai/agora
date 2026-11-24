@@ -32,7 +32,12 @@ it("a workspace without a plan reads as the internal plan, with no credits and n
       cycleStartedAt: null,
       cycleEndsAt: null,
       pastDueSince: null,
-      credits: { availableMillicredits: 0, reservedMillicredits: 0, grantedMillicredits: 0, usedMillicredits: 0 },
+      credits: {
+        availableMillicredits: 0,
+        reservedMillicredits: 0,
+        cycleGrantedMillicredits: 0,
+        cycleUsedMillicredits: 0,
+      },
       grants: [],
       storage: { storedFileBytes: 0, storedFileBytesLimit: null, indexedChunks: 0, indexedChunksLimit: null },
       payments: null,
@@ -79,8 +84,8 @@ it("an Owner on a plan sees the cycle, the balance, the grants in force and the 
       credits: {
         availableMillicredits: 10_002_500,
         reservedMillicredits: 0,
-        grantedMillicredits: 10_000_000,
-        usedMillicredits: 0,
+        cycleGrantedMillicredits: 10_000_000,
+        cycleUsedMillicredits: 0,
       },
       grants: [
         {
@@ -96,8 +101,8 @@ it("an Owner on a plan sees the cycle, the balance, the grants in force and the 
   });
 });
 
-// fails if: the used credits leave out a debit taken from the plan's grant
-it("the credits spent from the plan's grant show as used, and the rest is the balance", async () => {
+// fails if: the cycle's pool leaves out a debit taken from the plan's grant, or counts a top-up as part of it
+it("the credits spent from the plan's grant show as used of the cycle, and a top-up stays out of the pool", async () => {
   const deps = makeTestDeps({ clock: { now: () => NOW } });
   const { auth } = await ownerOfNewWorkspace(deps, ada);
   await setWorkspacePlan(deps, auth, { plan: "starter", ...byOperator });
@@ -107,21 +112,34 @@ it("the credits spent from the plan's grant show as used, and the rest is the ba
     actor: "operator:test",
     idempotencyKey: "spent",
   });
+  await grantCredits(deps, auth, {
+    kind: "top_up",
+    amountMillicredits: 500_000,
+    expiresAt: null,
+    source: "operator",
+    actor: "operator:test",
+    idempotencyKey: "top-up",
+  });
 
   const overview = await getBillingOverview(deps, auth);
 
   expect(overview.ok && overview.value.credits).toEqual({
-    availableMillicredits: 7_500_000,
+    availableMillicredits: 8_000_000,
     reservedMillicredits: 0,
-    grantedMillicredits: 10_000_000,
-    usedMillicredits: 2_500_000,
+    cycleGrantedMillicredits: 10_000_000,
+    cycleUsedMillicredits: 2_500_000,
   });
-  expect(overview.ok && overview.value.grants.map((grant) => grant.remainingMillicredits)).toEqual([7_500_000]);
+  expect(overview.ok && overview.value.grants.map((grant) => [grant.kind, grant.remainingMillicredits])).toEqual([
+    ["plan_monthly", 7_500_000],
+    ["top_up", 500_000],
+  ]);
 });
 
-// fails if: with a payment provider, the plans it sells or whether the workspace has a customer are not told
-it("with a payment provider, the Owner is told the plans sold and whether the workspace has a customer", async () => {
-  const deps = makeTestDeps({ clock: { now: () => NOW }, payments: new FakePaymentProvider() });
+// fails if: with a payment provider, the plans it sells, whether the workspace has a customer, or the plan of its live
+// subscription are not told; a customer kept from a checkout left halfway must not read as a subscription
+it("with a payment provider, the Owner is told the plans sold, the customer and the live subscription's plan", async () => {
+  const payments = new FakePaymentProvider();
+  const deps = makeTestDeps({ clock: { now: () => NOW }, payments });
   const { auth } = await ownerOfNewWorkspace(deps, ada);
   const plans = [
     { plan: "starter", monthlyPriceUsdCents: 10_000, credits: 10_000 },
@@ -135,10 +153,19 @@ it("with a payment provider, the Owner is told the plans sold and whether the wo
     successUrl: "http://web.test/s",
     cancelUrl: "http://web.test/c",
   });
-  const after = await getBillingOverview(deps, auth);
+  const abandoned = await getBillingOverview(deps, auth);
+  payments.subscriptions.set("sub_1", {
+    subscriptionId: "sub_1",
+    customerId: "cus_fake_1",
+    plan: "growth",
+    live: true,
+    endedAt: null,
+  });
+  const subscribed = await getBillingOverview(deps, auth);
 
-  expect(before.ok && before.value.payments).toEqual({ customer: false, plans });
-  expect(after.ok && after.value.payments).toEqual({ customer: true, plans });
+  expect(before.ok && before.value.payments).toEqual({ customer: false, subscribedPlan: null, plans });
+  expect(abandoned.ok && abandoned.value.payments).toEqual({ customer: true, subscribedPlan: null, plans });
+  expect(subscribed.ok && subscribed.value.payments).toEqual({ customer: true, subscribedPlan: "growth", plans });
 });
 
 // fails if: a Manager or a member reads billing, or a workspace reads another's balance

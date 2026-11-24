@@ -116,7 +116,7 @@ export function WorkspaceBilling({
     <div className="flex h-svh flex-col gap-6 overflow-y-auto px-4 pt-12 pb-8 sm:px-7">
       <LibraryHeading
         title="Billing"
-        description={`The plan of ${workspaceName}, its credits and its storage. Agents spend credits as they work; 1 credit is $0.01 of model use on the Starter plan.`}
+        description={`The plan of ${workspaceName}, its credits and its storage. Agents spend credits as they work, by what each call to a model costs.`}
       />
       {banner}
       {checkoutOutcome === "success" && (
@@ -261,12 +261,12 @@ function Credits({ overview }: { overview: Overview }) {
           </span>
         )}
       </div>
-      {credits.grantedMillicredits > 0 && (
+      {credits.cycleGrantedMillicredits > 0 && (
         <Meter
-          label="Used of the credits in force"
-          used={credits.usedMillicredits}
-          of={credits.grantedMillicredits}
-          text={`${formatCredits(credits.usedMillicredits)} of ${creditsText(credits.grantedMillicredits)}`}
+          label="Used of this cycle's credits"
+          used={credits.cycleUsedMillicredits}
+          of={credits.cycleGrantedMillicredits}
+          text={`${formatCredits(credits.cycleUsedMillicredits)} of ${creditsText(credits.cycleGrantedMillicredits)}`}
         />
       )}
       {grants.length > 0 && (
@@ -318,12 +318,6 @@ function Storage({ storage }: { storage: Overview["storage"] }) {
   );
 }
 
-/** Whether the workspace pays a subscription the provider can change or manage. */
-const subscribed = (overview: Overview) =>
-  overview.payments?.customer === true &&
-  (overview.plan === "starter" || overview.plan === "growth" || overview.plan === "scale") &&
-  overview.status !== "canceled";
-
 function Actions({
   overview,
   client,
@@ -351,7 +345,9 @@ function Actions({
       </section>
     );
   }
-  const current = subscribed(overview);
+  // ADR-0152: a plan change needs the provider's live subscription; without one, the Owner subscribes by checkout.
+  const subscribedPlan = payments.subscribedPlan;
+  const current = subscribedPlan !== null;
 
   const run = async (key: string, action: () => Promise<{ ok: true; url: string } | { ok: false; text: string }>) => {
     setBusy(key);
@@ -422,7 +418,7 @@ function Actions({
       </div>
       <ul aria-label="Plans" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {payments.plans.map((offer) => {
-          const isCurrent = current && overview.plan === offer.plan;
+          const isCurrent = subscribedPlan === offer.plan;
           return (
             <li key={offer.plan} className="flex flex-col gap-2 rounded-lg border border-border p-3">
               <span className="text-sm font-medium">{PLAN_NAME[offer.plan]}</span>

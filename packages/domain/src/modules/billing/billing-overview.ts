@@ -16,9 +16,12 @@ export type BillingOverview = Omit<WorkspacePlanView, "planChangedAt"> & {
   credits: {
     availableMillicredits: number;
     reservedMillicredits: number;
-    /** Over the grants not expired yet: what they gave, and what of it was spent or is held. */
-    grantedMillicredits: number;
-    usedMillicredits: number;
+    /**
+     * The cycle's pool: what the plan's grants of the current cycle gave (the cycle's grant and a paid upgrade's, which
+     * expire with it), and what of it was spent or is held. A top-up or an adjustment is not part of it.
+     */
+    cycleGrantedMillicredits: number;
+    cycleUsedMillicredits: number;
   };
   grants: Array<Pick<GrantView, "kind" | "amountMillicredits" | "remainingMillicredits" | "expiresAt">>;
   storage: {
@@ -30,6 +33,8 @@ export type BillingOverview = Omit<WorkspacePlanView, "planChangedAt"> & {
   /** `null` without a payment provider: the operator sets the plan (ADR-0150). */
   payments: {
     customer: boolean;
+    /** The paid plan of the workspace's live subscription at the provider; `null` without one (ADR-0152). */
+    subscribedPlan: PaidPlan | null;
     plans: Array<{ plan: PaidPlan; monthlyPriceUsdCents: number; credits: number }>;
   } | null;
 };
@@ -58,11 +63,21 @@ export async function getBillingOverview(
     findStoredTotals(deps, auth),
     deps.payments === undefined ? null : findBillingCustomer(deps.db, auth, "stripe"),
   ]);
+  // ADR-0152: whether the Owner subscribes or switches is the provider's subscription, never the local plan: a customer
+  // is kept from a checkout left halfway, and the operator may set a paid plan without one. Outside any transaction.
+  const subscription =
+    deps.payments === undefined || customer === null ? null : await deps.payments.findLiveSubscription(customer);
   // The workspace of a session exists: its row is never deleted (ADR-0024).
   if (plan === null) return err({ code: "not_found" });
   const terms = PLAN_CATALOG[plan.plan];
-  const granted = ledger.grants.reduce((sum, grant) => sum + grant.amountMillicredits, 0);
-  const remaining = ledger.grants.reduce((sum, grant) => sum + grant.remainingMillicredits, 0);
+  // The cycle's grants expire with it (ADR-0149): the cycle's own and a paid upgrade's (ADR-0152).
+  const cycleEnd = plan.cycleEndsAt?.getTime();
+  const pool = ledger.grants.filter(
+    (grant) =>
+      (grant.kind === "plan_monthly" || grant.kind === "promotional") && grant.expiresAt?.getTime() === cycleEnd,
+  );
+  const granted = pool.reduce((sum, grant) => sum + grant.amountMillicredits, 0);
+  const remaining = pool.reduce((sum, grant) => sum + grant.remainingMillicredits, 0);
   return ok({
     plan: plan.plan,
     status: plan.status,
@@ -72,8 +87,8 @@ export async function getBillingOverview(
     credits: {
       availableMillicredits: ledger.balance?.availableMillicredits ?? 0,
       reservedMillicredits: ledger.balance?.reservedMillicredits ?? 0,
-      grantedMillicredits: granted,
-      usedMillicredits: granted - remaining,
+      cycleGrantedMillicredits: granted,
+      cycleUsedMillicredits: granted - remaining,
     },
     grants: ledger.grants.map(({ kind, amountMillicredits, remainingMillicredits, expiresAt }) => ({
       kind,
@@ -91,6 +106,7 @@ export async function getBillingOverview(
         ? null
         : {
             customer: customer !== null,
+            subscribedPlan: subscription?.plan ?? null,
             plans: PAID_PLANS.map((paid) => {
               const { monthlyPriceUsdCents, cycleGrant } = PLAN_CATALOG[paid];
               // The paid plans of the catalog all have a price and a cycle grant (plan-catalog.unit.test.ts).

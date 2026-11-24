@@ -9,7 +9,7 @@ const INTERNAL = {
   status: "active",
   cycle: null,
   pastDueSince: null,
-  credits: { availableMillicredits: 0, reservedMillicredits: 0, grantedMillicredits: 0, usedMillicredits: 0 },
+  credits: { availableMillicredits: 0, reservedMillicredits: 0, cycleGrantedMillicredits: 0, cycleUsedMillicredits: 0 },
   grants: [],
   storage: { storedFileBytes: 0, storedFileBytesLimit: null, indexedChunks: 0, indexedChunksLimit: null },
   payments: null,

@@ -330,8 +330,8 @@ it("an Owner reads Manage → Billing of their own workspace; a Manager and a me
     credits: {
       availableMillicredits: 10_000_000,
       reservedMillicredits: 0,
-      grantedMillicredits: 10_000_000,
-      usedMillicredits: 0,
+      cycleGrantedMillicredits: 10_000_000,
+      cycleUsedMillicredits: 0,
     },
     grants: [
       {
