@@ -2,6 +2,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
+import type { SupportedModel } from "../../ports/model-provider.ts";
 import { canManageAgents } from "../policy/index.ts";
 import { collectionsOfVersion, versionCollections, type WithAgentCollections } from "./agent-collections.ts";
 import type { WithAgentCreators } from "./agent-creators.ts";
@@ -23,7 +24,7 @@ import {
   lockAgentRecord,
   setCurrentVersion,
 } from "./agents.repo.ts";
-import { allowedModelsOf, listSupportedModels } from "./models.ts";
+import { allowedModelsOf, choiceOfVersion, listSupportedModels, modelOfChoice } from "./models.ts";
 
 type EditAgentError =
   | { code: "agent_not_found" }
@@ -39,11 +40,12 @@ type EditAgentError =
 type Saved = { version: number; activeAgents: number; renamed: boolean; notices: RoomNotice[] } | "unchanged";
 type Outcome = { ok: true; record: AgentRecord; saved: Saved } | { ok: false; error: EditAgentError };
 
-const unchanged = (current: AgentVersionRecord, fields: AgentFields) =>
+/** #1292: `fields.model` is the catalog's choice, which a version from before #1292 runs as by `choiceOfVersion`. */
+const unchanged = (current: AgentVersionRecord, fields: AgentFields, catalog: SupportedModel[]) =>
   current.name === fields.name &&
   current.description === fields.description &&
   current.instructions === fields.instructions &&
-  current.model === fields.model;
+  choiceOfVersion(current, catalog) === fields.model;
 
 /**
  * The creator, while still allowed, or an Owner saves the agent's fields (#16). A change writes a new version and
@@ -102,7 +104,7 @@ export async function editAgent(
       // Unchanged against the Tools the agent still has: one retired since is not a change of the editor's.
       const kept = await versionTools(tx, deps.agentTools, auth, undefined, current);
       if (
-        unchanged(agent.current, fields) &&
+        unchanged(agent.current, fields, catalog) &&
         kept.ok &&
         sameTools(tools.value, kept.value) &&
         sameTools(skills.value, currentSkills) &&
@@ -116,7 +118,9 @@ export async function editAgent(
       }
       const versionId = uuidv7(now);
       const version = agent.current.number + 1;
-      await insertVersion(tx, auth, { agentId, versionId, number: version, fields, now });
+      // #1292: the version keeps the provider's id and how it is reached, out of the catalog's choice.
+      const stored = { ...fields, ...modelOfChoice(fields.model) };
+      await insertVersion(tx, auth, { agentId, versionId, number: version, fields: stored, now });
       await deps.agentTools.giveVersionTools(tx, auth, { agentId, versionId, toolIds: tools.value, now });
       await deps.agentSkills.giveVersionSkills(tx, auth, { agentId, versionId, skillIds: skills.value, now });
       const { collectionIds } = collections.value;

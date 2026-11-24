@@ -4,7 +4,7 @@ import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok } from "../../platform/result.ts";
 import { holdWorkspace } from "../identity/index.ts";
 import { ensureMetisRecord, findModelChoice } from "./agents.repo.ts";
-import { assistantModelOf, listSupportedModels } from "./models.ts";
+import { assistantModelOf, listSupportedModels, modelOfChoice } from "./models.ts";
 
 /** ADR-0083/0086: the personal assistant configuration is maintained in code. */
 const INSTRUCTIONS = `You are Metis, Agora's personal assistant. Help the person with their day-to-day work in this private conversation.
@@ -29,7 +29,7 @@ export async function ensureMetis(deps: Pick<Deps, "db" | "clock" | "modelProvid
         name: "Metis",
         description: "Your personal assistant in Agora.",
         instructions: INSTRUCTIONS,
-        model,
+        ...modelOfChoice(model),
       },
     });
     return ok(identity);

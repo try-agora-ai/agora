@@ -74,7 +74,7 @@ it("a person's consecutive messages within two minutes share a visual header and
   expect(articles().map((article) => article.dataset.seq)).toEqual(["1", "2"]);
   expect(articles()[1]).toHaveAttribute("data-continuation", "true");
   // Same 4px between the bubbles, with the room for a focus ring inside the line, which clips its paint (index.css).
-  expect(articles().map((article) => getComputedStyle(article).marginTop)).toEqual(["0", "calc(var(--spacing) * -4)"]);
+  expect(articles().map((article) => getComputedStyle(article).marginTop)).toEqual(["0", "calc(var(--spacing) * -5)"]);
   expect(articles().map((article) => getComputedStyle(article).paddingTop)).toEqual(["0", "var(--spacing)"]);
   expect(articles().map((article) => article.querySelectorAll('[data-slot="avatar"]').length)).toEqual([0, 0]);
   expect(

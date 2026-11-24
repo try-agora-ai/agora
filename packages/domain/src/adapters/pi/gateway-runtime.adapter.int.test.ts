@@ -1,4 +1,8 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { createServer as createHttpServer } from "node:http";
 import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { AgentRuntimeError } from "../../ports/agent-runtime.ts";
 import { FakeLlmGateway } from "../../testing/fakes/llm-gateway.ts";
@@ -288,5 +292,72 @@ describe("the pi agent runtime through the LLM gateway", () => {
     const failure = await failureOf(runtime.reply(input("claude-opus-5-5")));
 
     expect([failure.unavailable, failure.retryable]).toEqual([true, false]);
+  });
+});
+
+describe("a workspace whose subscription covers a model the gateway also serves (#1292)", () => {
+  /** The runtime with the gateway and the workspace's Codex subscription, whose calls a counting server refuses. */
+  async function startWithSubscription() {
+    gateway = new FakeLlmGateway();
+    gateway.models = ALL;
+    const url = await gateway.start();
+    const directory = await mkdtemp(join(tmpdir(), "agora-1292-"));
+    closers.push(() => rm(directory, { recursive: true, force: true }));
+    const subscription = { calls: 0 };
+    const server = createHttpServer((_req, res) => {
+      subscription.calls++;
+      res.writeHead(401, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { message: "invalid token", type: "invalid_request_error" } }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    closers.push(async () => {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    });
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("No fake address");
+    const account = Buffer.from(JSON.stringify({ "https://api.openai.com/auth": { chatgpt_account_id: "test" } }));
+    const runtime = createPiAgentRuntime({
+      apiKey: "sk-openai-direct",
+      baseUrl: `http://127.0.0.1:${address.port}`,
+      gateway: { url, apiKey: "sk-gateway-test" },
+      subscriptions: {
+        directory,
+        workspaceIds: ["internal"],
+        codex: JSON.stringify({
+          type: "oauth",
+          access: `a.${account.toString("base64url")}.b`,
+          refresh: "unused",
+          expires: 4102444800000,
+        }),
+      },
+    });
+    return { runtime, subscription };
+  }
+
+  // fails if: an agent configured by API key runs on the workspace's subscription instead of the gateway
+  it("an agent by API key goes through the gateway", async () => {
+    const { runtime, subscription } = await startWithSubscription();
+    gateway.willAnswer({
+      kind: "openai",
+      answer: { kind: "reply", text: "Ship Friday.", usage: { input: 1, output: 1 } },
+    });
+
+    const reply = await runtime.reply({ ...input("gpt-6-luna"), workspaceId: "internal", modelAccess: "api" });
+
+    expect(reply).toEqual(expect.objectContaining({ kind: "finished", text: "Ship Friday." }));
+    expect(calls().map((each) => each.path)).toEqual(["/v1/responses"]);
+    expect(subscription.calls).toBe(0);
+  });
+
+  // fails if: an agent by the subscription, or one written before #1292, leaves the subscription for the gateway
+  it.each(["subscription", null] as const)("an agent with access %s goes by the subscription", async (modelAccess) => {
+    const { runtime, subscription } = await startWithSubscription();
+
+    const failure = await failureOf(runtime.reply({ ...input("gpt-6-luna"), workspaceId: "internal", modelAccess }));
+
+    expect(failure.status).toBe(401);
+    expect(subscription.calls).toBe(1);
+    expect(calls()).toEqual([]);
   });
 });

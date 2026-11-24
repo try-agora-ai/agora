@@ -81,17 +81,18 @@ it("lists subscriptions only for the authenticated internal workspace", async ()
     200,
     ModelListResponse,
   );
+  // #1292: the subscription's way to each model has an id of its own.
   expect(inside.models.map((model) => model.id)).toEqual([
-    "gpt-6.1-sol",
-    "gpt-6-sol",
-    "gpt-6-luna",
-    "gpt-6-astra",
-    "gpt-5.6-sol",
-    "gpt-5.6-luna",
-    "gpt-5.6-terra",
-    "gpt-5.5",
-    "gpt-5.3-codex",
-    "claude-sonnet-4-6",
+    "subscription:gpt-6.1-sol",
+    "subscription:gpt-6-sol",
+    "subscription:gpt-6-luna",
+    "subscription:gpt-6-astra",
+    "subscription:gpt-5.6-sol",
+    "subscription:gpt-5.6-luna",
+    "subscription:gpt-5.6-terra",
+    "subscription:gpt-5.5",
+    "subscription:gpt-5.3-codex",
+    "subscription:claude-sonnet-4-6",
   ]);
   expect(outside.models).toEqual([]);
 });

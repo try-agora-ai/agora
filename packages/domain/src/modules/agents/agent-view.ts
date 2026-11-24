@@ -9,7 +9,7 @@ import type { WithAgentCreators } from "./agent-creators.ts";
 import type { WithAgentSkills } from "./agent-skills.ts";
 import type { WithAgentTools } from "./agent-tools.ts";
 import type { AgentRecord } from "./agents.repo.ts";
-import { listSupportedModels } from "./models.ts";
+import { choiceOfVersion, listSupportedModels } from "./models.ts";
 
 type Author = { id: string; name: string | null };
 
@@ -92,6 +92,11 @@ export async function toAgentViews(
     listSupportedModels(deps, auth),
   ]);
   const modelNames = new Map(models.map((model) => [model.id, model.name]));
+  // #1292: the agent shows the choice it runs as, the subscription's or the API key's.
+  const modelOf = (version: AgentRecord["current"]) => {
+    const id = choiceOfVersion(version, models);
+    return { id, name: modelNames.get(id) ?? version.model };
+  };
   const versionTools = await deps.agentTools.versionToolIds(
     deps.db,
     auth,
@@ -155,7 +160,7 @@ export async function toAgentViews(
       name: record.name,
       description: record.current.description,
       instructions: record.current.instructions,
-      model: { id: record.current.model, name: modelNames.get(record.current.model) ?? record.current.model },
+      model: modelOf(record.current),
       version: record.current.number,
       archived: record.status === "archived",
       createdBy: author(record.createdBy),

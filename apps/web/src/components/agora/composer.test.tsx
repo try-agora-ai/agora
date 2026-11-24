@@ -37,8 +37,9 @@ it("Mention someone uses the same square control size as Send message", () => {
   expect({ width: mention.width, height: mention.height }).toEqual({ width: send.width, height: send.height });
 });
 
-// fails if: typing has no reserved row, or feedback paints over the conversation instead of keeping its own area.
-it("typing and message feedback have their own stable area while keeping their accessible content", () => {
+// fails if: typing takes room in the flow (it would move the conversation, #434), or paints over the conversation instead
+// of lying under the box; or the feedback keeps an empty band above the box when there is nothing to say (#1297).
+it("typing lies under the box, out of the flow; message feedback takes room only while it shows", () => {
   applyAppStyles();
   const ref = createRef<ComposerHandle>();
   render(
@@ -54,23 +55,19 @@ it("typing and message feedback have their own stable area while keeping their a
   );
   const typing = screen.getByRole("status", { name: /^Typing$/ });
   const typingArea = typing.parentElement;
-  const feedback = typingArea?.parentElement;
-  if (!typingArea || !feedback) throw new Error("No message feedback area");
+  const form = document.querySelector("form[data-slot=composer]");
+  if (!typingArea || !form) throw new Error("No typing area");
+  expect(form.nextElementSibling).toBe(typingArea);
   expect(getComputedStyle(typingArea)).toMatchObject({
-    height: "calc(var(--spacing) * 7)",
-    flexShrink: "0",
+    position: "absolute",
+    top: "100%",
+    height: "calc(var(--spacing) * 5)",
     backgroundColor: "var(--background)",
   });
-  const feedbackStyle = getComputedStyle(feedback);
-  expect(feedbackStyle.position).not.toBe("absolute");
-  expect(feedbackStyle.position).not.toBe("fixed");
-  expect(feedbackStyle).toMatchObject({
-    minHeight: "calc(var(--spacing) * 24)",
-    display: "flex",
-    flexDirection: "column",
-    justifyContent: "flex-end",
-    flexShrink: "0",
-  });
+  const feedback = form.previousElementSibling;
+  if (!feedback) throw new Error("No message feedback area");
+  expect(getComputedStyle(feedback).display).toBe("none");
+  expect(feedback.contains(typing)).toBe(false);
   expect(feedback.contains(screen.getByRole("textbox", { name: "Message" }))).toBe(false);
 
   write("x".repeat(19_000));
@@ -80,6 +77,7 @@ it("typing and message feedback have their own stable area while keeping their a
   const note = document.getElementById(noteId);
   if (!note) throw new Error("No message feedback");
   expect(feedback.contains(note)).toBe(true);
+  expect(getComputedStyle(feedback).display).toBe("flex");
   expect(getComputedStyle(note)).toMatchObject({
     display: "flex",
     alignItems: "center",
@@ -588,7 +586,7 @@ it("fill replaces the draft, clears the warning and leaves the caret at its end,
   expect(box.selectionStart).toBe("A question".length);
 });
 
-// fails if (#801): the composer of the home keeps the room for who is typing, or another one loses it
+// fails if (#801): the composer of the home has a typing line, or another one loses it
 it.each([
   [false, true],
   [true, false],
@@ -608,9 +606,11 @@ it.each([
   );
   expect(screen.queryAllByText(/Julia/).length > 0).toBe(row);
   expect(screen.getByRole("textbox", { name: "Message" })).toHaveAttribute("placeholder", "Ask");
-  const feedback = container.querySelector("form")?.previousElementSibling;
-  expect(getComputedStyle(feedback ?? document.body).minHeight).toBe(compact ? "auto" : "calc(var(--spacing) * 24)");
-  expect(getComputedStyle(feedback ?? document.body).display).toBe("flex");
+  // #1297: under the box, out of the flow, and only where others write.
+  expect(
+    container.querySelector("form")?.nextElementSibling?.contains(screen.queryByRole("status", { name: "Typing" })) ??
+      false,
+  ).toBe(row);
 });
 
 it("without a placeholder, the message names the Room", () => {
@@ -777,6 +777,34 @@ it.each([
     const floating = placed(box, box.top === 200 ? 400 : 800);
     expect(floating).toHaveAttribute("data-side", side);
     expect(floating.style.maxHeight).toBe(`${maxHeight}px`);
+  } finally {
+    vi.restoreAllMocks();
+  }
+});
+
+// fails if: the open list and the message box are two pieces, with a gap or a border and corners between them (#1297).
+it.each([
+  { side: "top", box: { top: 600, bottom: 720 }, near: "Bottom", far: "Top" },
+  { side: "bottom", box: { top: 40, bottom: 160 }, near: "Top", far: "Bottom" },
+] as const)("#1297: the list opened at the $side is one piece with the message box", ({ side, box, near, far }) => {
+  applyAppStyles();
+  try {
+    const floating = placed(box, 800);
+    expect(floating).toHaveAttribute("data-side", side);
+    const list = getComputedStyle(floating);
+    // Against the box's outer edge, as wide as its border, with no border nor corners on that side.
+    expect(list.getPropertyValue(`margin-${near.toLowerCase()}`)).toBe("1px");
+    expect(list.getPropertyValue("inset-inline")).toBe("-1px");
+    expect(list.getPropertyValue(`border-${near.toLowerCase()}-width`)).toBe("0px");
+    expect(list.getPropertyValue(`border-${near.toLowerCase()}-left-radius`)).toBe("0px");
+    expect(list.getPropertyValue(`border-${far.toLowerCase()}-left-radius`)).toBe("var(--composer-radius)");
+    const form = document.querySelector("form[data-slot=composer]");
+    if (!form) throw new Error("No message box");
+    // Its border has the box's color, whatever the box's state (focus, error).
+    expect(list.borderTopColor).toBe(getComputedStyle(form).borderTopColor);
+    // The box drops its corners on the side the list opens on. (jsdom's :has() also matches the other side's variant,
+    // so the corners kept there are checked in Chrome: see the pull request.)
+    expect(getComputedStyle(form).getPropertyValue(`border-${far.toLowerCase()}-left-radius`)).toBe("0px");
   } finally {
     vi.restoreAllMocks();
   }
