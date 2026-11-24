@@ -16,14 +16,14 @@ import {
 // and one debit by the same rule as a Run's call (ADR-0151), at the voice or the meeting multiplier.
 
 /** What a call uses, by the minute. */
-export const CALL_USAGE_SOURCES = ["call_transcription", "call_voice", "call_session", "meeting"] as const;
+const CALL_USAGE_SOURCES = ["call_transcription", "call_voice", "call_session", "meeting"] as const;
 export type CallUsageSource = (typeof CALL_USAGE_SOURCES)[number];
 
 /**
  * ADR-0153 (amending ADR-0145): the price of a minute of each use, in millionths of a dollar, with the model it is the
  * price of and where it was read. Changing a price changes the version.
  */
-export const AUDIO_PRICES_VERSION = "2026-11-24";
+const AUDIO_PRICES_VERSION = "2026-11-24";
 const AUDIO_PRICES: Record<CallUsageSource, { model: string; microUsdPerMinute: number }> = {
   // https://developers.openai.com/api/docs/models/gpt-live-transcribe, read 2026-11-24: US$ 0.017 a minute of audio.
   call_transcription: { model: "gpt-live-transcribe", microUsdPerMinute: 17_000 },
@@ -38,7 +38,7 @@ const AUDIO_PRICES: Record<CallUsageSource, { model: string; microUsdPerMinute: 
 };
 
 /** The cost of `ms` of a use, in whole millionths of a dollar, rounded up once. */
-export function audioCostMicroUsd(source: CallUsageSource, ms: number): number {
+function audioCostMicroUsd(source: CallUsageSource, ms: number): number {
   return Math.ceil((ms * AUDIO_PRICES[source].microUsdPerMinute) / 60_000);
 }
 

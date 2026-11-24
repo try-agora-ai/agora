@@ -25,7 +25,7 @@ import {
 // agents leave and the transcription stops; the people's call goes on. A new call gets no agents.
 
 /** How long a call keeps its agents after its workspace ran out of credits. */
-export const CALL_CREDITS_GRACE_MS = 5 * 60_000;
+const CALL_CREDITS_GRACE_MS = 5 * 60_000;
 
 /** Who reports: the bridge measures the people's and the agents' audio, the gateway its time in the meeting. */
 type Reporter = "bridge" | "gateway";

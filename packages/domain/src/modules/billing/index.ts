@@ -1,6 +1,5 @@
 export { CREDIT_GRANT_KINDS, type CreditGrantKind } from "./billing.schema.ts";
 export {
-  CALL_USAGE_SOURCES,
   type CallParticipant,
   type CallUsageSource,
   callHasUsage,
