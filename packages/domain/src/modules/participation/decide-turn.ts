@@ -209,7 +209,11 @@ export async function decideTurn(
     judged = await judge.judge(
       {
         channel: input.channel,
-        agents: input.agents.map(({ name, description }) => ({ name, description })),
+        // #1354: in "only when called", the judge chooses only among the agents named in the line.
+        agents: (outcome.calledOnly ? outcome.candidates : input.agents).map(({ name, description }) => ({
+          name,
+          description,
+        })),
         people: input.people,
         lines: lines.slice(-JUDGE_LINES).map((one) => ({ speaker: one.speaker.name, text: one.text })),
         mustAnswer: outcome.mustAnswer,

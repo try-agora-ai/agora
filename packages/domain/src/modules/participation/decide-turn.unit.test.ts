@@ -493,6 +493,8 @@ describe("#1354: in 'called_only', the name said without a pause", () => {
     expect(decided.agents).toEqual(["Atlas:speak:addressed", "Lumi:silent:called_only"]);
     expect(judge.calls).toHaveLength(1);
     expect(judge.calls[0]?.mustAnswer).toBe(false);
+    // Only the agents named are the judge's to choose from (review of #1354).
+    expect(judge.calls[0]?.agents.map((agent) => agent.name)).toEqual(["Atlas"]);
   });
 
   // fails if: a line about the agent in the third person lets it in, or a judgement other than "to an agent" counts
