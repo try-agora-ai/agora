@@ -8,6 +8,7 @@ import {
   findCreditBalance,
   grantCredits,
 } from "@agora/domain";
+import { recordCreditEntries } from "@agora/telemetry";
 import { assertNever } from "./routes/rooms.problems.ts";
 
 // #1318 (ADR-0146): the operator grants and corrects a workspace's credits and reads its balance, without a deploy:
@@ -29,7 +30,7 @@ type Outcome = { ok: boolean; output: string };
 
 const refused = { ok: false, output: USAGE };
 const HANDLE = /^[a-z0-9][a-z0-9._-]{0,31}$/;
-const CREDITS = /^([+-]?)(\d{1,12})(?:\.(\d{1,3}))?$/;
+const CREDITS = /^([+-]?)(\d{1,9})(?:\.(\d{1,3}))?$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Credits as typed (`12.5`, `-3`) to whole millicredits; `null` for anything finer than a millicredit. */
@@ -96,6 +97,8 @@ export async function runCreditsCommand(deps: CommandDeps, args: string[]): Prom
       }
       if (expires !== undefined && !DATE.test(expires)) return refused;
       const expiresAt = expires === undefined ? null : new Date(`${expires}T00:00:00Z`);
+      // A date JavaScript rolls over (2027-02-30 is March 2) is not the one the operator typed.
+      if (expiresAt && expiresAt.toISOString().slice(0, 10) !== expires) return refused;
       if (expiresAt && !(expiresAt > deps.clock.now())) {
         return { ok: false, output: `--expires ${expires} is not in the future` };
       }
@@ -109,6 +112,7 @@ export async function runCreditsCommand(deps: CommandDeps, args: string[]): Prom
         idempotencyKey: `operator:${randomUUID()}`,
       });
       if (!granted.ok) return failure(publicId, granted.error);
+      recordCreditEntries(granted.value.entries);
       const until = expires === undefined ? "never expires" : `expires ${expires}`;
       return balanceLine(deps, scope, `granted ${formatCredits(amount)} credits to ${publicId} (${kind}, ${until})`);
     }
@@ -123,6 +127,7 @@ export async function runCreditsCommand(deps: CommandDeps, args: string[]): Prom
         idempotencyKey: `operator:${randomUUID()}`,
       });
       if (!adjusted.ok) return failure(publicId, adjusted.error);
+      recordCreditEntries(adjusted.value.entries);
       return balanceLine(deps, scope, `adjusted ${publicId} by ${formatCredits(amount)} credits`);
     }
     case "list": {
@@ -153,12 +158,14 @@ async function balanceLine(deps: CommandDeps, scope: { workspaceId: string }, do
 function failure(
   publicId: string,
   error:
-    | { code: "workspace_not_found" | "invalid_amount" | "idempotency_key_reused" }
+    | { code: "workspace_not_found" | "invalid_amount" | "idempotency_key_reused" | "balance_limit_reached" }
     | { code: "insufficient_credits"; availableMillicredits: number },
 ): Outcome {
   switch (error.code) {
     case "workspace_not_found":
       return { ok: false, output: `no workspace ${publicId}` };
+    case "balance_limit_reached":
+      return { ok: false, output: "the workspace's balance would pass its limit" };
     case "insufficient_credits":
       return { ok: false, output: `not enough credits: available ${formatCredits(error.availableMillicredits)}` };
     case "invalid_amount":

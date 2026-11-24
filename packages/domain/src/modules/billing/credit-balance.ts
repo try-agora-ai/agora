@@ -9,7 +9,7 @@ import {
   readCreditBalance,
   sumCreditEntries,
 } from "./billing.repo.ts";
-import { expireCredits } from "./credit-ledger.ts";
+import { type CreditEntryCounts, expireCredits } from "./credit-ledger.ts";
 
 export type CreditBalance = {
   availableMillicredits: number;
@@ -40,10 +40,16 @@ export async function findCreditBalance(deps: Pick<Deps, "db">, scope: Workspace
  * own scope and transaction; a movement that runs first expires it as well, so the sweep only keeps the balance honest
  * for a workspace that is not moving.
  */
-export async function expireDueCredits(deps: Pick<Deps, "db" | "clock" | "logger">): Promise<{ workspaces: number }> {
+export async function expireDueCredits(
+  deps: Pick<Deps, "db" | "clock" | "logger">,
+): Promise<{ workspaces: number; entries: CreditEntryCounts }> {
   const workspaceIds = await dangerouslyListWorkspacesWithDueGrants(deps.db, deps.clock.now());
-  for (const workspaceId of workspaceIds) await expireCredits(deps, { workspaceId });
-  return { workspaces: workspaceIds.length };
+  let expired = 0;
+  for (const workspaceId of workspaceIds) {
+    const result = await expireCredits(deps, { workspaceId });
+    if (result.ok) expired += result.value.entries.expire ?? 0;
+  }
+  return { workspaces: workspaceIds.length, entries: expired > 0 ? { expire: expired } : {} };
 }
 
 const PAGE = 500;

@@ -1,4 +1,5 @@
 import { and, asc, eq, gt, isNull, lte, or, sql } from "drizzle-orm";
+import { union } from "drizzle-orm/pg-core";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -201,15 +202,17 @@ export async function sumCreditEntries(db: Db | Tx, scope: WorkspaceScope): Prom
 }
 
 /**
- * ADR-0146: crosses workspaces on purpose, for the system's sweeps. The workspaces with a balance row, after `after`,
- * by id; each is then handled within its own scope.
+ * ADR-0146: crosses workspaces on purpose, for the system's sweeps. The workspaces with a balance row or a ledger entry,
+ * after `after`, by id; each is then handled within its own scope. A ledger whose projection row is gone is listed too.
  */
 export async function dangerouslyListCreditWorkspaces(db: Db, after: string | undefined, limit: number) {
-  const rows = await db
-    .select({ workspaceId: creditBalance.workspaceId })
-    .from(creditBalance)
-    .where(after === undefined ? undefined : gt(creditBalance.workspaceId, after))
-    .orderBy(asc(creditBalance.workspaceId))
+  const afterBalance = after === undefined ? undefined : gt(creditBalance.workspaceId, after);
+  const afterEntry = after === undefined ? undefined : gt(creditEntry.workspaceId, after);
+  const rows = await union(
+    db.select({ workspaceId: creditBalance.workspaceId }).from(creditBalance).where(afterBalance),
+    db.selectDistinct({ workspaceId: creditEntry.workspaceId }).from(creditEntry).where(afterEntry),
+  )
+    .orderBy(asc(sql`workspace_id`))
     .limit(limit);
   return rows.map((row) => row.workspaceId);
 }

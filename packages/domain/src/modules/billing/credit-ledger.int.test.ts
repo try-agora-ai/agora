@@ -74,7 +74,7 @@ it("spends the grant that expires first, then promotional before the plan when t
     await debitCredits(deps, acme, { idempotencyKey: "use-1", amountMillicredits: 1_000_000, actor: "system" }),
   ).toEqual({
     ok: true,
-    value: { amountMillicredits: 1_000_000 },
+    value: { amountMillicredits: 1_000_000, entries: { debit: 3 } },
   });
 
   expect(await remainingByKind(deps, acme)).toEqual([
@@ -96,12 +96,19 @@ it("a debit sent twice with the same key debits once", async () => {
   const debit = { idempotencyKey: "run_1:attempt:1:call:1", amountMillicredits: 1_500, actor: "system" };
 
   const results = await Promise.all([debitCredits(deps, acme, debit), debitCredits(deps, acme, debit)]);
-  expect(await debitCredits(deps, acme, debit)).toEqual({ ok: true, value: { amountMillicredits: 1_500 } });
+  expect(await debitCredits(deps, acme, debit)).toEqual({
+    ok: true,
+    value: { amountMillicredits: 1_500, entries: {} },
+  });
 
-  expect(results).toEqual([
-    { ok: true, value: { amountMillicredits: 1_500 } },
-    { ok: true, value: { amountMillicredits: 1_500 } },
-  ]);
+  // Whichever came first wrote the entry; the other found it.
+  expect(results).toHaveLength(2);
+  expect(results).toEqual(
+    expect.arrayContaining([
+      { ok: true, value: { amountMillicredits: 1_500, entries: { debit: 1 } } },
+      { ok: true, value: { amountMillicredits: 1_500, entries: {} } },
+    ]),
+  );
   expect((await balanceOf(deps, acme)).availableMillicredits).toBe(8_500);
   expect(await debitCredits(deps, acme, { ...debit, amountMillicredits: 2_000 })).toEqual({
     ok: false,
@@ -149,10 +156,10 @@ it("expiry writes the entry and takes what was left of the grant", async () => {
   await debitCredits(deps, acme, { idempotencyKey: "use", amountMillicredits: 300, actor: "system" });
 
   moveTo(day(29));
-  expect(await expireDueCredits(deps)).toEqual({ workspaces: 0 });
+  expect(await expireDueCredits(deps)).toEqual({ workspaces: 0, entries: {} });
   moveTo(day(30));
-  expect(await expireDueCredits(deps)).toEqual({ workspaces: 1 });
-  expect(await expireCredits(deps, acme)).toEqual({ ok: true, value: { expiredMillicredits: 0 } });
+  expect(await expireDueCredits(deps)).toEqual({ workspaces: 1, entries: { expire: 1 } });
+  expect(await expireCredits(deps, acme)).toEqual({ ok: true, value: { expiredMillicredits: 0, entries: {} } });
 
   expect(await balanceOf(deps, acme)).toMatchObject({ availableMillicredits: 400 });
   expect(await remainingByKind(deps, acme)).toEqual([
@@ -195,11 +202,11 @@ it("credits given back to an expired grant expire with it", async () => {
   moveTo(day(31));
   expect(await releaseCredits(deps, acme, { idempotencyKey: "hold", actor: "system" })).toEqual({
     ok: true,
-    value: { amountMillicredits: 600 },
+    value: { amountMillicredits: 600, entries: { release: 1, expire: 1 } },
   });
   expect(await refundCredits(deps, acme, { idempotencyKey: "use", actor: "system" })).toEqual({
     ok: true,
-    value: { amountMillicredits: 400 },
+    value: { amountMillicredits: 400, entries: { refund: 1, expire: 1 } },
   });
 
   expect(await balanceOf(deps, acme)).toMatchObject({ availableMillicredits: 0, reservedMillicredits: 0 });
@@ -243,7 +250,7 @@ it("the operator adjusts the balance up and down, never below zero", async () =>
   });
   expect(await adjustCredits(deps, acme, { idempotencyKey: "a2", amountMillicredits: -500, ...by })).toEqual({
     ok: true,
-    value: { amountMillicredits: -500 },
+    value: { amountMillicredits: -500, entries: { adjust: 1 } },
   });
   expect(await adjustCredits(deps, acme, { idempotencyKey: "a3", amountMillicredits: -5_000, ...by })).toEqual({
     ok: false,
@@ -294,7 +301,7 @@ it("two workspaces keep separate ledgers", async () => {
   expect(await debitCredits(deps, globex, { idempotencyKey: "use", amountMillicredits: 600, actor: "system" })).toEqual(
     {
       ok: true,
-      value: { amountMillicredits: 600 },
+      value: { amountMillicredits: 600, entries: { debit: 1 } },
     },
   );
   expect(await releaseCredits(deps, globex, { idempotencyKey: "nothing-here", actor: "system" })).toEqual({
@@ -440,4 +447,71 @@ it.each([
     /credit_(grant|entry) only receives inserts/,
   );
   expect(await checkCreditBalances(deps)).toEqual({ checked: 1, diverged: 0 });
+});
+
+// fails if: one key moves the balance twice when an adjustment is sent again with the opposite sign (ADR-0146)
+it("an adjustment key used with the opposite sign is refused, in either order", async () => {
+  const { deps } = movableDeps();
+  const acme = await workspace(deps);
+  const by = { actor: "operator:gabriel", reason: "support" };
+  await grantCredits(deps, acme, grant({ idempotencyKey: "plan", amountMillicredits: 1_000 }));
+
+  await adjustCredits(deps, acme, { idempotencyKey: "up", amountMillicredits: 100, ...by });
+  expect(await adjustCredits(deps, acme, { idempotencyKey: "up", amountMillicredits: -100, ...by })).toEqual({
+    ok: false,
+    error: { code: "idempotency_key_reused" },
+  });
+  await adjustCredits(deps, acme, { idempotencyKey: "down", amountMillicredits: -100, ...by });
+  expect(await adjustCredits(deps, acme, { idempotencyKey: "down", amountMillicredits: 100, ...by })).toEqual({
+    ok: false,
+    error: { code: "idempotency_key_reused" },
+  });
+
+  expect(await balanceOf(deps, acme)).toMatchObject({ availableMillicredits: 1_000 });
+  expect(await checkCreditBalances(deps)).toEqual({ checked: 1, diverged: 0 });
+});
+
+// fails if: a balance can grow past the point where its projection is no longer exact in a number (ADR-0146)
+it("a movement or a balance past the limit is refused", async () => {
+  const { deps } = movableDeps();
+  const acme = await workspace(deps);
+  for (let i = 0; i < 1_000; i += 100) {
+    const batch = Array.from({ length: 100 }, (_, j) =>
+      grantCredits(deps, acme, grant({ idempotencyKey: `g${i + j}`, amountMillicredits: 1_000_000_000_000 })),
+    );
+    for (const result of await Promise.all(batch)) expect(result.ok).toBe(true);
+  }
+
+  expect(await grantCredits(deps, acme, grant({ idempotencyKey: "one-more", amountMillicredits: 1 }))).toEqual({
+    ok: false,
+    error: { code: "balance_limit_reached" },
+  });
+  expect(
+    await debitCredits(deps, acme, { idempotencyKey: "huge", amountMillicredits: 1_000_000_000_001, actor: "system" }),
+  ).toEqual({ ok: false, error: { code: "invalid_amount" } });
+  expect(
+    await debitCredits(deps, acme, { idempotencyKey: "one", amountMillicredits: 1, actor: "system" }),
+  ).toMatchObject({
+    ok: true,
+  });
+  expect(await balanceOf(deps, acme)).toMatchObject({ availableMillicredits: 999_999_999_999_999 });
+  expect(await checkCreditBalances(deps)).toEqual({ checked: 1, diverged: 0 });
+});
+
+// fails if: the nightly check skips a workspace whose projection row is gone while its ledger remains (ADR-0146)
+it("the nightly check logs a ledger whose balance row is missing", async () => {
+  const { deps } = movableDeps();
+  const acme = await workspace(deps);
+  await grantCredits(deps, acme, grant({ idempotencyKey: "plan", amountMillicredits: 1_000 }));
+  await testWorker().db.$client.query("delete from credit_balance where workspace_id = $1", [acme.workspaceId]);
+
+  expect(await checkCreditBalances(deps)).toEqual({ checked: 1, diverged: 1 });
+  expect(deps.logger.lines).toContainEqual(
+    expect.objectContaining({
+      msg: "credit balance diverged",
+      workspaceId: acme.workspaceId,
+      projectedAvailableMillicredits: null,
+      ledgerAvailableMillicredits: 1_000,
+    }),
+  );
 });

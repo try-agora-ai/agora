@@ -32,7 +32,14 @@ import {
   syncRoutineSchedules,
   systemClock,
 } from "@agora/domain";
-import { exportLog, primeFailedRunCounts, shutdownTelemetry, traceFields, traceHeaders } from "@agora/telemetry";
+import {
+  exportLog,
+  primeFailedRunCounts,
+  recordCreditEntries,
+  shutdownTelemetry,
+  traceFields,
+  traceHeaders,
+} from "@agora/telemetry";
 import { NativeConnection } from "@temporalio/worker";
 import { createAgentRuntime } from "./agent-runtime.ts";
 import { ConfigError, loadConfig } from "./config.ts";
@@ -212,7 +219,7 @@ const stopDigests = every(60_000, "collection memory digest schedule failed", as
 // first sweep of the day, so a worker restarted more often than daily still checks.
 let creditsCheckedOn: string | undefined;
 const stopCreditSweep = every(60 * 60_000, "credit sweep failed", async () => {
-  await expireDueCredits(deps);
+  recordCreditEntries((await expireDueCredits(deps)).entries);
   const today = deps.clock.now().toISOString().slice(0, 10);
   if (creditsCheckedOn === today) return;
   await checkCreditBalances(deps);

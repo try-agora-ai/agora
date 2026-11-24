@@ -32,10 +32,21 @@ const GRANT_PRIORITY: Record<CreditGrantKind, number> = {
 
 type Mover = { actor: string; reason?: string | undefined };
 
+/**
+ * ADR-0146: the largest movement and the largest balance, in millicredits. Below 2^53 every projection sum is exact in
+ * a JavaScript number: a billion credits per movement, a trillion per workspace.
+ */
+const MAX_MOVEMENT_MILLICREDITS = 1_000_000_000_000;
+const MAX_BALANCE_MILLICREDITS = 1_000_000_000_000_000;
+
+/** How many ledger rows a movement wrote, by kind: what the callers count (ADR-0014: no workspace, no amount). */
+export type CreditEntryCounts = Partial<Record<CreditEntryKind, number>>;
+
 export type LedgerError =
   | { code: "workspace_not_found" }
   | { code: "invalid_amount" }
   | { code: "insufficient_credits"; availableMillicredits: number }
+  | { code: "balance_limit_reached" }
   | { code: "idempotency_key_reused" };
 
 type Scoped = { tx: Tx; scope: WorkspaceScope; now: Date; balance: BalanceRow; written: NewEntry[] };
@@ -45,7 +56,7 @@ async function inLedger<T, E extends { code: string }>(
   deps: LedgerDeps,
   scope: WorkspaceScope,
   move: (ledger: Scoped) => Promise<Result<T, E>>,
-): Promise<Result<T, E | { code: "workspace_not_found" }>> {
+): Promise<Result<T & { entries: CreditEntryCounts }, E | { code: "workspace_not_found" }>> {
   const now = deps.clock.now();
   const outcome = await deps.db.transaction(async (tx) => {
     if (!(await holdWorkspaceRow(tx, scope))) return err({ code: "workspace_not_found" as const });
@@ -59,7 +70,14 @@ async function inLedger<T, E extends { code: string }>(
   });
   if ("ok" in outcome) return outcome;
   logEntries(deps, scope, outcome.written);
-  return outcome.result;
+  if (!outcome.result.ok) return outcome.result;
+  return ok({ ...outcome.result.value, entries: countByKind(outcome.written) });
+}
+
+function countByKind(entries: NewEntry[]): CreditEntryCounts {
+  const counts: CreditEntryCounts = {};
+  for (const entry of entries) counts[entry.kind] = (counts[entry.kind] ?? 0) + 1;
+  return counts;
 }
 
 /** ADR-0014: ids, kinds and amounts only. The source of the counter of ledger entries by kind. */
@@ -101,7 +119,7 @@ async function expireDue(ledger: Scoped) {
   }
 }
 
-const isAmount = (amount: number) => Number.isSafeInteger(amount) && amount > 0;
+const isAmount = (amount: number) => Number.isSafeInteger(amount) && amount > 0 && amount <= MAX_MOVEMENT_MILLICREDITS;
 
 /**
  * Takes `amount` from the spendable grants, in the order of ADR-0146, writing one `kind` row per grant it touched.
@@ -170,12 +188,12 @@ async function replayed(
   ledger: Scoped,
   kind: CreditEntryKind,
   key: string,
-  amount: number,
+  signedAmount: number,
 ): Promise<Result<{ amountMillicredits: number }, LedgerError> | null> {
   const existing = await findCreditEntries(ledger.tx, ledger.scope, kind, key);
   if (existing.length === 0) return null;
-  if (Math.abs(total(existing)) !== amount) return err({ code: "idempotency_key_reused" });
-  return ok({ amountMillicredits: amount });
+  if (total(existing) !== signedAmount) return err({ code: "idempotency_key_reused" });
+  return ok({ amountMillicredits: Math.abs(signedAmount) });
 }
 
 export type GrantInput = {
@@ -199,6 +217,10 @@ async function grantIn(
   entryKind: "grant" | "adjust",
 ): Promise<Result<{ amountMillicredits: number }, LedgerError>> {
   if (!isAmount(input.amountMillicredits)) return err({ code: "invalid_amount" });
+  const { availableMillicredits, reservedMillicredits } = ledger.balance;
+  if (availableMillicredits + reservedMillicredits + input.amountMillicredits > MAX_BALANCE_MILLICREDITS) {
+    return err({ code: "balance_limit_reached" });
+  }
   const grant = await insertCreditGrant(
     ledger.tx,
     ledger.scope,
@@ -242,7 +264,7 @@ export async function reserveCredits(deps: LedgerDeps, scope: WorkspaceScope, in
 
 async function spendIn(ledger: Scoped, kind: "reserve" | "debit", input: SpendInput) {
   if (!isAmount(input.amountMillicredits)) return err({ code: "invalid_amount" as const });
-  const again = await replayed(ledger, kind, input.idempotencyKey, input.amountMillicredits);
+  const again = await replayed(ledger, kind, input.idempotencyKey, -input.amountMillicredits);
   return again ?? take(ledger, kind, input.idempotencyKey, input.amountMillicredits, input);
 }
 
@@ -292,11 +314,13 @@ export async function adjustCredits(
   return inLedger(deps, scope, async (ledger) => {
     const amount = Math.abs(input.amountMillicredits);
     if (!isAmount(amount)) return err({ code: "invalid_amount" as const });
+    // The key is checked with its sign before anything is written: +100 and then -100 under one key is not a resend.
+    const again = await replayed(ledger, "adjust", input.idempotencyKey, input.amountMillicredits);
+    if (again) return again.ok ? ok({ amountMillicredits: input.amountMillicredits }) : again;
     if (input.amountMillicredits > 0) {
       return grantIn(ledger, { ...input, kind: "operator_adjustment", expiresAt: null, source: "operator" }, "adjust");
     }
-    const again = await replayed(ledger, "adjust", input.idempotencyKey, amount);
-    const taken = again ?? (await take(ledger, "adjust", input.idempotencyKey, amount, input));
+    const taken = await take(ledger, "adjust", input.idempotencyKey, amount, input);
     return taken.ok ? ok({ amountMillicredits: input.amountMillicredits }) : taken;
   });
 }

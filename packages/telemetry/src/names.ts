@@ -512,3 +512,7 @@ export const ATTR_AGORA_CALL_REPLY_HOP = "agora.call.reply.hop";
 // #1218 (ADR-0139): what the bridge did with each delegation of an agent's speech-to-speech voice. Counts only.
 export const METRIC_CALL_VOICE_DELEGATION_COUNT = "agora.call.voice.delegation.count";
 export const ATTR_AGORA_CALL_VOICE_DELEGATION_OUTCOME = "agora.call.voice.delegation.outcome";
+
+/** ADR-0146: the credit ledger's entries written, by kind only; never the workspace nor an amount. */
+export const METRIC_CREDIT_ENTRY_COUNT = "agora.credit.entry.count";
+export const ATTR_AGORA_CREDIT_ENTRY_KIND = "agora.credit.entry.kind";
