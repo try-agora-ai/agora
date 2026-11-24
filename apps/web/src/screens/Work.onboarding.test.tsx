@@ -231,6 +231,7 @@ it("after the team is created, the home no longer offers Create your first agent
               description: "Priorities",
               instructions: "Keep the roadmap.",
               model: { id: "gpt-5", name: "GPT-5" },
+              reasoningLevel: "low",
               version: 1,
               archived: false,
               createdBy: { id: USER.id, name: USER.name },

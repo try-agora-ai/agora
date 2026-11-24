@@ -376,6 +376,7 @@ it("keeps About, Add and Remove working for distinct active and suspended agents
     description: "",
     instructions: "Be brief.",
     model: { id: "test-small", name: "Test small" },
+    reasoningLevel: "low",
     version: 1,
     archived: false,
     createdBy: { id: ADA.id, name: ADA.name },
