@@ -102,6 +102,13 @@ const ApiEnv = DatabaseEnv.extend({
     .int()
     .min(1)
     .default(30 * 60_000),
+  /**
+   * #1332 (ADR-0151): `on`, a Run is refused or stopped when its workspace runs out of credits; `off` (the default), every
+   * use is still debited, in shadow, and nothing is refused. Turning it on in staging is the founder's decision.
+   */
+  BILLING_ENFORCEMENT: z.enum(["off", "on"]).default("off"),
+  /** #1332 (ADR-0151): the credits a Run holds from its admission to its end: about a typical call (discovery §3.3). */
+  BILLING_RUN_RESERVE_CREDITS: z.coerce.number().int().min(1).max(1_000).default(5),
   /** #383 (P1 of epic #4): a message that mentions more agents than this is refused whole (`too_many_agents`). */
   MESSAGE_MAX_AGENTS: z.coerce.number().int().min(1).max(100).default(3),
   /**
@@ -359,6 +366,11 @@ export function loadConfig(env: Env = process.env) {
     devSignIn: parsed.DEV_SIGN_IN === "true",
     signUp: parsed.SIGN_UP,
     ownerOpeningWindowMs: parsed.OWNER_OPENING_WINDOW_MS,
+    // ADR-0151: 1 credit is 1,000 millicredits (ADR-0146).
+    billingEnforcement: {
+      enforcement: parsed.BILLING_ENFORCEMENT,
+      runReserveMillicredits: parsed.BILLING_RUN_RESERVE_CREDITS * 1_000,
+    },
     agentRequestCaps: {
       messageMaxAgents: parsed.MESSAGE_MAX_AGENTS,
       agentMaxQueuedRuns: parsed.AGENT_MAX_QUEUED_RUNS,

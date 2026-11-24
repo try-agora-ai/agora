@@ -4,12 +4,13 @@ import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentSummaries } from "../agents/index.ts";
+import { hasCreditsForRun } from "../billing/index.ts";
 import { findActiveRole } from "../identity/index.ts";
 import { canEditRoutine } from "../policy/index.ts";
 import { postMessageAndRequestRuns } from "../runs/index.ts";
 import { saveSchedule } from "./create-routine.ts";
 import { type RoutineNotFound, requireRoutine } from "./manage-routine.ts";
-import { failuresOf, MAX_CONSECUTIVE_FAILURES, recentFirings } from "./routine-view.ts";
+import { failuresOf, MAX_CONSECUTIVE_FAILURES, OUT_OF_CREDITS, recentFirings } from "./routine-view.ts";
 import {
   dangerouslyFindRoutineByTokenHash,
   type FiringRecord,
@@ -33,6 +34,7 @@ export type FireDeps = Pick<
   | "messageAttachments"
   | "modelProviders"
   | "routineScheduler"
+  | "billing"
 >;
 
 export type FireError = RoutineNotFound | { code: "routine_paused" };
@@ -108,6 +110,10 @@ async function send(
   const creator: AuthContext = { workspaceId: scope.workspaceId, userId: routine.createdBy, role };
   const agent = (await findAgentSummaries(deps.db, creator, [routine.agentId])).get(routine.agentId);
   if (!agent || agent.archived) return record({ status: "refused", reason: "agent_archived" });
+  // ADR-0151: a scheduled firing of a workspace out of credits is skipped, recorded, with nothing posted in the Room.
+  if (input.trigger === "schedule" && !(await hasCreditsForRun(deps, scope))) {
+    return record({ status: "refused", reason: OUT_OF_CREDITS });
+  }
   const { text, end } = requestText(agent.name, routine.instructions, input.payload);
   const mention = { type: "agent" as const, id: routine.agentId };
   const posted = await postMessageAndRequestRuns(deps, creator, {
