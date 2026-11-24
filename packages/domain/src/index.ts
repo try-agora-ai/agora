@@ -417,6 +417,7 @@ export {
   retryRun,
   revokeApprovalRule,
   runSpentSoFar,
+  settleEndedRun,
   startRunWorking,
   stopRun,
   storePersonalRunReply,

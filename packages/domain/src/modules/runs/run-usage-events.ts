@@ -2,7 +2,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { AgentUsage } from "../../ports/agent-runtime.ts";
 import { findAgentVersionById } from "../agents/index.ts";
-import { recordRunCallUsage } from "../billing/index.ts";
+import { debitRunCall, recordRunCallUsage } from "../billing/index.ts";
 import { toMicroUsd } from "./run-budget.ts";
 import { findRun } from "./runs.repo.ts";
 
@@ -18,6 +18,8 @@ export type RunUsageEvents = {
   onCalls?: ((state: AttemptCalls) => void) | undefined;
   /** Each event this attempt recorded, with whether its usage is known: the source of the counter. */
   onRecorded?: ((usageKnown: boolean) => void) | undefined;
+  /** ADR-0151: each debit of this attempt that moved the ledger, with the workspace's spendable credits after it. */
+  onDebited?: ((available: number) => void) | undefined;
 };
 
 type CallUsage = Parameters<typeof recordRunCallUsage>[2]["usage"];
@@ -42,7 +44,7 @@ type CallFacts = { runId: string; agentId: string; roomId: string; requestedBy: 
  * the heartbeat carries, so whoever reads it records the call under the same key, with the usage it had.
  */
 export function attemptUsageRecorder(
-  deps: Pick<Deps, "db" | "clock" | "logger">,
+  deps: Pick<Deps, "db" | "clock" | "logger" | "billing">,
   auth: AuthContext,
   facts: CallFacts,
   events: RunUsageEvents,
@@ -67,24 +69,26 @@ export function attemptUsageRecorder(
     // The call's position in the attempt; an in-memory map, never a row of the `call` table (ADR-0024).
     const position = calls;
     pending.set(position, usage);
+    const call = { ...facts, attempt: events.attempt, call: position, multiplier: events.multiplier, usage };
     writes.push(
-      recordRunCallUsage(deps, auth, {
-        ...facts,
-        attempt: events.attempt,
-        call: position,
-        multiplier: events.multiplier,
-        usage,
-      }).then(
-        (recorded) => {
-          pending.delete(position);
-          tell();
-          if (recorded) events.onRecorded?.(usage.known);
-        },
-        // Kept for `settled`: a rejection left unhandled until then would stop the worker's process.
-        (error: unknown) => {
-          failure ??= { error };
-        },
-      ),
+      // ADR-0151: the call's debit follows its event, under its key; the call stays pending until both landed.
+      recordRunCallUsage(deps, auth, call)
+        .then(async (recorded) => {
+          const { available } = await debitRunCall(deps, auth, call);
+          return { recorded, available };
+        })
+        .then(
+          ({ recorded, available }) => {
+            pending.delete(position);
+            tell();
+            if (recorded) events.onRecorded?.(usage.known);
+            if (available !== null) events.onDebited?.(available);
+          },
+          // Kept for `settled`: a rejection left unhandled until then would stop the worker's process.
+          (error: unknown) => {
+            failure ??= { error };
+          },
+        ),
     );
   };
   tell();
@@ -137,7 +141,7 @@ export function attemptUsageRecorder(
  * reading it records it once. How many it recorded of each; none for a Run not in the workspace.
  */
 export async function recordLostRunCalls(
-  deps: Pick<Deps, "db" | "clock" | "logger">,
+  deps: Pick<Deps, "db" | "clock" | "logger" | "billing">,
   auth: AuthContext,
   input: {
     runId: string;
@@ -165,7 +169,10 @@ export async function recordLostRunCalls(
     multiplier: input.multiplier,
   };
   const record = async (call: number, usage: CallUsage) => {
-    if (await recordRunCallUsage(deps, auth, { ...facts, call, usage })) {
+    const inserted = await recordRunCallUsage(deps, auth, { ...facts, call, usage });
+    // ADR-0151: debited under the call's key, once, whether this reader or the attempt wrote the event.
+    await debitRunCall(deps, auth, { ...facts, call, usage });
+    if (inserted) {
       if (usage.known) recorded.known += 1;
       else recorded.unknown += 1;
     }

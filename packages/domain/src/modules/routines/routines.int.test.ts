@@ -4,6 +4,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { memberOfRoom, roomWithAgent } from "../../testing/runs.ts";
+import { setWorkspacePlan } from "../billing/index.ts";
 import { listRoomEvents, removeRoomAgent } from "../rooms/index.ts";
 import { changeRunState } from "../runs/index.ts";
 import { createRoutine } from "./create-routine.ts";
@@ -277,4 +278,33 @@ it("a deleted Routine leaves the list, loses its schedule and fires nothing", as
     ok: false,
     error: { code: "routine_not_found" },
   });
+});
+
+// fails if: a scheduled firing of a workspace out of credits posts its request, launches a run, is not recorded, or
+// counts toward pausing the Routine as failing (ADR-0151)
+it("with the switch on, a scheduled firing without credits is skipped and recorded, and pauses nothing", async () => {
+  let at = Date.parse("2026-01-01T00:00:00.000Z");
+  const now = () => {
+    at += 1_000;
+    return new Date(at);
+  };
+  const deps = makeTestDeps({ clock: { now }, billing: { enforcement: "on", runReserveMillicredits: 5_000 } });
+  const { owner, roomId, routine } = await routineIn(deps);
+  await setWorkspacePlan(deps, owner, { plan: "enterprise", actor: "operator:test" });
+
+  for (const key of ["wf-1", "wf-2", "wf-3", "wf-4"]) {
+    await fireRoutine(deps, owner, { routineId: routine.id, trigger: "schedule", dedupeKey: key });
+  }
+
+  expect(await messages(deps, owner, roomId)).toEqual([[owner.userId, "hello", undefined]]);
+  expect(deps.runLauncher.launched).toEqual([]);
+  const firings = await listRoutineFirings(deps, owner, routine.id);
+  expect(firings.ok && firings.value.map((firing) => [firing.status, firing.reason])).toEqual([
+    ["refused", "out_of_credits"],
+    ["refused", "out_of_credits"],
+    ["refused", "out_of_credits"],
+    ["refused", "out_of_credits"],
+  ]);
+  const [listed] = await listRoutines(deps, owner);
+  expect([listed?.status, listed?.consecutiveFailures]).toEqual(["active", 0]);
 });

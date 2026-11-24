@@ -20,7 +20,11 @@ const MAX_TEXT_LENGTH = 20_000;
  * #383: why the Room Orchestrator refuses a message that calls agents, decided by whoever posts it (`admit`): more
  * agents than a message may call, or an agent whose requests waiting in the Room are at their cap.
  */
-export type AgentRequestRefusal = { code: "too_many_agents" } | { code: "agent_queue_full"; agentId: string };
+export type AgentRequestRefusal =
+  | { code: "too_many_agents" }
+  | { code: "agent_queue_full"; agentId: string }
+  /** ADR-0151: only for a Routine's scheduled firing, which asks it: the workspace has no credits for a Run. */
+  | { code: "out_of_credits" };
 
 type PostMessageError =
   | RoomNotFound

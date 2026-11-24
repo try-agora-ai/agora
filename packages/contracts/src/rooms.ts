@@ -608,7 +608,7 @@ const runOf = { runId: RunId, agentId: AgentId, triggerSeq: z.number().int().pos
 const LimitReachedRun = z.strictObject({
   ...runOf,
   status: z.literal("limit_reached"),
-  reason: z.enum(["step_limit", "active_time_limit", "cost_limit"]),
+  reason: z.enum(["step_limit", "active_time_limit", "cost_limit", "credit_limit"]),
   requestedBy: UserId,
 });
 

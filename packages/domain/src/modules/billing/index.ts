@@ -3,5 +3,16 @@ export { checkCreditBalances, expireDueCredits, findCreditBalance } from "./cred
 export { adjustCredits, grantCredits } from "./credit-ledger.ts";
 export { receivePaymentEvent, startPlanCheckout } from "./payments.ts";
 export { isPlanId, PLAN_CATALOG, PLANS } from "./plan-catalog.ts";
+export {
+  admitRunIn,
+  type BillingEnforcement,
+  creditsOf,
+  debitRunCall,
+  hasCreditsForRun,
+  holdCreditsForRunIn,
+  releaseRunIn,
+  runCreditsOf,
+  settleRunCredits,
+} from "./usage-debits.ts";
 export { listRunUsageEvents, recordRunCallUsage, runUsageProfile } from "./usage-events.ts";
 export { findWorkspacePlan, setWorkspacePlan } from "./workspace-plan.ts";

@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils.ts";
 import { Avatar } from "./avatar.tsx";
 import { WorkingDots } from "./working-dots.tsx";
 
-type Limit = "step_limit" | "active_time_limit" | "cost_limit";
+type Limit = "step_limit" | "active_time_limit" | "cost_limit" | "credit_limit";
 
 /** #648: a place the line leads to, at its own address, opened in the app without reloading it. */
 type Destination = { href: string; open: () => void };
@@ -86,11 +86,17 @@ const TEXT: Record<RunNotice["kind"], string> = {
  * for each limit, in words for who reads the Room; a failure of the provider or an unexpected error says none. #1157
  * (ADR-0040, amended): a failure of Agora's own auth with the model's provider says so, not to blame the model.
  */
-const LIMIT_SENTENCE: Record<Limit, string> = {
+const LIMIT_SENTENCE: Record<Exclude<Limit, "credit_limit">, string> = {
   cost_limit: "This message used too many resources.",
   step_limit: "Too many steps, try narrowing down the question.",
   active_time_limit: "It took too long.",
 };
+
+/**
+ * #1332 (ADR-0151): the workspace ran out of credits, when its Run was asked for or before a call to the model; the
+ * line says so in place of "couldn't respond", and nothing was posted.
+ */
+const OUT_OF_CREDITS = "can't start: this workspace is out of credits";
 
 /**
  * #320: what the line says of each step, in place of "is writing…". Never what the tool was asked. #522 (ADR-0079, as
@@ -177,9 +183,13 @@ function NoticeLine({ notice, placement }: { notice: RunNotice; placement: Props
       <div className="flex min-w-0 flex-col">
         <p className="flex min-w-0 items-center gap-1">
           <span className="truncate font-medium text-foreground">{notice.agent}</span>{" "}
-          <span className="text-muted-foreground">{TEXT[notice.kind]}</span>
+          <span className="text-muted-foreground">
+            {notice.limit === "credit_limit" ? OUT_OF_CREDITS : TEXT[notice.kind]}
+          </span>
         </p>
-        {notice.limit && <p className="text-muted-foreground">{LIMIT_SENTENCE[notice.limit]}</p>}
+        {notice.limit && notice.limit !== "credit_limit" && (
+          <p className="text-muted-foreground">{LIMIT_SENTENCE[notice.limit]}</p>
+        )}
         {notice.cause === "provider_auth" && <p className="text-muted-foreground">{`${PROVIDER_AUTH_FAILURE}.`}</p>}
         {notice.failed && <p className="text-destructive">{FAILED_TEXT[notice.failed]}</p>}
       </div>

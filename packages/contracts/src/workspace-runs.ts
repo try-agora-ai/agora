@@ -15,6 +15,8 @@ const RunOutcome = z.enum([
   "step_limit",
   "active_time_limit",
   "cost_limit",
+  // ADR-0151: the workspace ran out of credits.
+  "credit_limit",
   "model_unavailable",
   "model_refused",
   "timeout",

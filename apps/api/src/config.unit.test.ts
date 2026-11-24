@@ -118,6 +118,7 @@ it("uses the defaults when only the required variables are set", () => {
     signUp: "invite",
     ownerOpeningWindowMs: 1_800_000,
     agentRequestCaps: { messageMaxAgents: 3, agentMaxQueuedRuns: 5 },
+    billingEnforcement: { enforcement: "off", runReserveMillicredits: 5_000 },
     libraryUpload: { maxBytes: 52_428_800, kinds: ["md", "txt", "pdf", "docx", "pptx", "csv"] },
     toolServerAllowedHosts: [],
     toolCatalogClients: [],
