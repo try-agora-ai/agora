@@ -55,8 +55,9 @@ export type AgentVersionRecord = {
   modelAccess: ModelAccess | null;
   /** #1302: how much the model reasons; `low` for a version written before #1302. */
   reasoningLevel: ReasoningLevel;
-  /** The person who saved it; `null` for a version Agora saved itself (#1309), which says why in `systemChange`. */
-  createdBy: string | null;
+  /** The person who saved it; on a version Agora saved itself (#1309), the author of the version it follows. */
+  createdBy: string;
+  /** #1309: why Agora saved the version itself; `null` for one a person saved. */
   systemChange: SystemChange | null;
 };
 

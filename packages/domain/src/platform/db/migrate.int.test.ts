@@ -133,7 +133,7 @@ it("the real migrations build the database from scratch and record each one in t
     "0095_curly_epoch.sql",
     "0096_amazing_tyrannus.sql",
     "0097_easy_colonel_america.sql",
-    "0098_damp_sue_storm.sql",
+    "0098_agent_version_system_change.sql",
     "0099_retired_models_move.sql",
   ];
   expect(result.applied).toEqual(all);

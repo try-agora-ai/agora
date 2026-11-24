@@ -1,20 +1,38 @@
--- #1309: every agent whose current version runs by the API key on a model retired in #1225 (GPT-5, GPT-5 mini,
--- GPT-4.1, GPT-5.6 Luna) moves to GPT-6 Luna by the API key, in a new version Agora saves itself
--- (`system_change = 'model_retired'`, no person). Nothing written before changes: old versions, their Tools, Skills and
--- Collections and the Runs that used them stay as they were. GPT-5.6 Luna by the subscription stays: the Codex plan still
--- offers it. A version from before #1292 (no `model_access`) runs by the subscription while the workspace has one that
--- has not ended, so it stays too. Idempotent: once moved, no current version is on a retired model by the API key.
+-- #1309: every agent whose current version may run by the API key on a model retired in #1225 (GPT-5, GPT-5 mini,
+-- GPT-4.1, GPT-5.6 Luna) moves to GPT-6 Luna, in a new version Agora saves itself (`system_change = 'model_retired'`).
+-- Nothing written before changes: old versions, their Tools, Skills and Collections and the Runs that used them stay as
+-- they were. Idempotent: once moved, no current version is on a retired model by the API key.
+--
+-- The way to the model: one by the API key, or on a model the subscription never covered, goes to GPT-6 Luna by the API
+-- key. GPT-5.6 Luna by the subscription stays: the Codex plan still offers it. GPT-5.6 Luna from before #1292 (no
+-- `model_access`) runs by the subscription where the run worker has one for the workspace (its environment, which this
+-- SQL cannot read) and by the API key elsewhere; it moves to GPT-6 Luna with no `model_access` either, which the runtime
+-- resolves by the same rule, and the subscription covers GPT-6 Luna too, so no agent changes its way to the model.
+--
+-- `created_by` keeps the author of the version it follows: an API from before #1309, still serving during the
+-- pre-deploy, reads a member there; from #1309 on, `system_change` tells the version is Agora's.
+--
 -- One NOTICE per workspace with the count of agents moved, ids only (the migrations command logs them).
 DO $$
 DECLARE
   moved record;
 BEGIN
+  -- An edit locks the agent's row (`lockAgentRecord`, FOR NO KEY UPDATE) before it numbers its version: taking the same
+  -- locks first, in a fixed order, the numbers below are read after any edit under way has committed.
+  PERFORM 1
+  FROM "agent" a
+  JOIN "agent_version" v ON v."agent_id" = a."id" AND v."id" = a."current_version_id"
+  WHERE v."model" IN ('gpt-5', 'gpt-5-mini', 'gpt-4.1', 'gpt-5.6-luna')
+  ORDER BY a."id"
+  FOR NO KEY UPDATE OF a;
+
   CREATE TEMPORARY TABLE "retired_model_move" ON COMMIT DROP AS
   SELECT
     a."workspace_id",
     a."id" AS "agent_id",
     v."id" AS "from_version_id",
     (SELECT max(n."number") + 1 FROM "agent_version" n WHERE n."agent_id" = a."id") AS "number",
+    CASE WHEN v."model" = 'gpt-5.6-luna' AND v."model_access" IS NULL THEN NULL ELSE 'api' END AS "model_access",
     -- ADR-0013: replace the first 48 bits with Unix milliseconds and set version 7; keep the random UUID's variant.
     overlay(
       overlay(replace(gen_random_uuid()::text, '-', '')
@@ -24,18 +42,7 @@ BEGIN
   FROM "agent" a
   JOIN "agent_version" v ON v."agent_id" = a."id" AND v."id" = a."current_version_id"
   WHERE v."model" IN ('gpt-5', 'gpt-5-mini', 'gpt-4.1')
-    OR (
-      v."model" = 'gpt-5.6-luna'
-      AND (
-        v."model_access" = 'api'
-        OR (
-          v."model_access" IS NULL
-          AND NOT EXISTS (
-            SELECT 1 FROM "model_subscription" s WHERE s."workspace_id" = a."workspace_id" AND s."status" <> 'ended'
-          )
-        )
-      )
-    );
+    OR (v."model" = 'gpt-5.6-luna' AND v."model_access" IS DISTINCT FROM 'subscription');
 
   INSERT INTO "agent_version" (
     "id", "workspace_id", "agent_id", "number", "name", "description", "instructions", "model", "model_access",
@@ -43,7 +50,7 @@ BEGIN
   )
   SELECT
     m."to_version_id", v."workspace_id", v."agent_id", m."number", v."name", v."description", v."instructions",
-    'gpt-6-luna', 'api', v."reasoning_level", NULL, 'model_retired', now()
+    'gpt-6-luna', m."model_access", v."reasoning_level", v."created_by", 'model_retired', now()
   FROM "retired_model_move" m
   JOIN "agent_version" v ON v."id" = m."from_version_id";
 

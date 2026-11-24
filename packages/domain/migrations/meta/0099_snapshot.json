@@ -1,6 +1,6 @@
 {
-  "id": "7c6047a7-8e35-472b-9203-0fc2d121e0fc",
-  "prevId": "96b0f738-6ca0-47a9-a525-9467b646996d",
+  "id": "2478b8ef-668b-42a0-881f-fbe5452bdbfd",
+  "prevId": "7296db13-7ac6-4ed4-9752-bc87eb402eda",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -246,7 +246,7 @@
           "name": "created_by",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "system_change": {
           "name": "system_change",
@@ -344,10 +344,6 @@
         "agent_version_system_change_check": {
           "name": "agent_version_system_change_check",
           "value": "\"agent_version\".\"system_change\" in ('model_retired')"
-        },
-        "agent_version_author_check": {
-          "name": "agent_version_author_check",
-          "value": "(\"agent_version\".\"created_by\" is null) = (\"agent_version\".\"system_change\" is not null)"
         }
       },
       "isRLSEnabled": false

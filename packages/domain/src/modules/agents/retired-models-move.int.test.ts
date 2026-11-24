@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import type { ModelProvider } from "../../ports/model-provider.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeModelProvider } from "../../testing/fakes/model-provider.ts";
 import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
+import { startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { createCollection, createSkill, createTool } from "../library/index.ts";
 import { findAgentVersion, insertAgent } from "./agents.repo.ts";
@@ -13,7 +15,6 @@ import { editAgent } from "./edit-agent.ts";
 import { getAgent } from "./get-agent.ts";
 import { listAgents } from "./list-agents.ts";
 import { getModelSettings, saveModelSettings } from "./model-settings.ts";
-import { insertConnectingSubscription } from "./model-subscription.repo.ts";
 
 // #1309: migration 0099 moves every agent whose current version runs by the API key on a model retired in #1225 to
 // GPT-6 Luna by the API key, in a version Agora saves itself.
@@ -26,7 +27,7 @@ const MIGRATION = readFileSync(new URL("../../../migrations/0099_retired_models_
 
 const brief = { description: "Summarizes the Room", instructions: "Be brief." };
 
-function setUp() {
+function setUp(more: ModelProvider[] = []) {
   const toolServer = new FakeToolServer();
   toolServer.serve(LINEAR, TOKEN, [
     { name: "list_issues", description: "List issues", inputSchema: { type: "object" }, readOnlyHint: true },
@@ -43,6 +44,7 @@ function setUp() {
         { id: "gpt-4.1", name: "GPT-4.1", provider: "openai" },
         { id: "gpt-5.6-luna", name: "GPT-5.6 Luna", provider: "openai" },
       ]),
+      ...more,
     ],
   });
   return deps;
@@ -181,6 +183,8 @@ it("moves the agents on retired models in every workspace to GPT-6 Luna, once, i
   expect((await findAgentVersion(deps.db, acme.auth, atlas, 1))?.model).toBe("gpt-5");
   expect((await findAgentVersion(deps.db, acme.auth, scout, 2))?.model).toBe("gpt-4.1");
   expect((await findAgentVersion(deps.db, acme.auth, scout, 2))?.createdBy).toBe(acme.auth.userId);
+  // Agora's version keeps the author of the one it follows, which an API from before #1309 reads.
+  expect((await findAgentVersion(deps.db, globex.auth, mini, 2))?.createdBy).toBe(globex.auth.userId);
   // Each workspace sees its own agents only, all of them on a model of the catalog.
   const models = async (auth: AuthContext) =>
     (await listAgents(deps, auth)).agents.map(({ name, model, archived }) => [name, model.id, archived]);
@@ -195,37 +199,83 @@ it("moves the agents on retired models in every workspace to GPT-6 Luna, once, i
   ]);
 });
 
-// fails if: GPT-5.6 Luna by the subscription, which the Codex plan still offers, is moved; or one by the API key, or
-// from before #1292 in a workspace with no subscription, is left on it
-it("leaves GPT-5.6 Luna by the subscription, and from before #1292 in a workspace with a subscription", async () => {
-  const deps = setUp();
+// fails if: GPT-5.6 Luna by the subscription, which the Codex plan still offers, is moved; GPT-5.6 Luna by the API key is
+// left on it; or one from before #1292 changes its way to the model, which the run worker decides by its own
+// configuration of the subscription (ADR-0076), out of the migration's reach
+it("leaves GPT-5.6 Luna by the subscription; one from before #1292 moves keeping the runtime's rule for its way", async () => {
+  // The subscription's models, for Acme only, as `createSubscriptionModels` lists them where the run worker has one.
+  const subscription: ModelProvider = {
+    async listModels(auth) {
+      return auth?.workspaceId === acme.auth.workspaceId
+        ? ["gpt-6-luna", "gpt-5.6-luna"].map((id) => ({
+            id,
+            name: id,
+            provider: "openai-codex",
+            access: "subscription",
+          }))
+        : [];
+    },
+  };
+  const deps = setUp([subscription]);
   const acme = await ownerOfNewWorkspace(deps, ada, "Acme");
   const globex = await ownerOfNewWorkspace(deps, linus, "Globex");
-  await deps.db.transaction((tx) =>
-    insertConnectingSubscription(tx, acme.auth, {
-      id: crypto.randomUUID(),
-      connectionId: crypto.randomUUID(),
-      authorizationId: crypto.randomUUID(),
-      now: deps.clock.now(),
-    }),
-  );
   const bySubscription = await written(deps, acme.auth, "gpt-5.6-luna", "subscription");
   const fromBefore = await written(deps, acme.auth, "gpt-5.6-luna");
   const fromBeforeElsewhere = await written(deps, globex.auth, "gpt-5.6-luna");
-  const subscriptionElsewhere = await written(deps, globex.auth, "gpt-5.6-luna", "subscription");
+  const byApiKey = await created(deps, acme.auth, { name: "Keyed", ...brief, model: "gpt-5.6-luna" });
+  expect((await shown(deps, acme.auth, fromBefore)).model).toBe("subscription:gpt-5.6-luna");
 
   await migrate(deps);
 
-  const version = async (auth: AuthContext, agentId: string) => (await shown(deps, auth, agentId)).version;
-  expect(await version(acme.auth, bySubscription)).toBe(1);
-  expect(await version(acme.auth, fromBefore)).toBe(1);
-  expect(await version(globex.auth, subscriptionElsewhere)).toBe(1);
-  expect(await shown(deps, globex.auth, fromBeforeElsewhere)).toMatchObject({
+  expect(await shown(deps, acme.auth, bySubscription)).toMatchObject({
+    model: "subscription:gpt-5.6-luna",
+    version: 1,
+  });
+  const moved = { version: 2, editedBy: null, editReason: "model_retired" };
+  expect(await shown(deps, acme.auth, fromBefore)).toMatchObject({ ...moved, model: "subscription:gpt-6-luna" });
+  expect(await shown(deps, globex.auth, fromBeforeElsewhere)).toMatchObject({ ...moved, model: "gpt-6-luna" });
+  expect(await shown(deps, acme.auth, byApiKey)).toMatchObject({ ...moved, model: "gpt-6-luna" });
+  const access = async (auth: AuthContext, agentId: string) =>
+    (await findAgentVersion(deps.db, auth, agentId, 2))?.modelAccess;
+  expect([
+    await access(acme.auth, fromBefore),
+    await access(globex.auth, fromBeforeElsewhere),
+    await access(acme.auth, byApiKey),
+  ]).toEqual([null, null, "api"]);
+});
+
+// fails if: the migration numbers its version without the lock an edit takes on the agent's row, so an edit under way
+// saves the same number and one of the two fails on the unique number (review of #1309)
+it("an edit under way saves first, and the migration's version follows it", async () => {
+  const deps = setUp();
+  const acme = await ownerOfNewWorkspace(deps, ada, "Acme");
+  const atlas = await created(deps, acme.auth, { name: "Atlas", ...brief, model: "gpt-5" });
+  const edit = await deps.db.$client.connect();
+  try {
+    // An edit as `editAgent` makes it: the agent's row locked, then its version 2 and the pointer to it.
+    await edit.query("begin");
+    await edit.query("select id from agent where id = $1 for no key update", [atlas]);
+    const { pending } = await startAndWait(1, () => migrate(deps));
+    const version = crypto.randomUUID();
+    await edit.query(
+      `insert into agent_version (id, workspace_id, agent_id, number, name, description, instructions, model,
+         model_access, created_by, created_at)
+       values ($1, $2, $3, 2, 'Atlas', 'Summarizes the Room', 'Be briefer.', 'gpt-5', 'api', $4, now())`,
+      [version, acme.auth.workspaceId, atlas, acme.auth.userId],
+    );
+    await edit.query("update agent set current_version_id = $1 where id = $2", [version, atlas]);
+    await edit.query("commit");
+    await pending;
+  } finally {
+    edit.release();
+  }
+
+  expect(await shown(deps, acme.auth, atlas)).toMatchObject({
     model: "gpt-6-luna",
-    version: 2,
+    version: 3,
+    instructions: "Be briefer.",
     editReason: "model_retired",
   });
-  expect((await findAgentVersion(deps.db, globex.auth, fromBeforeElsewhere, 2))?.modelAccess).toBe("api");
 });
 
 // fails if: a default of Manage → Models on a retired model survives the migration, or another default is cleared

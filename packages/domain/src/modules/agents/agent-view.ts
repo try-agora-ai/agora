@@ -90,7 +90,7 @@ export async function toAgentViews(
   records: AgentRecord[],
   options: { onlySeen?: boolean } = {},
 ): Promise<{ agents: AgentView[]; canCreate: boolean }> {
-  const authors = [...new Set(records.flatMap((record) => [record.createdBy, record.current.createdBy ?? []].flat()))];
+  const authors = [...new Set(records.flatMap((record) => [record.createdBy, record.current.createdBy]))];
   const [viewer, names, models] = await Promise.all([
     deps.agentCreators.find(deps.db, auth),
     findPeopleNames(deps.db, auth, authors),
@@ -170,7 +170,8 @@ export async function toAgentViews(
       version: record.current.number,
       archived: record.status === "archived",
       createdBy: author(record.createdBy),
-      editedBy: record.current.createdBy === null ? null : author(record.current.createdBy),
+      // #1309: a version Agora saved is no person's, though its row keeps the author of the one it follows.
+      editedBy: record.current.systemChange === null ? author(record.current.createdBy) : null,
       editReason: record.current.systemChange,
       canManage: viewer !== undefined && canManageAgents(viewer, record),
       tools: toolsOf(record),
