@@ -134,6 +134,10 @@ test("the seven steps of the demo", async ({ browser }) => {
     ];
     await expect.poll(() => messagesOf(igor.page)).toEqual(expected);
     await expect.poll(() => messagesOf(julia.page)).toEqual(expected);
+    // #1328: no line names Atlas, so the turn asked the judge of each, which kept them between the people (#1343).
+    await expect.poll(() => model.judged).toBe(3);
+    expect(model.received).toBe(0);
+    expect(await agentMessagesOf(igor.page)).toEqual([]);
   });
 
   // fails if: the agent's reply shows up in pieces, while it is still being written, or not at all
