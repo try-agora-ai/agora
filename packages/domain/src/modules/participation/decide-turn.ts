@@ -10,6 +10,7 @@ import {
   isPresenceCheck,
   isQuestion,
   namesJoined,
+  namesTheGroup,
 } from "./addressing.ts";
 import { type AgentGateState, EMPTY_GATE_STATE } from "./gate-state.ts";
 import { type Line, refuseSnapshot, type SnapshotRefusal } from "./snapshot.ts";
@@ -160,7 +161,7 @@ function decideTurnByRules(input: TurnInput): Result<RulesOutcome, SnapshotRefus
     const talkingWith = before.at(-2)?.speaker.name === line.speaker.name;
     // A question to the group is not one, even after the agent asked something back: "anyone up for pizza?" right
     // after the agent answered is the people's, or the judge's to say.
-    const toGroup = isGroupQuestion(line.text);
+    const toGroup = isGroupQuestion(line.text) || namesTheGroup(line.text);
     if (talkingWith && !toGroup && (isQuestion(line.text) || isQuestion(previous.text))) {
       return final([lastAgent], "follow_up");
     }

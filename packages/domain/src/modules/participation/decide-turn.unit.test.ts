@@ -456,3 +456,31 @@ describe("review of #1328, round 2", () => {
     expect(decided.agents).toEqual(["Atlas:silent:between_people", "Lumi:silent:between_people"]);
   });
 });
+
+describe("review of #1328, round 3", () => {
+  // fails if: "only when called" lets an agent in on a statement about it
+  it("in 'called_only', a statement about an agent calls no one", async () => {
+    const decided = await decide(
+      new FakeTurnJudge(),
+      input([["Ana", "Atlas said the campaign goes out Friday."]], { mode: "called_only" }),
+    );
+
+    expect(decided.agents).toEqual(["Atlas:silent:called_only", "Lumi:silent:called_only"]);
+  });
+
+  // fails if: a question naming the group past its opening ("será que alguém…") is taken as a follow-up
+  it("puts a question that names the group anywhere to the judge, not to the agent that asked back", async () => {
+    const judge = new FakeTurnJudge().willJudge({ agents: [], reason: "between_people" });
+
+    const decided = await decide(
+      judge,
+      input([
+        ["Ana", "Atlas, quando sai a campanha?"],
+        ["Atlas", "Na sexta. Quer os detalhes?"],
+        ["Ana", "Será que alguém quer pedir pizza?"],
+      ]),
+    );
+
+    expect(decided.agents).toEqual(["Atlas:silent:between_people", "Lumi:silent:between_people"]);
+  });
+});

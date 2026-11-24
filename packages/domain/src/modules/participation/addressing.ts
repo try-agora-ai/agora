@@ -41,7 +41,9 @@ export function callsByName(text: string, name: string, { exact = false } = {}):
   const all = words(text.replace(/\p{L}+['’]s\b/gu, " "));
   let start = 0;
   while (start < all.length && GREETINGS.has(all[start] ?? "")) start += 1;
-  if (sameWords(all.slice(start, start + target.length), target, exact)) return true;
+  // #1328: a name opening a statement that reports on the agent ("Atlas said…", "o Atlas disse…") is about it.
+  const reports = REPORTING.has(all[start + target.length] ?? "") && !isQuestion(text);
+  if (!reports && sameWords(all.slice(start, start + target.length), target, exact)) return true;
   if (all.length >= target.length && sameWords(all.slice(-target.length), target, exact)) return true;
   return text
     .split(",")
@@ -51,6 +53,45 @@ export function callsByName(text: string, name: string, { exact = false } = {}):
       return before.length >= target.length && sameWords(before.slice(-target.length), target, exact);
     });
 }
+
+/**
+ * #1328: words that, right after a name opening a line that asks nothing, make it a report about someone rather than a
+ * call to them: "Atlas said the campaign goes out Friday", "Atlas disse que…".
+ */
+const REPORTING = new Set([
+  "said",
+  "says",
+  "told",
+  "mentioned",
+  "thinks",
+  "thought",
+  "wrote",
+  "sent",
+  "is",
+  "was",
+  "has",
+  "had",
+  "did",
+  "does",
+  "will",
+  "already",
+  "also",
+  "disse",
+  "falou",
+  "comentou",
+  "mandou",
+  "escreveu",
+  "respondeu",
+  "lembrou",
+  "achou",
+  "acha",
+  "esta",
+  "estava",
+  "foi",
+  "tinha",
+  "ja",
+  "tambem",
+]);
 
 const QUESTION_STARTS = [
   "qual",
@@ -307,4 +348,9 @@ const SEVERAL = [
 export function asksSeveral(text: string): boolean {
   const plain = words(text).join(" ");
   return SEVERAL.some((pattern) => pattern.test(plain));
+}
+
+/** #1328: whether the line names the group anywhere ("será que alguém…", "does anyone…"): it may be the people's. */
+export function namesTheGroup(text: string): boolean {
+  return words(text).some((word) => TO_THE_GROUP.has(word));
 }

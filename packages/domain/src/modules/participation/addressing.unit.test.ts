@@ -106,3 +106,17 @@ it("a possessive does not call the agent", () => {
   expect(callsByName("Lumi's dashboard saved me an hour", "Lumi")).toBe(false);
   expect(callsByName("Lumi, your dashboard saved me an hour", "Lumi")).toBe(true);
 });
+
+// fails if: a statement reporting on the agent is read as calling it, or a call with a comma or a question stops being
+// one (review of #1328, round 3)
+it.each<[string, boolean]>([
+  ["Atlas said the campaign goes out Friday.", false],
+  ["Atlas disse que a campanha sai sexta", false],
+  ["Atlas, esta semana quero o resumo", true],
+  ["Atlas, said nothing yet?", true],
+  ["Atlas is the launch still on Friday?", true],
+  ["atlas qual foi o valor fechado", true],
+  ["Atlas me manda o resumo", true],
+])("calls by name: %s → %s", (text, expected) => {
+  expect(callsByName(text, "Atlas")).toBe(expected);
+});
