@@ -615,20 +615,16 @@ model {
           (billing_customer). O webhook assinado de fatura paga ativa o plano
           com o período da fatura e concede o ciclo pelo razão, uma vez por
           fatura.
-<<<<<<< HEAD
-          ADR-0152 (#1335): todas as transições do plano numa função só
-          (nextPlanState): renovação, upgrade na hora com o rateio do ciclo,
-          downgrade na renovação, falha de pagamento (past_due), carência e
-          retenção (held) pela varredura do run-worker, recuperação e
-          cancelamento. O Owner abre o portal da Stripe e troca o plano.
-||||||| 8abdf3ab
-=======
           ADR-0151 (#1332): atrás de BILLING_ENFORCEMENT, cada evento de uso do
           Run vira um débito (usage_debit; em sombra com a chave desligada ou no
           plano interno); a admissão do Run reserva créditos sob a trava da
           Room, o Run sem crédito para antes da chamada seguinte (credit_limit)
           e o fim do Run libera a reserva e estorna a falha do provedor.
->>>>>>> origin/development
+          ADR-0152 (#1335): todas as transições do plano numa função só
+          (nextPlanState): renovação, upgrade na hora com o rateio do ciclo,
+          downgrade na renovação, falha de pagamento (past_due), carência e
+          retenção (held) pela varredura do run-worker, recuperação e
+          cancelamento. O Owner abre o portal da Stripe e troca o plano.
         '''
       }
 

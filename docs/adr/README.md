@@ -167,9 +167,5 @@ O índice é mantido à mão. `bun run check:docs` falha se um ADR ficar fora de
 | [0148](0148-evento-de-uso-por-chamada-ao-modelo-do-run.md) | Cada chamada ao modelo de um Run grava um evento de uso imutável, idempotente pela tentativa e pela chamada | proposta (#1321); emenda ADR-0038 | 2026-11-24 |
 | [0149](0149-catalogo-de-planos-e-estado-do-plano-do-workspace.md) | Os planos ficam num catálogo em código, o plano de cada workspace numa linha com histórico só-acrescenta, e o ciclo concede créditos pelo razão, uma vez | proposta (#1325) | 2026-11-24 |
 | [0150](0150-provedor-de-pagamento-atras-de-uma-porta-e-stripe-por-fetch.md) | O provedor de pagamento fica atrás da porta PaymentProvider; a Stripe entra por fetch, e a fatura paga ativa o plano e concede o ciclo pelo razão, uma vez por ciclo | proposta (#1333) | 2026-11-24 |
-<<<<<<< HEAD
-| [0152](0152-transicoes-do-plano-portal-troca-de-plano-e-inadimplencia.md) | As transições do plano ficam numa função pura; upgrade vale na hora com o rateio do ciclo, downgrade na renovação, e o pagamento que falha leva a past_due e, depois da carência, a held | proposta (#1335); emenda ADR-0150 | 2026-11-24 |
-||||||| 8abdf3ab
-=======
 | [0151](0151-debito-admissao-e-parada-por-falta-de-creditos.md) | Cada evento de uso do Run vira um débito, a admissão reserva créditos sob a trava da Room, e o Run sem crédito para antes da chamada seguinte, tudo atrás de `BILLING_ENFORCEMENT` | proposta (#1332) | 2026-11-24 |
->>>>>>> origin/development
+| [0152](0152-transicoes-do-plano-portal-troca-de-plano-e-inadimplencia.md) | As transições do plano ficam numa função pura; upgrade vale na hora com o rateio do ciclo, downgrade na renovação, e o pagamento que falha leva a past_due e, depois da carência, a held | proposta (#1335); emenda ADR-0150 | 2026-11-24 |
