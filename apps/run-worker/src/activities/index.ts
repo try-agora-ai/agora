@@ -163,6 +163,7 @@ export type ActivityDeps = Pick<
   | "messageAttachments"
   | "runLauncher"
   | "calls"
+  | "turnJudge"
   | "billing"
 > & {
   agentRuntime: AgentRuntime;

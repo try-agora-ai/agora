@@ -35,6 +35,7 @@ export {
 } from "./audit.repo.ts";
 export type { CallExits } from "./call-exits.ts";
 export { changeMemberRole } from "./change-member-role.ts";
+export { type ConversationLine, toConversationLines } from "./conversation-lines.ts";
 export { clearConversationReplyBuffers, conversationReplyBufferPrefix } from "./conversation-reply-buffer.ts";
 export {
   type ConversationView,
@@ -133,6 +134,7 @@ export {
   findRoomMemoryFacts,
   findRoomName,
   findRoomNames,
+  findRoomTurnFacts,
   incrementPermissionsVersion,
   isRoomArchived,
   isRoomMemoryEnabled,
@@ -164,7 +166,10 @@ export {
   searchRoomMessages,
   setRoomAgentSuspended,
   setRoomMemoryEnabled,
+  setRoomTurnTaking,
+  type TurnTaking,
 } from "./rooms.repo.ts";
 export { auditEntry, room } from "./rooms.schema.ts";
 export { searchMessages } from "./search-messages.ts";
 export { searchWork } from "./search-work.ts";
+export { changeRoomTurnTaking } from "./set-room-turn-taking.ts";

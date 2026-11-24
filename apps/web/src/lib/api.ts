@@ -100,6 +100,7 @@ import {
   RoomMemorySettingsBody,
   RoomResponse,
   RoomToolListResponse,
+  RoomTurnTakingBody,
   RoutineFiringListResponse,
   RoutineListResponse,
   RoutineResponse,
@@ -1084,6 +1085,13 @@ export const endRoomCall = (client: ApiClient, roomId: string, callId: string) =
   act(
     () => client.rooms[":roomId"].calls[":callId"].$delete({ param: { roomId, callId } }),
     answer([200], CallResponse),
+  );
+
+/** #1328: an admin switches how the Room's agents join the conversation uncalled; answers the switch as saved. */
+export const saveRoomTurnTaking = (client: ApiClient, roomId: string, turnTaking: RoomTurnTakingBody["turnTaking"]) =>
+  act(
+    () => client.rooms[":roomId"]["turn-taking"].$put({ param: { roomId }, json: { turnTaking } }),
+    answer([200], RoomTurnTakingBody),
   );
 
 /** Manage → Members: the people of the workspace and the pending invites, for an Owner. */

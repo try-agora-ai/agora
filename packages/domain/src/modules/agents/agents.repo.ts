@@ -222,6 +222,27 @@ export async function findAgentSummaries(
 }
 
 /**
+ * #1328: the description of each agent's current version, what its creator wrote of what it does: the turn's judge
+ * reads it to tell which agent a line is for.
+ */
+export async function findAgentDescriptions(
+  db: Db | Tx,
+  auth: AuthContext,
+  agentIds: string[],
+): Promise<Map<string, string>> {
+  if (agentIds.length === 0) return new Map();
+  const rows = await db
+    .select({ id: agent.id, description: agentVersion.description })
+    .from(agent)
+    .innerJoin(
+      agentVersion,
+      and(eq(agentVersion.workspaceId, agent.workspaceId), eq(agentVersion.id, agent.currentVersionId)),
+    )
+    .where(and(inWorkspace(agent.workspaceId, auth), inArray(agent.id, agentIds)));
+  return new Map(rows.map((row) => [row.id, row.description]));
+}
+
+/**
  * The agents of the caller's workspace whose name starts with `prefix`, any case: who a search's `from:` names. Only
  * ids: what is found with them is limited by the Rooms the caller reads, never by this.
  */

@@ -131,6 +131,9 @@ it("the creator sees the new Room in the list and opens it with themselves as ad
     canStartCall: false,
     // #1244: nor a meeting gateway.
     canBringAgentToMeeting: false,
+    // #1328: the agents take part naturally by default, and the admin may switch it.
+    turnTaking: "natural",
+    canChangeTurnTaking: true,
   });
   expect(deps.logger.lines).toContainEqual(
     expect.objectContaining({

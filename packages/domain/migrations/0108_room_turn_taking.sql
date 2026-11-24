@@ -1,0 +1,2 @@
+ALTER TABLE "room" ADD COLUMN "turn_taking" text DEFAULT 'natural' NOT NULL;--> statement-breakpoint
+ALTER TABLE "room" ADD CONSTRAINT "room_turn_taking_check" CHECK ("room"."turn_taking" in ('natural', 'called_only'));

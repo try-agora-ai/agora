@@ -12,11 +12,10 @@ export { catalogModel, catalogModelIds } from "./adapters/llm-gateway/model-cata
 export { MODEL_PRICES_VERSION } from "./adapters/llm-gateway/model-prices.ts";
 export { createLogMailer } from "./adapters/log-mailer/log-mailer.ts";
 export { createMcpToolServer } from "./adapters/mcp/mcp-tool-server.ts";
-export { createOpenAiCallTurnJudge } from "./adapters/openai/openai-call-turn-judge.ts";
 export { createOpenAiMeetingNotesWriter } from "./adapters/openai/openai-meeting-notes.ts";
 export { createOpenAiModels } from "./adapters/openai/openai-models.ts";
 export { createOpenAiOutputChecker } from "./adapters/openai/openai-output-checker.ts";
-export { createOpenAiProactivityClassifier } from "./adapters/openai/openai-proactivity-classifier.ts";
+export { createOpenAiTurnJudge } from "./adapters/openai/openai-turn-judge.ts";
 export { createPiAgentRuntime } from "./adapters/pi/pi-agent-runtime.ts";
 export { checkSubscriptionAuth } from "./adapters/pi/subscription-auth.ts";
 export {
@@ -28,6 +27,7 @@ export { createResendMailer } from "./adapters/resend/resend-mailer.ts";
 export { createStripePayments, ensureStripePlanPrices } from "./adapters/stripe/stripe-payments.ts";
 export { createTemporalAgentAssistant } from "./adapters/temporal/temporal-agent-assistant.ts";
 export { createTemporalCallSessions } from "./adapters/temporal/temporal-call-sessions.ts";
+export { createTemporalChatTurnLauncher } from "./adapters/temporal/temporal-chat-turn-launcher.ts";
 export { createTemporalDraftRewriter } from "./adapters/temporal/temporal-draft-rewriter.ts";
 export { createTemporalRoomCheckpointLauncher } from "./adapters/temporal/temporal-room-checkpoint.ts";
 export { createTemporalRoutineScheduler } from "./adapters/temporal/temporal-routine-scheduler.ts";
@@ -287,7 +287,7 @@ export {
   type OnboardingView,
   type TeamTemplate,
 } from "./modules/onboarding/index.ts";
-export { decideParticipation } from "./modules/participation/index.ts";
+export { decideTurn } from "./modules/participation/index.ts";
 export {
   ATTACHMENT_MAX_BYTES,
   ATTACHMENT_MAX_NAME_LENGTH,
@@ -296,6 +296,7 @@ export {
   addRoomMember,
   type ConversationView,
   changeMemberRole,
+  changeRoomTurnTaking,
   createConversation,
   createRoom,
   createRoomReaders,
@@ -426,6 +427,7 @@ export {
   startRunWorking,
   stopRun,
   storePersonalRunReply,
+  takeChatTurn,
   takeRunSteering,
   type WorkspaceRun,
   type WorkspaceRunDetail,

@@ -43,6 +43,8 @@ const ROOM: RoomResponse = {
   canMarkMemory: false,
   canStartCall: false,
   canBringAgentToMeeting: false,
+  turnTaking: "natural",
+  canChangeTurnTaking: false,
 };
 const OLD_EVENT: RoomEvent = {
   seq: 3,
