@@ -215,7 +215,10 @@ it("a retried model's turn records each call once, the stalled one unknown, and 
     history,
   );
 
-  const events = await listRunUsageEvents(deps, owner, { runId: request.runId });
+  // Both attempts read the test's clock, so the events are read by their key: attempt, then call.
+  const events = (await listRunUsageEvents(deps, owner, { runId: request.runId })).sort((a, b) =>
+    a.idempotencyKey.localeCompare(b.idempotencyKey),
+  );
   const attempts = [...new Set(events.map((event) => event.idempotencyKey.split(":call:")[0]))];
   expect(attempts).toHaveLength(2);
   expect(attempts.map((attempt) => attempt?.split(":").at(-1))).toEqual(["1", "2"]);
