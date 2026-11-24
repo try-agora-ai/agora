@@ -268,6 +268,7 @@ test("every test that reads outside its workspace is declared, and every declare
     })
     .sort();
   assert.deepEqual(outside, [
+    "apps/api/src/operator-commands.int.test.ts",
     "apps/api/src/routes/agents.routes.int.test.ts",
     "apps/run-worker/src/telemetry.int.test.ts",
     "apps/run-worker/src/workflow-imports.unit.test.ts",
@@ -387,7 +388,9 @@ test("package.json is judged by what changed in it", () => {
   const same = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
   assert.deepEqual(names(["package.json"], same), ALWAYS);
   const scriptsOnly = (path) => JSON.stringify({ ...JSON.parse(same(path)), scripts: {} });
-  assert.deepEqual(names(["package.json", "apps/web/package.json"], scriptsOnly), ALWAYS);
+  assert.deepEqual(names(["apps/web/package.json"], scriptsOnly), ALWAYS);
+  // #1356: the root's scripts hold the operator commands, whose test runs them; nothing else runs.
+  assert.deepEqual(names(["package.json", "apps/web/package.json"], scriptsOnly), [...ALWAYS, "readers apps/api"]);
 
   const depChanged = (path) => {
     const pkg = JSON.parse(same(path));
@@ -402,6 +405,32 @@ test("package.json is judged by what changed in it", () => {
   };
   const dev = names(["apps/web/package.json"], devChanged);
   assert.ok(dev.includes("test apps/web") && !dev.includes("images") && !dev.includes("e2e"));
+});
+
+// fails if: a change to an operator command's script alone skips the test that runs every `ops:*` command (#1356)
+test("a change to the operator commands' scripts alone runs the test that runs them", () => {
+  const same = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+  const withScript = (path, name, script) => {
+    const pkg = JSON.parse(same(path));
+    return JSON.stringify({ ...pkg, scripts: { ...pkg.scripts, [name]: script } });
+  };
+  const operatorReader = (files, baseVersion) =>
+    plan(files, baseVersion)
+      .find(({ name }) => name === "readers apps/api")
+      ?.command.filter((part) => part.endsWith(".test.ts"));
+  assert.deepEqual(
+    operatorReader(["package.json"], (path) => withScript(path, "ops:feature", "bun run --cwd apps/api elsewhere")),
+    ["src/operator-commands.int.test.ts"],
+  );
+  assert.deepEqual(
+    operatorReader(["apps/api/package.json"], (path) => withScript(path, "credits", "node src/elsewhere.ts")),
+    ["src/operator-commands.int.test.ts"],
+  );
+  // Another package's scripts are not what it runs.
+  assert.equal(
+    operatorReader(["apps/web/package.json"], (path) => withScript(path, "dev", "vite --port 1")),
+    undefined,
+  );
 });
 
 // fails if: a test starts Temporal's server before the binary is in the cache, and spends its download inside its own

@@ -262,7 +262,9 @@ it("leaves the audio when the call ends", async () => {
   active.splice(0, active.length, ...always(NO_CALL));
   act(() => source.emit("room.event", { roomId: ROOM_A.id, event: ended(2) }, "2"));
   await waitFor(() => expect(screen.queryByRole("region", { name: "Call" })).toBeNull(), { timeout: 2_000 });
-  expect(call.open()).toBe(0);
+  // #1355: the band goes in the commit, the audio leaves in the unmount's passive effect, a scheduler step later;
+  // under load the check above runs between the two, so the count is waited for, not read at once.
+  await waitFor(() => expect(call.open()).toBe(0));
 });
 
 // fails if: a call started after the one the person was in connects them again on its own, with the old token
