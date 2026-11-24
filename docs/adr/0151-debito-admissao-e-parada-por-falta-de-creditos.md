@@ -18,7 +18,8 @@ O uso do Run é medido por chamada (ADR-0148) e o saldo mora num razão (ADR-014
 - **Fim do Run.** O `reportEnd`, que o workflow já chama em todo fim, libera a reserva (uma vez) e, num Run `failed` por `model_unavailable` ou `model_refused`, estorna cada débito do Run, uma vez, no razão e em `usage_debit` (os débitos-sombra são estornados em sombra).
 - **Routine.** O disparo agendado de um workspace sem crédito para um Run é pulado: a firing fica `refused` com `out_of_credits`, nada é postado, e ela não conta como falha para a pausa da Routine.
 - **Workflow sem `patched()`.** A checagem, o débito e a liberação ficam nas activities; a parada volta pelo `limit_reached` que o workflow já trata, e a liberação pelo `reportEnd` que ele já chama. O histórico de um Run aberto não muda, e o teste de replay existente prova.
-- **Contrato aditivo.** `credit_limit` entra no motivo de `limit_reached` (`run.state_changed`, Runs do Owner, linhas da Room). A linha diz "Atlas can't start: this workspace is out of credits", no lugar de "couldn't respond".
+- **Contrato aditivo.** `credit_limit` entra no motivo de `limit_reached` (`run.state_changed`, Runs do Owner, linhas da Room). A linha diz "Atlas can't start: this workspace is out of credits", no lugar de "couldn't respond", para todos; o link para Billing, para quem pode gerir, entra com a tela Manage → Billing (fatia do épico).
+- **Run que nunca começa.** Removido da fila ou cancelado pelo arquivamento da Room, devolve a reserva na mesma transação, sob a trava da Room. O disparo agendado de uma Routine decide "sem crédito" de novo dentro da transação da mensagem, sob as travas da Room e do saldo, e então não posta nada. O débito obedece à decisão gravada em `usage_debit` na primeira escrita da chamada, também depois de a chave mudar.
 - **Observabilidade.** As linhas de log `run admission refused` (motivo `credit_limit`), `usage debit recorded` (aplicado ou o motivo, e os milicréditos) e `usage debits refunded` são a fonte das contagens de recusas por motivo e de débitos; só ids, motivos e valores, nunca conteúdo (ADR-0014). Os lançamentos do razão seguem em `credit entries recorded`.
 
 ## Alternativas rejeitadas
@@ -31,7 +32,7 @@ O uso do Run é medido por chamada (ADR-0148) e o saldo mora num razão (ADR-014
 
 ## Consequências e riscos
 
-- Dois Runs do mesmo workspace trabalhando ao mesmo tempo podem cada um passar do zero em uma chamada.
+- **A uma chamada abaixo de zero, por Run em curso** (decisão do orquestrador na revisão da #1332). O custo de uma chamada só se sabe depois dela, então cada Run que trabalha ao mesmo tempo pode passar do zero em uma chamada. O teto do saldo negativo é o número de Runs trabalhando ao mesmo tempo no workspace × o custo da maior chamada. Com os limites de hoje: até `ROOM_MAX_ACTIVE_RUNS` (3) Runs por Room, e o número de Rooms com Runs trabalhando não tem limite por workspace; uma chamada fica, na prática, abaixo do teto de custo do Run (`RUN_MAX_COST_USD`, US$ 5, 1.500 créditos com o multiplicador 3). Então até 3 × 1.500 = 4.500 créditos por Room com Runs trabalhando: 4.500 com uma Room, 45.000 com dez. O detector de velocidade e o limite de Runs simultâneos por workspace, que fecham esse teto, ficam para a fatia de avisos e proteção do épico #1317.
 - Um Run terminado fora do workflow (sem `reportEnd`) mantém a reserva até uma varredura que ainda não existe.
 - Uma chamada sem uso conhecido não é cobrada; a conciliação mede o erro.
 - Um workspace que passa a ter plano no meio de um Run sem concessão nenhuma não é debitado dessas chamadas (linha `usage debit without a grant`).
