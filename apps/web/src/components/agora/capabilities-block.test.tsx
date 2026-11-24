@@ -39,6 +39,7 @@ const ATLAS: AgentResponse = {
   archived: false,
   createdBy: ADA,
   editedBy: ADA,
+  editReason: null,
   canManage: true,
   tools: [],
   skills: [],

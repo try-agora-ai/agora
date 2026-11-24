@@ -184,8 +184,13 @@ export const AgentResponse = z.strictObject({
   version: z.number().int().positive(),
   archived: z.boolean(),
   createdBy: Author,
-  /** Who saved the current version. */
-  editedBy: Author,
+  /** Who saved the current version; `null` when Agora saved it itself, for the reason in `editReason` (#1309). */
+  editedBy: Author.nullable(),
+  /**
+   * #1309: why Agora saved the current version itself: `model_retired` moved the agent off a model no longer offered,
+   * to GPT-6 Luna. `null` for a version a person saved, and from an API before #1309.
+   */
+  editReason: z.enum(["model_retired"]).nullable().default(null),
   /** Whether the person asking may edit, archive and restore it. */
   canManage: z.boolean(),
   /** #384: the active Tools of the current version, by name. Choosing one grants nothing: the Room decides. */

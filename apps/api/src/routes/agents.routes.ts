@@ -58,7 +58,8 @@ const toAgentDto = (agent: AgentView, inviteDomain?: string): AgentResponse => (
   version: agent.version,
   archived: agent.archived,
   createdBy: { id: toPublicId("user", agent.createdBy.id), name: agent.createdBy.name },
-  editedBy: { id: toPublicId("user", agent.editedBy.id), name: agent.editedBy.name },
+  editedBy: agent.editedBy && { id: toPublicId("user", agent.editedBy.id), name: agent.editedBy.name },
+  editReason: agent.editReason,
   canManage: agent.canManage,
   tools: agent.tools.map((tool) => ({ id: toPublicId("tool", tool.id), name: tool.name })),
   skills: agent.skills.map((skill) => ({

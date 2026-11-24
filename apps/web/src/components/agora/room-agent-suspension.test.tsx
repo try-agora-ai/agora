@@ -381,6 +381,7 @@ it("keeps About, Add and Remove working for distinct active and suspended agents
     archived: false,
     createdBy: { id: ADA.id, name: ADA.name },
     editedBy: { id: ADA.id, name: ADA.name },
+    editReason: null,
     canManage: true,
     tools: [],
     skills: [],

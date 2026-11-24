@@ -32,6 +32,10 @@ type Props = {
 
 const nameOf = (author: AgentResponse["createdBy"]) => author.name ?? "A former member";
 
+/** #1309: who saved the current version; Agora itself, when it moved the agent off a retired model. */
+const editorOf = (agent: AgentResponse) =>
+  agent.editedBy === null ? "Agora, when the agent's model was retired" : nameOf(agent.editedBy);
+
 const collectionsText = (count: number) => (count === 1 ? "1 Collection" : `${count} Collections`);
 
 /**
@@ -202,7 +206,7 @@ export function AgentPage({
               <dt className="text-muted-foreground">Created by</dt>
               <dd>{nameOf(agent.createdBy)}</dd>
               <dt className="text-muted-foreground">Last edited by</dt>
-              <dd>{nameOf(agent.editedBy)}</dd>
+              <dd>{editorOf(agent)}</dd>
               {/* #1043 (F8): invited to a Google Calendar event at this address, the agent joins its Meet. */}
               {agent.inviteEmail ? (
                 <>

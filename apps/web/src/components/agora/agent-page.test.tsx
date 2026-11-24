@@ -18,6 +18,7 @@ const ATLAS: AgentResponse = {
   archived: false,
   createdBy: { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b1", name: "Ada Lovelace" },
   editedBy: { id: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b9", name: null },
+  editReason: null,
   canManage: true,
   tools: [{ id: "tool_0199e5c2-7f3a-7b4c-8d5e-6f708192a8c1", name: "Linear" }],
   skills: [{ id: "skill_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e1", name: "Customer research", archived: false }],
@@ -90,6 +91,21 @@ it("Info shows the agent's model, version, authors, instructions, Tools and Skil
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   fireEvent.click(screen.getByRole("button", { name: "All agents" }));
   expect(calls).toEqual(["edit", "back"]);
+});
+
+// fails if: a version Agora saved itself (#1309) shows as a former member's, or without saying why
+it("a version Agora saved when the model was retired says so in Last edited by", async () => {
+  renderPage({
+    [`/api/agents/${ID}`]: {
+      status: 200,
+      body: { ...ATLAS, model: { id: "gpt-6-luna", name: "GPT-6 Luna" }, editedBy: null, editReason: "model_retired" },
+    },
+  });
+
+  const info = await screen.findByRole("tabpanel", { name: "Info" });
+
+  expect(within(info).getByText("Agora, when the agent's model was retired")).toBeVisible();
+  expect(within(info).queryByText("A former member")).toBeNull();
 });
 
 // fails if: Used by does not name the Rooms the person sees, names none it should count, counts wrong, or a Room does
