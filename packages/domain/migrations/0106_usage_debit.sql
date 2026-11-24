@@ -10,7 +10,7 @@ CREATE TABLE "usage_debit" (
 	"created_at" timestamp with time zone NOT NULL,
 	CONSTRAINT "usage_debit_kind_check" CHECK ("usage_debit"."kind" in ('debit', 'refund')),
 	CONSTRAINT "usage_debit_amount_check" CHECK ("usage_debit"."amount_millicredits" >= 0),
-	CONSTRAINT "usage_debit_reason_check" CHECK (("usage_debit"."applied" and "usage_debit"."reason" is null) or (not "usage_debit"."applied" and "usage_debit"."reason" in ('enforcement_off', 'internal_plan', 'subscription', 'unknown_usage')))
+	CONSTRAINT "usage_debit_reason_check" CHECK (("usage_debit"."applied" and "usage_debit"."reason" is null) or (not "usage_debit"."applied" and "usage_debit"."reason" in ('enforcement_off', 'internal_plan', 'subscription', 'unknown_usage', 'no_grant')))
 );
 --> statement-breakpoint
 ALTER TABLE "credit_balance" DROP CONSTRAINT "credit_balance_available_check";--> statement-breakpoint

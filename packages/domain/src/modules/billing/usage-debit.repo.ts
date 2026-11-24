@@ -2,6 +2,7 @@ import { and, asc, eq } from "drizzle-orm";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
+import type { Tx } from "../../platform/db/tx.ts";
 import { usageDebit } from "./usage-event.schema.ts";
 
 export type UsageDebitRow = typeof usageDebit.$inferSelect;
@@ -11,7 +12,7 @@ export type UsageDebitRow = typeof usageDebit.$inferSelect;
  * this one, or the first one written, whose decision stands. The unique index decides.
  */
 export async function insertUsageDebit(
-  db: Db,
+  db: Db | Tx,
   scope: WorkspaceScope,
   row: Omit<UsageDebitRow, "workspaceId">,
 ): Promise<UsageDebitRow> {

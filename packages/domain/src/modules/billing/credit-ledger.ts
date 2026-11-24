@@ -296,15 +296,22 @@ export async function reserveCreditsIn(
 }
 
 /**
- * ADR-0151: debits a use whose cost is already spent, never refused for the balance: what the spendable grants do not
- * cover is taken from the last of them (or, with none spendable, the last grant), whose rest goes below zero, so the
- * balance does too. The check before each call to the model keeps that to one call. The same key twice debits once.
- * `available`, the balance's spendable credits after it.
+ * ADR-0151: debits a use whose cost is already spent, never refused for the balance, inside the caller's transaction,
+ * which writes the use's debit row with it: what the spendable grants do not cover is taken from the last of them (or,
+ * with none spendable, the last grant), whose rest goes below zero, so the balance does too. The check before each call
+ * to the model keeps that to one call per Run at work. The same key twice debits once. `available`, the balance's
+ * spendable credits after it. The caller holds no Room: only the balance's lock is taken.
  */
-export async function debitUsage(deps: LedgerDeps, scope: WorkspaceScope, input: SpendInput) {
-  return inLedger(
-    deps,
+export async function debitUsageIn(
+  tx: Tx,
+  deps: Pick<Deps, "clock" | "logger">,
+  scope: WorkspaceScope,
+  input: SpendInput,
+): Promise<Result<{ amountMillicredits: number; available: number }, LedgerError | { code: "no_grant" }>> {
+  const outcome = await moveIn(
+    tx,
     scope,
+    deps.clock.now(),
     async (
       ledger,
     ): Promise<Result<{ amountMillicredits: number; available: number }, LedgerError | { code: "no_grant" }>> => {
@@ -337,6 +344,32 @@ export async function debitUsage(deps: LedgerDeps, scope: WorkspaceScope, input:
       return ok({ amountMillicredits: input.amountMillicredits, available: ledger.balance.availableMillicredits });
     },
   );
+  // Logged before the caller's commit, as `reserveCreditsIn`.
+  logEntries(deps, scope, outcome.written);
+  return outcome.result;
+}
+
+/** ADR-0151: `refundCredits` inside the caller's transaction, which writes the use's refund row with it. */
+export async function refundCreditsIn(
+  tx: Tx,
+  deps: Pick<Deps, "clock" | "logger">,
+  scope: WorkspaceScope,
+  input: { idempotencyKey: string } & Mover,
+) {
+  const outcome = await moveIn(tx, scope, deps.clock.now(), (ledger) => giveBackIn(ledger, "debit", "refund", input));
+  logEntries(deps, scope, outcome.written);
+  return outcome.result;
+}
+
+/**
+ * ADR-0151: the workspace's spendable credits now, inside the caller's transaction and under the balance's lock until
+ * it ends, after expiring what is due: the figure a reservation in that same transaction would see.
+ */
+export async function availableCreditsIn(tx: Tx, deps: Pick<Deps, "clock" | "logger">, scope: WorkspaceScope) {
+  const outcome = await moveIn(tx, scope, deps.clock.now(), async (ledger) => ok(ledger.balance.availableMillicredits));
+  logEntries(deps, scope, outcome.written);
+  if (!outcome.result.ok) throw new Error("Reading the balance cannot be refused");
+  return outcome.result.value;
 }
 
 type GiveBackError = { code: "reservation_not_found" } | { code: "debit_not_found" };

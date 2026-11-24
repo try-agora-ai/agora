@@ -1,5 +1,5 @@
 {
-  "id": "b02f4afa-9e66-41e4-a472-5ebd91ee933e",
+  "id": "df8620da-1423-4fe3-a060-e6f6501fd64c",
   "prevId": "9acf66a8-d651-442f-ae1f-435b23ed34f8",
   "version": "7",
   "dialect": "postgresql",
@@ -1441,7 +1441,7 @@
         },
         "usage_debit_reason_check": {
           "name": "usage_debit_reason_check",
-          "value": "(\"usage_debit\".\"applied\" and \"usage_debit\".\"reason\" is null) or (not \"usage_debit\".\"applied\" and \"usage_debit\".\"reason\" in ('enforcement_off', 'internal_plan', 'subscription', 'unknown_usage'))"
+          "value": "(\"usage_debit\".\"applied\" and \"usage_debit\".\"reason\" is null) or (not \"usage_debit\".\"applied\" and \"usage_debit\".\"reason\" in ('enforcement_off', 'internal_plan', 'subscription', 'unknown_usage', 'no_grant'))"
         }
       },
       "isRLSEnabled": false

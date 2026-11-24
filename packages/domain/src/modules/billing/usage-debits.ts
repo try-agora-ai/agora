@@ -4,8 +4,15 @@ import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
-import { findCreditEntries, lockCreditBalance, readCreditBalance, readWorkspacePlan } from "./billing.repo.ts";
-import { debitUsage, refundCredits, releaseCredits, releaseCreditsIn, reserveCreditsIn } from "./credit-ledger.ts";
+import { findCreditEntries, listCreditGrants, readCreditBalance, readWorkspacePlan } from "./billing.repo.ts";
+import {
+  availableCreditsIn,
+  debitUsageIn,
+  refundCreditsIn,
+  releaseCredits,
+  releaseCreditsIn,
+  reserveCreditsIn,
+} from "./credit-ledger.ts";
 import { insertUsageDebit, selectRunUsageDebits } from "./usage-debit.repo.ts";
 import type { UsageDebitReason } from "./usage-event.schema.ts";
 import { type RunCallUsage, runCallKey } from "./usage-events.ts";
@@ -61,39 +68,38 @@ export async function debitRunCall(
   const usageKey = runCallKey(input.runId, input.attempt, input.call);
   const billable = usage.known && usage.billingPath !== "subscription";
   const amount = billable ? creditsOf(usage.costMicroUsd, input.multiplier) : 0;
-  const reason: UsageDebitReason | null = !usage.known
-    ? "unknown_usage"
-    : usage.billingPath === "subscription"
-      ? "subscription"
-      : await shadowReason(deps, deps.db, scope);
-  // The decision is written first, and the ledger follows the row stored: a call written again after the switch
-  // changed keeps the decision of its first write, so its refund finds what was really taken.
-  const stored = await insertUsageDebit(deps.db, scope, {
-    id: uuidv7(deps.clock.now()),
-    kind: "debit",
-    usageKey,
-    runId: input.runId,
-    amountMillicredits: amount,
-    applied: reason === null,
-    reason,
-    createdAt: deps.clock.now(),
-  });
-  let available: number | null = null;
-  if (stored.applied && stored.amountMillicredits > 0) {
-    const debited = await debitUsage(deps, scope, {
+  const now = deps.clock.now();
+  // The decision and the ledger's movement commit together: a debit row says `applied` only with its entries written.
+  // A call written again (after the switch changed, or by a reader of a dead worker's heartbeat) keeps the decision of
+  // its first write, so its refund finds what was really taken.
+  const { stored, available } = await deps.db.transaction(async (tx) => {
+    let reason: UsageDebitReason | null = !usage.known
+      ? "unknown_usage"
+      : usage.billingPath === "subscription"
+        ? "subscription"
+        : await shadowReason(deps, tx, scope);
+    // A plan set while the Run worked, before any grant: there is nothing to take the credits from.
+    if (reason === null && amount > 0 && (await listCreditGrants(tx, scope)).length === 0) reason = "no_grant";
+    const row = await insertUsageDebit(tx, scope, {
+      id: uuidv7(now),
+      kind: "debit",
+      usageKey,
+      runId: input.runId,
+      amountMillicredits: amount,
+      applied: reason === null,
+      reason,
+      createdAt: now,
+    });
+    if (!row.applied || row.amountMillicredits === 0) return { stored: row, available: null };
+    const debited = await debitUsageIn(tx, deps, scope, {
       idempotencyKey: usageKey,
-      amountMillicredits: stored.amountMillicredits,
+      amountMillicredits: row.amountMillicredits,
       actor: "system",
     });
-    if (!debited.ok && debited.error.code === "no_grant") {
-      // A plan was set while the Run worked, before any grant: there is nothing to take the credits from.
-      deps.logger.warn("usage debit without a grant", { runId: toPublicId("run", input.runId), call: input.call });
-    } else if (!debited.ok) {
-      throw new Error(`A usage debit was refused: ${debited.error.code}`);
-    } else {
-      available = debited.value.available;
-    }
-  }
+    // Grants are never deleted, so a workspace that had one when the row was written still has it.
+    if (!debited.ok) throw new Error(`A usage debit was refused: ${debited.error.code}`);
+    return { stored: row, available: debited.value.available };
+  });
   // ADR-0014: ids and amounts only. The source of the counter of debits by outcome.
   deps.logger.info("usage debit recorded", {
     runId: toPublicId("run", input.runId),
@@ -173,12 +179,12 @@ export async function releaseRunIn(
  */
 export async function holdCreditsForRunIn(
   tx: Tx,
-  deps: Pick<Deps, "clock" | "billing">,
+  deps: Pick<Deps, "clock" | "logger" | "billing">,
   scope: WorkspaceScope,
 ): Promise<boolean> {
   if (!deps.billing || (await shadowReason(deps, tx, scope)) !== null) return true;
-  const balance = await lockCreditBalance(tx, scope, deps.clock.now());
-  return balance.availableMillicredits >= deps.billing.runReserveMillicredits;
+  // Expired first, as the reservation in this same transaction will: a grant past its expiry is no credit.
+  return (await availableCreditsIn(tx, deps, scope)) >= deps.billing.runReserveMillicredits;
 }
 
 /**
@@ -215,17 +221,18 @@ export async function settleRunCredits(
   for (const { workspaceId: _workspace, ...row } of rows) {
     if (row.kind !== "debit" || refunded.has(row.usageKey)) continue;
     count += 1;
-    if (row.applied && row.amountMillicredits > 0) {
-      const back = await refundCredits(deps, scope, { idempotencyKey: row.usageKey, actor: "system" });
-      if (!back.ok && back.error.code !== "debit_not_found") {
-        throw new Error(`A usage debit could not be refunded: ${back.error.code}`);
-      }
-    }
-    await insertUsageDebit(deps.db, scope, {
-      ...row,
-      id: uuidv7(deps.clock.now()),
-      kind: "refund",
-      createdAt: deps.clock.now(),
+    // The refund row and the ledger's refund commit together, as the debit did.
+    await deps.db.transaction(async (tx) => {
+      const stored = await insertUsageDebit(tx, scope, {
+        ...row,
+        id: uuidv7(deps.clock.now()),
+        kind: "refund",
+        createdAt: deps.clock.now(),
+      });
+      if (!stored.applied || stored.amountMillicredits === 0) return;
+      const back = await refundCreditsIn(tx, deps, scope, { idempotencyKey: row.usageKey, actor: "system" });
+      // An applied debit row commits with its entries, so its debit is there.
+      if (!back.ok) throw new Error(`A usage debit could not be refunded: ${back.error.code}`);
     });
   }
   // ADR-0014: ids and counts only.

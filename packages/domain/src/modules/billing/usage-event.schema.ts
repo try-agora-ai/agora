@@ -100,7 +100,15 @@ export const usageEvent = pgTable(
 );
 
 /** ADR-0151: why a use's credits did not move the ledger; the closed list `usage_debit_reason_check` repeats. */
-export const USAGE_DEBIT_REASONS = ["enforcement_off", "internal_plan", "subscription", "unknown_usage"] as const;
+// `no_grant`: the workspace has a plan of its own and no grant at all to take the credits from (a plan set while the
+// Run worked).
+export const USAGE_DEBIT_REASONS = [
+  "enforcement_off",
+  "internal_plan",
+  "subscription",
+  "unknown_usage",
+  "no_grant",
+] as const;
 export type UsageDebitReason = (typeof USAGE_DEBIT_REASONS)[number];
 
 /**
@@ -133,7 +141,7 @@ export const usageDebit = pgTable(
     check("usage_debit_amount_check", sql`${table.amountMillicredits} >= 0`),
     check(
       "usage_debit_reason_check",
-      sql`(${table.applied} and ${table.reason} is null) or (not ${table.applied} and ${table.reason} in ('enforcement_off', 'internal_plan', 'subscription', 'unknown_usage'))`,
+      sql`(${table.applied} and ${table.reason} is null) or (not ${table.applied} and ${table.reason} in ('enforcement_off', 'internal_plan', 'subscription', 'unknown_usage', 'no_grant'))`,
     ),
   ],
 );

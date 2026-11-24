@@ -226,3 +226,33 @@ it("a message that requires credits is refused whole, under the locks, when the 
   expect((await eventsOf(deps, owner, roomId)).filter((event) => event.type === "message.posted")).toHaveLength(1);
   expect(deps.runLauncher.launched).toEqual([]);
 });
+
+// fails if: the check of a message that requires credits counts a grant already past its expiry, which the sweep has
+// not expired yet, so the message is posted and its Run then refused (review of #1332, round 2)
+it("a message that requires credits does not count a grant past its expiry", async () => {
+  let now = new Date("2026-12-01T00:00:00Z");
+  const deps = makeTestDeps({ billing: ON, clock: { now: () => now } });
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ada, "hello");
+  await setWorkspacePlan(deps, owner, { plan: "enterprise", actor: "operator:test" });
+  const granted = await grantCredits(deps, owner, {
+    kind: "top_up",
+    amountMillicredits: RESERVE,
+    expiresAt: new Date("2026-12-02T00:00:00Z"),
+    source: "operator",
+    actor: "operator:test",
+    idempotencyKey: "expiring",
+  });
+  if (!granted.ok) throw new Error(granted.error.code);
+  now = new Date("2026-12-03T00:00:00Z");
+  const text = "@Atlas sum it up";
+
+  const posted = await postMessageAndRequestRuns(
+    deps,
+    owner,
+    { roomId, eventId: randomUUID(), text, ...mentionOf(text, agentId) },
+    { requireCredits: true },
+  );
+
+  expect(posted).toEqual({ ok: false, error: { code: "out_of_credits" } });
+  expect(await findCreditBalance(deps, owner)).toMatchObject({ availableMillicredits: 0, reservedMillicredits: 0 });
+});

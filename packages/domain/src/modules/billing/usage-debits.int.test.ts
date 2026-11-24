@@ -197,3 +197,31 @@ it("a call debited in shadow and written again after the switch is turned on kee
     ["refund", false, "enforcement_off"],
   ]);
 });
+
+// fails if: a debit row says applied while its ledger movement failed, in separate transactions (review of #1332,
+// round 2)
+it("a debit the ledger refuses leaves no debit row: the row and its entries commit together", async () => {
+  const deps = makeTestDeps({ billing: ON });
+  const { owner, call } = await runOf(deps);
+  await setWorkspacePlan(deps, owner, { plan: "starter", actor: "operator:test" });
+  // Past the ledger's largest movement (10^12 millicredits): refused as an invalid amount.
+  const huge = { ...call, usage: { ...call.usage, costMicroUsd: 4_000_000_000_000 } };
+
+  await expect(debitRunCall(deps, owner, huge)).rejects.toThrow("invalid_amount");
+
+  expect(await listRunUsageDebits(deps, owner, { runId: call.runId })).toEqual([]);
+  expect(await available(deps, owner)).toBe(10_000_000);
+});
+
+// fails if: a workspace with a plan and no grant at all records a debit as applied that moved nothing
+it("a call of a workspace with a plan and no grant is recorded unapplied, with no_grant", async () => {
+  const deps = makeTestDeps({ billing: ON });
+  const { owner, call } = await runOf(deps);
+  await setWorkspacePlan(deps, owner, { plan: "enterprise", actor: "operator:test" });
+
+  expect(await debitRunCall(deps, owner, call)).toEqual({ available: null });
+
+  expect(await listRunUsageDebits(deps, owner, { runId: call.runId })).toMatchObject([
+    { kind: "debit", amountMillicredits: 1830, applied: false, reason: "no_grant" },
+  ]);
+});
