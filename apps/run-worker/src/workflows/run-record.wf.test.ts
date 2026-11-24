@@ -201,6 +201,7 @@ it("a retried model's turn records each call once, the stalled one unknown, and 
   const deps = makeTestDeps();
   const { request, owner } = await queuedRun(deps);
   const runtime = new FakeAgentRuntime()
+    .willTellRequests()
     .willGenerateUntilAborted(2, { inputTokens: 1000, outputTokens: 100, costUsd: 0.003 })
     .willWork(2, "Friday.", { inputTokens: 800, outputTokens: 50, costUsd: 0.002, billingPath: "api" });
   const worker = await runWorkerFor(env, runtime, {

@@ -253,12 +253,17 @@ it("killing the worker in the middle of a call to the model leaves the run's cos
   await launcher.launch(request);
   await doomed.said("generating");
   const handle = env.client.workflow.getHandle(runWorkflowId(request.runId));
-  // Killed once the server holds a heartbeat of the open call: before that, nothing says the call was made.
+  // Killed once the server holds a heartbeat of the open call: before that, nothing says the call was made. #1321: one
+  // that says the request is in flight, which the next attempt records as a call whose usage never arrived.
   await expect
-    .poll(async () => (await handle.describe()).raw.pendingActivities?.[0]?.lastHeartbeatTime ?? null, {
-      timeout: 10_000,
-    })
-    .not.toBeNull();
+    .poll(
+      async () => {
+        const [payload] = (await handle.describe()).raw.pendingActivities?.[0]?.heartbeatDetails?.payloads ?? [];
+        return payload ? defaultPayloadConverter.fromPayload<{ requestOpen?: boolean }>(payload).requestOpen : null;
+      },
+      { timeout: 10_000 },
+    )
+    .toBe(true);
 
   doomed.child.kill("SIGKILL");
   await once(doomed.child, "exit");
@@ -300,9 +305,11 @@ it("killing the worker on the model's last attempt records the open call as unkn
   // Killed once the server holds a heartbeat of the third call, open: the two before it cost US$ 0.01 each.
   const heartbeat = async () => {
     const [payload] = (await handle.describe()).raw.pendingActivities?.[0]?.heartbeatDetails?.payloads ?? [];
-    return payload ? defaultPayloadConverter.fromPayload<{ steps: number; callOpen: boolean }>(payload) : null;
+    return payload
+      ? defaultPayloadConverter.fromPayload<{ steps: number; callOpen: boolean; requestOpen?: boolean }>(payload)
+      : null;
   };
-  await expect.poll(heartbeat, { timeout: 10_000 }).toMatchObject({ steps: 2, callOpen: true });
+  await expect.poll(heartbeat, { timeout: 10_000 }).toMatchObject({ steps: 2, callOpen: true, requestOpen: true });
 
   doomed.child.kill("SIGKILL");
   await once(doomed.child, "exit");

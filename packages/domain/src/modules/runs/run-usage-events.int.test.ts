@@ -96,7 +96,7 @@ it("each call of a Run is one event, and the events add up to the Run's cost; th
 it("the call an abort cut short is recorded with unknown usage and the input it sent", async () => {
   const deps = makeTestDeps();
   const { owner, runId } = await queuedRun(deps);
-  const agentRuntime = new FakeAgentRuntime().willGenerateUntilAborted(1, {
+  const agentRuntime = new FakeAgentRuntime().willTellRequests().willGenerateUntilAborted(1, {
     inputTokens: 3000,
     outputTokens: 40,
     costUsd: 0.002,

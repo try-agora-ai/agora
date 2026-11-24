@@ -119,6 +119,21 @@ export class FakeAgentRuntime implements AgentRuntime {
 
   private seesImages = false;
 
+  private tellsRequests = false;
+
+  /**
+   * #1321: from now on each request to the provider is told to `onModelTiming` as it starts, as pi does. Off by default:
+   * the Room shows it as a step, which the tests of other steps do not expect.
+   */
+  willTellRequests(): this {
+    this.tellsRequests = true;
+    return this;
+  }
+
+  private tellRequest(onModelTiming: AgentRuntimeInput["onModelTiming"]): void {
+    if (this.tellsRequests) onModelTiming?.("request");
+  }
+
   /** #709 (c2b): the model sees images from now on; it does not until then. */
   willSeeImages(): this {
     this.seesImages = true;
@@ -297,8 +312,7 @@ export class FakeAgentRuntime implements AgentRuntime {
     // As pi does: the callback hears each call as it ends, and a no stops the loop before the next one.
     const callModel = (count: number, usage: AgentUsage): number => {
       for (let made = 1; made <= count; made++) {
-        // As pi: each request to the provider is told as it starts (#1321).
-        onModelTiming?.("request");
+        this.tellRequest(onModelTiming);
         this.modelCalls++;
         for (const notify of this.modelCalled) notify();
         if (!afterModelCall(usage) && made < count) return made;
@@ -318,7 +332,7 @@ export class FakeAgentRuntime implements AgentRuntime {
         const tool = tools.find((offered) => offered.name === call.tool);
         if (!tool) throw new Error(`FakeAgentRuntime: the tool ${call.tool} was not offered`);
         await call.before?.();
-        onModelTiming?.("request");
+        this.tellRequest(onModelTiming);
         this.modelCalls++;
         for (const notify of this.modelCalled) notify();
         if (!afterModelCall(step.usage)) return { kind: "stopped", usage: times(step.usage, index + 1) };
@@ -333,7 +347,7 @@ export class FakeAgentRuntime implements AgentRuntime {
       const tool = tools.find((offered) => offered.name === step.tool);
       if (!tool) throw new Error(`FakeAgentRuntime: the tool ${step.tool} was not offered`);
       await step.before?.();
-      onModelTiming?.("request");
+      this.tellRequest(onModelTiming);
       this.modelCalls++;
       for (const notify of this.modelCalled) notify();
       if (!afterModelCall(step.usage)) return { kind: "stopped", usage: step.usage };
@@ -375,7 +389,7 @@ export class FakeAgentRuntime implements AgentRuntime {
     }
     if (step.kind === "endless") callModel(step.calls, step.usage);
     // #1321: the request that never ends is in flight until the abort.
-    if (step.kind === "endless" || step.kind === "gated" || step.kind === "streaming") onModelTiming?.("request");
+    if (step.kind === "endless" || step.kind === "gated" || step.kind === "streaming") this.tellRequest(onModelTiming);
     const aborted = new Promise<"aborted">((resolve) => {
       if (signal.aborted) resolve("aborted");
       signal.addEventListener("abort", () => resolve("aborted"), { once: true });
