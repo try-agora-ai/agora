@@ -37,8 +37,8 @@ export type CallTokens = {
 
 const OPENAI = "https://developers.openai.com/api/docs/pricing, read 2026-11-24";
 const ANTHROPIC = "https://platform.claude.com/docs/en/about-claude/pricing, read 2026-11-24";
-// DeepSeek charges half of this outside its peak hours (01:00–04:00 and 06:00–10:00 UTC on weekdays). The run does not
-// know which window the provider billed, so it counts the peak price: the cost is never below the real one.
+// DeepSeek charges this in its peak hours (01:00–04:00 and 06:00–10:00 UTC on weekdays) and half of it otherwise. The
+// run does not know which window the provider billed, so it counts the peak price: the cost is never below the real one.
 const DEEPSEEK = "https://api-docs.deepseek.com/quick_start/pricing, read 2026-11-24 (peak price)";
 
 /** OpenAI's long-context band: a prompt above 272k tokens. */

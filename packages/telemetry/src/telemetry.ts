@@ -328,8 +328,6 @@ export async function traceModelCall<
       cacheReadTokens: number;
       cacheWriteTokens: number;
       costUsd: number;
-      /** #1313: the version of the price table that priced the call. */
-      priceVersion?: string | undefined;
     };
     // Whatever else the reply carries, which never reaches the span.
     [field: string]: unknown;
@@ -344,6 +342,11 @@ export async function traceModelCall<
     provider?: string;
     /** #1225 (ADR-0141): through the LLM gateway or directly to the provider. */
     route?: "gateway" | "direct";
+    /**
+     * #1313: the version of the price table that prices the reply's calls; set as the span starts, so a reply that
+     * fails or is cut short after a call the run paid for still says it.
+     */
+    priceVersion?: string;
   } = {},
 ): Promise<T> {
   const tracer = trace.getTracer("@agora/telemetry");
@@ -363,6 +366,7 @@ export async function traceModelCall<
         [ATTR_AGORA_RUN_BILLING]: prompt.billing,
         [ATTR_GEN_AI_PROVIDER_NAME]: prompt.provider,
         [ATTR_AGORA_MODEL_ROUTE]: prompt.route,
+        [ATTR_AGORA_PRICE_VERSION]: prompt.priceVersion,
         ...(prompt.contextSectionTokens !== undefined && {
           [ATTR_AGORA_RUN_CONTEXT_SECTION_TOKENS]: prompt.contextSectionTokens,
         }),
@@ -393,7 +397,6 @@ export async function traceModelCall<
           [ATTR_GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS]: cacheReadTokens,
           [ATTR_GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS]: cacheWriteTokens,
           [ATTR_AGORA_GEN_AI_COST_USD]: reply.usage.costUsd,
-          ...(reply.usage.priceVersion !== undefined && { [ATTR_AGORA_PRICE_VERSION]: reply.usage.priceVersion }),
         });
         return reply;
       } catch (error) {

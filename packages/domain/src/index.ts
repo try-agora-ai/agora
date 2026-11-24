@@ -9,6 +9,7 @@ export { createDnsDomainRecords } from "./adapters/dns/dns-domain-records.ts";
 export { createLiveKitCallMedia } from "./adapters/livekit/livekit-call-media.ts";
 export { createGatewayModels } from "./adapters/llm-gateway/gateway-models.ts";
 export { catalogModel, catalogModelIds } from "./adapters/llm-gateway/model-catalog.ts";
+export { MODEL_PRICES_VERSION } from "./adapters/llm-gateway/model-prices.ts";
 export { createLogMailer } from "./adapters/log-mailer/log-mailer.ts";
 export { createMcpToolServer } from "./adapters/mcp/mcp-tool-server.ts";
 export { createOpenAiCallTurnJudge } from "./adapters/openai/openai-call-turn-judge.ts";
