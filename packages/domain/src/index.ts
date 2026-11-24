@@ -55,6 +55,7 @@ export {
 } from "./modules/agents/index.ts";
 export {
   adjustCredits,
+  type CallParticipant,
   CREDIT_GRANT_KINDS,
   type CreditGrantKind,
   changeWorkspacePlan,
@@ -65,6 +66,7 @@ export {
   grantCredits,
   holdOverduePlans,
   isPlanId,
+  listCallUsageEvents,
   listRunUsageEvents,
   openBillingPortal,
   PLAN_CATALOG,
@@ -93,6 +95,7 @@ export {
   listRoomCalls,
   queuedMeetingGateway,
   receiveBridgeUtterance,
+  receiveCallUsage,
   receiveCalendarInvite,
   receiveCallMediaEvent,
   reportMeetingState,

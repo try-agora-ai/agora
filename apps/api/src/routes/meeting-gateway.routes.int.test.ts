@@ -1,6 +1,7 @@
 import {
   ActiveCallResponse,
   CallResponse,
+  CallUsageResponse,
   fromPublicId,
   MeetingGatewayClaimResponse,
   MeetingGatewayStateResponse,
@@ -8,7 +9,7 @@ import {
   RoomEventsResponse,
   toPublicId,
 } from "@agora/contracts";
-import { listRoomEvents, queuedMeetingGateway } from "@agora/domain";
+import { listCallUsageEvents, listRoomEvents, queuedMeetingGateway } from "@agora/domain";
 import { fakeCallMedia, makeTestDeps, roomWithAgent, signIn } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
@@ -177,4 +178,26 @@ it("answers 404 for a call the gateway did not take, 401 without its token, 404 
     Problem,
   );
   expect(refused.code).toBe("not_found");
+});
+
+// fails if: the gateway's minutes in the meeting are not written once each, or are taken without its token
+it("takes the gateway's minutes in the meeting once each, only with its token", async () => {
+  const { deps, app } = gatewayDeps();
+  const { callId, owner } = await meetingOf(deps, app, ada);
+  await expectJson(await claim(app), 200, MeetingGatewayClaimResponse);
+  const path = `/internal/meeting-gateway/calls/${callId}/usage`;
+  const body = JSON.stringify({ windows: [{ windowStart: "2026-11-24T10:00:00.000Z", ms: 60_000 }] });
+
+  expect(
+    (await app.request(path, { method: "POST", headers: { "content-type": "application/json" }, body })).status,
+  ).toBe(401);
+  for (let sent = 0; sent < 2; sent += 1) {
+    const res = await app.request(path, { method: "POST", headers: gatewayJson, body });
+    expect(await expectJson(res, 200, CallUsageResponse)).toEqual({ leave: false });
+  }
+
+  const id = fromPublicId("call", callId) ?? "";
+  expect((await listCallUsageEvents(deps, owner, { callId: id })).map((one) => [one.source, one.costMicroUsd])).toEqual(
+    [["meeting", 2_000]],
+  );
 });

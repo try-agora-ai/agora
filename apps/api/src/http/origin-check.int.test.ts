@@ -242,6 +242,9 @@ const WRITE_ROUTES = [
   // #1243: the meeting gateway takes a meeting and tells where it is, with its own token and no session.
   "POST /internal/meeting-gateway/meetings/claim",
   "POST /internal/meeting-gateway/calls/:callId/state",
+  // #1339: the bridge and the gateway report a call's minutes, with their own tokens and no session.
+  "POST /internal/call-bridge/calls/:callId/usage",
+  "POST /internal/meeting-gateway/calls/:callId/usage",
   "POST /rooms/:roomId/join",
   "POST /rooms/:roomId/members",
   "POST /rooms/:roomId/access-requests",

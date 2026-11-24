@@ -1,6 +1,13 @@
 import { z } from "zod";
 
 // The only API file that reads environment variables. All configuration arrives through them.
+/** #1339: a billing multiplier, from 1 to 10 with up to two decimals, as the Run Worker reads it (ADR-0145). */
+const billingMultiplier = z
+  .string()
+  .regex(/^\d+(\.\d{1,2})?$/, "a number from 1 to 10")
+  .transform(Number)
+  .refine((value) => value >= 1 && value <= 10, "a number from 1 to 10");
+
 const DatabaseEnv = z.object({
   /** URL of the API database. Each service has its own database and its own variable. */
   API_DATABASE_URL: z.string().min(1),
@@ -123,6 +130,13 @@ const ApiEnv = DatabaseEnv.extend({
   BILLING_ENFORCEMENT: z.enum(["off", "on"]).default("off"),
   /** #1332 (ADR-0151): the credits a Run holds from its admission to its end: about a typical call (discovery §3.3). */
   BILLING_RUN_RESERVE_CREDITS: z.coerce.number().int().min(1).max(1_000).default(5),
+  /**
+   * #1339 (ADR-0145, ADR-0153): the billing multiplier over what a call's minute costs Agora, 3 to start, as the Run
+   * Worker's; the voice one counts the call's transcription, voice and sessions, the meeting one the meeting gateway.
+   */
+  BILLING_MULTIPLIER: billingMultiplier.default(3),
+  BILLING_MULTIPLIER_VOICE: billingMultiplier.optional(),
+  BILLING_MULTIPLIER_MEETING: billingMultiplier.optional(),
   /** #383 (P1 of epic #4): a message that mentions more agents than this is refused whole (`too_many_agents`). */
   MESSAGE_MAX_AGENTS: z.coerce.number().int().min(1).max(100).default(3),
   /**
@@ -401,6 +415,10 @@ export function loadConfig(env: Env = process.env) {
     billingEnforcement: {
       enforcement: parsed.BILLING_ENFORCEMENT,
       runReserveMillicredits: parsed.BILLING_RUN_RESERVE_CREDITS * 1_000,
+      multipliers: {
+        voice: parsed.BILLING_MULTIPLIER_VOICE ?? parsed.BILLING_MULTIPLIER,
+        meeting: parsed.BILLING_MULTIPLIER_MEETING ?? parsed.BILLING_MULTIPLIER,
+      },
     },
     agentRequestCaps: {
       messageMaxAgents: parsed.MESSAGE_MAX_AGENTS,

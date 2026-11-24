@@ -47,8 +47,10 @@ export {
   BridgeSpeechEndedBody,
   BridgeSpeechParam,
   BridgeSpeechResponse,
+  BridgeUsageBody,
   BridgeUtteranceBody,
   BridgeUtteranceResponse,
+  CallUsageResponse,
 } from "./call-bridge.ts";
 export {
   ActiveCallQuery,
@@ -169,6 +171,7 @@ export {
   MeetingGatewayState,
   MeetingGatewayStateBody,
   MeetingGatewayStateResponse,
+  MeetingGatewayUsageBody,
 } from "./meeting-gateway.ts";
 export {
   AcceptInviteBody,
