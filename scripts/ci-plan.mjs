@@ -75,6 +75,8 @@ export const READERS = [
     test: "apps/api/src/routes/agents.routes.int.test.ts",
     reads: /^packages\/domain\/migrations\/0099_retired_models_move\.sql$/,
   },
+  // #1356: it runs each `ops:*` command of the root package as the operator does.
+  { test: "apps/api/src/operator-commands.int.test.ts", reads: /^package\.json$/ },
   // #173: it starts the API as its image runs it.
   { test: "apps/run-worker/src/telemetry.int.test.ts", reads: /^apps\/api\// },
   // It lints probe workflows with the rules of biome.json. #1280: it runs Biome, no database.
