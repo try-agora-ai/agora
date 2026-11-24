@@ -57,13 +57,15 @@ it("traces API and both configured subscription providers without credentials in
       receiver.spans.map(({ attributes }) => ({
         provider: attributes["gen_ai.provider.name"],
         billing: attributes["agora.run.billing"],
+        price: attributes["agora.price.version"],
       })),
     ).toEqual([
-      { provider: "openai", billing: "api" },
-      { provider: "openai-codex", billing: "subscription" },
-      { provider: "anthropic", billing: "subscription" },
-      { provider: "openai", billing: "api" },
-      { provider: "openai-codex", billing: "subscription" },
+      { provider: "openai", billing: "api", price: "2026-11-24" },
+      { provider: "openai-codex", billing: "subscription", price: "2026-11-24" },
+      { provider: "anthropic", billing: "subscription", price: "2026-11-24" },
+      { provider: "openai", billing: "api", price: "2026-11-24" },
+      // #1313 (review): the reply that failed still says which table priced what the run had spent.
+      { provider: "openai-codex", billing: "subscription", price: "2026-11-24" },
     ]);
     expect(JSON.stringify(receiver.spans)).not.toContain("canary");
   } finally {
