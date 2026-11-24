@@ -88,6 +88,20 @@ const ApiEnv = DatabaseEnv.extend({
    */
   MEETING_GATEWAY_TOKEN: z.string().min(32).optional(),
   /**
+   * ADR-0150: Stripe, which charges for the paid plans: the secret key, the secret its webhooks are signed with, and
+   * the price of each paid plan (`price_…`, from `bun run ops:payments prices`). All five or none; without them the
+   * checkout and the payment webhooks answer 404.
+   */
+  STRIPE_SECRET_KEY: z
+    .string()
+    // #1333: test mode only in this slice; a live key is refused until the founder decides to charge for real.
+    .regex(/^(sk|rk)_test_/, { error: "only a Stripe test key (sk_test_… or rk_test_…) for now" })
+    .optional(),
+  STRIPE_WEBHOOK_SECRET: z.string().min(1).optional(),
+  STRIPE_PRICE_STARTER: z.string().startsWith("price_").optional(),
+  STRIPE_PRICE_GROWTH: z.string().startsWith("price_").optional(),
+  STRIPE_PRICE_SCALE: z.string().startsWith("price_").optional(),
+  /**
    * #1043 (F8): calendar invites by email. The domain of the agents' invite addresses, and the secret the email
    * worker signs each invite with. Both or none; without them the invite route answers 404.
    */
@@ -264,6 +278,23 @@ const ApiEnv = DatabaseEnv.extend({
       message: "the call media needs LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET, or none of them",
     },
   )
+  .refine(
+    (env) =>
+      new Set(
+        [
+          env.STRIPE_SECRET_KEY,
+          env.STRIPE_WEBHOOK_SECRET,
+          env.STRIPE_PRICE_STARTER,
+          env.STRIPE_PRICE_GROWTH,
+          env.STRIPE_PRICE_SCALE,
+        ].map((v) => v === undefined),
+      ).size === 1,
+    {
+      path: ["STRIPE_SECRET_KEY"],
+      message:
+        "the payments need STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_STARTER, STRIPE_PRICE_GROWTH and STRIPE_PRICE_SCALE, or none of them",
+    },
+  )
   .refine((env) => (env.LLM_GATEWAY_URL === undefined) === (env.LLM_GATEWAY_API_KEY === undefined), {
     path: ["LLM_GATEWAY_API_KEY"],
     message: "the LLM gateway needs LLM_GATEWAY_URL and LLM_GATEWAY_API_KEY, or neither",
@@ -404,6 +435,22 @@ export function loadConfig(env: Env = process.env) {
         : undefined,
     callBridgeToken: parsed.CALL_BRIDGE_TOKEN,
     meetingGatewayToken: parsed.MEETING_GATEWAY_TOKEN,
+    payments:
+      parsed.STRIPE_SECRET_KEY &&
+      parsed.STRIPE_WEBHOOK_SECRET &&
+      parsed.STRIPE_PRICE_STARTER &&
+      parsed.STRIPE_PRICE_GROWTH &&
+      parsed.STRIPE_PRICE_SCALE
+        ? {
+            secretKey: parsed.STRIPE_SECRET_KEY,
+            webhookSecret: parsed.STRIPE_WEBHOOK_SECRET,
+            prices: {
+              starter: parsed.STRIPE_PRICE_STARTER,
+              growth: parsed.STRIPE_PRICE_GROWTH,
+              scale: parsed.STRIPE_PRICE_SCALE,
+            },
+          }
+        : undefined,
     // ADR-0124: "development" asks for the derived pair, only there; elsewhere, no keys means no notifications.
     vapid:
       parsed.VAPID_PUBLIC_KEY && parsed.VAPID_PRIVATE_KEY
@@ -438,4 +485,18 @@ export function loadMigrateConfig(env: Env = process.env, args: readonly string[
 export function loadTelemetryConfig(env: Env = process.env) {
   const endpoint = env.OTEL_EXPORTER_OTLP_ENDPOINT ?? "";
   return { enabled: endpoint !== "" && env.OTEL_SDK_DISABLED !== "true" };
+}
+
+/**
+ * ADR-0150: the operator's command for the plans' prices in Stripe needs only the secret key, and only a test one
+ * (`sk_test_…` or `rk_test_…`): this slice creates nothing in Stripe's live mode.
+ */
+const PaymentsCommandEnv = z.object({
+  STRIPE_SECRET_KEY: z
+    .string()
+    .regex(/^(sk|rk)_test_/, { error: "the prices command takes only a Stripe test key (sk_test_… or rk_test_…)" }),
+});
+
+export function loadPaymentsCommandConfig(env: Env = process.env) {
+  return { secretKey: parseEnv(PaymentsCommandEnv, env).STRIPE_SECRET_KEY };
 }

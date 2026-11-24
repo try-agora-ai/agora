@@ -1,5 +1,5 @@
 {
-  "id": "b9401977-6255-4a89-a3a2-c7f0fd85e955",
+  "id": "9acf66a8-d651-442f-ae1f-435b23ed34f8",
   "prevId": "a626dbba-d007-4f30-8e14-4af4a76c7a71",
   "version": "7",
   "dialect": "postgresql",
@@ -588,6 +588,105 @@
       },
       "isRLSEnabled": false
     },
+    "public.billing_customer": {
+      "name": "billing_customer",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider": {
+          "name": "provider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "customer_id": {
+          "name": "customer_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "billing_customer_workspace_id_key": {
+          "name": "billing_customer_workspace_id_key",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "billing_customer_provider_customer_id_key": {
+          "name": "billing_customer_provider_customer_id_key",
+          "columns": [
+            {
+              "expression": "provider",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "customer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "billing_customer_workspace_id_workspace_id_fk": {
+          "name": "billing_customer_workspace_id_workspace_id_fk",
+          "tableFrom": "billing_customer",
+          "tableTo": "workspace",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "billing_customer_provider_check": {
+          "name": "billing_customer_provider_check",
+          "value": "\"billing_customer\".\"provider\" in ('stripe')"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.credit_balance": {
       "name": "credit_balance",
       "schema": "",
@@ -667,7 +766,7 @@
       "checkConstraints": {
         "credit_balance_available_check": {
           "name": "credit_balance_available_check",
-          "value": "\"credit_balance\".\"available_millicredits\" >= -1000000000000"
+          "value": "\"credit_balance\".\"available_millicredits\" >= 0"
         },
         "credit_balance_reserved_check": {
           "name": "credit_balance_reserved_check",
@@ -1200,149 +1299,6 @@
         "workspace_plan_change_status_check": {
           "name": "workspace_plan_change_status_check",
           "value": "\"workspace_plan_change\".\"status\" in ('trial', 'active', 'past_due', 'held', 'canceled')"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.usage_debit": {
-      "name": "usage_debit",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "usage_key": {
-          "name": "usage_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "run_id": {
-          "name": "run_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "amount_millicredits": {
-          "name": "amount_millicredits",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "applied": {
-          "name": "applied",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "usage_debit_workspace_id_kind_usage_key_key": {
-          "name": "usage_debit_workspace_id_kind_usage_key_key",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "kind",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "usage_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "usage_debit_workspace_id_run_id_idx": {
-          "name": "usage_debit_workspace_id_run_id_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "run_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "usage_debit_workspace_id_workspace_id_fk": {
-          "name": "usage_debit_workspace_id_workspace_id_fk",
-          "tableFrom": "usage_debit",
-          "tableTo": "workspace",
-          "columnsFrom": [
-            "workspace_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "usage_debit_kind_check": {
-          "name": "usage_debit_kind_check",
-          "value": "\"usage_debit\".\"kind\" in ('debit', 'refund')"
-        },
-        "usage_debit_amount_check": {
-          "name": "usage_debit_amount_check",
-          "value": "\"usage_debit\".\"amount_millicredits\" >= 0"
-        },
-        "usage_debit_reason_check": {
-          "name": "usage_debit_reason_check",
-          "value": "(\"usage_debit\".\"applied\" and \"usage_debit\".\"reason\" is null) or (not \"usage_debit\".\"applied\" and \"usage_debit\".\"reason\" in ('enforcement_off', 'internal_plan', 'subscription', 'unknown_usage'))"
         }
       },
       "isRLSEnabled": false
@@ -10512,7 +10468,7 @@
         },
         "run_started_at_check": {
           "name": "run_started_at_check",
-          "value": "case when \"run\".\"status\" = 'queued' or \"run\".\"outcome\" = 'removed_from_queue' then \"run\".\"started_at\" is null when \"run\".\"outcome\" = 'credit_limit' then true else \"run\".\"started_at\" is not null end"
+          "value": "case when \"run\".\"status\" = 'queued' or \"run\".\"outcome\" = 'removed_from_queue' then \"run\".\"started_at\" is null else \"run\".\"started_at\" is not null end"
         },
         "run_finished_at_check": {
           "name": "run_finished_at_check",
@@ -10520,7 +10476,7 @@
         },
         "run_outcome_check": {
           "name": "run_outcome_check",
-          "value": "\"run\".\"outcome\" is null or (\"run\".\"status\" = 'done' and \"run\".\"outcome\" in ('posted', 'requester_lost_access', 'agent_not_in_room', 'held')) or (\"run\".\"status\" = 'limit_reached' and \"run\".\"outcome\" in ('step_limit', 'active_time_limit', 'cost_limit', 'credit_limit')) or (\"run\".\"status\" = 'failed' and \"run\".\"outcome\" in ('model_unavailable', 'model_refused', 'timeout', 'unexpected_error', 'permissions_changed', 'held_by_gate')) or (\"run\".\"status\" = 'cancelled' and \"run\".\"outcome\" in ('partial_posted', 'nothing_posted', 'stopped', 'removed_from_queue'))"
+          "value": "\"run\".\"outcome\" is null or (\"run\".\"status\" = 'done' and \"run\".\"outcome\" in ('posted', 'requester_lost_access', 'agent_not_in_room', 'held')) or (\"run\".\"status\" = 'limit_reached' and \"run\".\"outcome\" in ('step_limit', 'active_time_limit', 'cost_limit')) or (\"run\".\"status\" = 'failed' and \"run\".\"outcome\" in ('model_unavailable', 'model_refused', 'timeout', 'unexpected_error', 'permissions_changed', 'held_by_gate')) or (\"run\".\"status\" = 'cancelled' and \"run\".\"outcome\" in ('partial_posted', 'nothing_posted', 'stopped', 'removed_from_queue'))"
         },
         "run_reason_check": {
           "name": "run_reason_check",

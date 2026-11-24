@@ -6,6 +6,7 @@ import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import {
+  billingCustomer,
   type CreditEntryKind,
   type CreditGrantKind,
   creditBalance,
@@ -317,4 +318,45 @@ export async function hasCreditGrant(db: Db | Tx, scope: WorkspaceScope, idempot
     .from(creditGrant)
     .where(and(inWorkspace(creditGrant.workspaceId, scope), eq(creditGrant.idempotencyKey, idempotencyKey)));
   return row !== undefined;
+}
+
+/** ADR-0150: the provider's customer of the workspace, or `null` before its first checkout. */
+export async function findBillingCustomer(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  provider: "stripe",
+): Promise<string | null> {
+  const [row] = await db
+    .select({ customerId: billingCustomer.customerId })
+    .from(billingCustomer)
+    .where(and(inWorkspace(billingCustomer.workspaceId, scope), eq(billingCustomer.provider, provider)));
+  return row?.customerId ?? null;
+}
+
+/** Links the workspace to the provider's customer; a workspace already linked keeps the customer it has. */
+export async function insertBillingCustomer(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  customer: { provider: "stripe"; customerId: string },
+  now: Date,
+) {
+  await db
+    .insert(billingCustomer)
+    .values({ id: uuidv7(now), workspaceId: scope.workspaceId, ...customer, createdAt: now })
+    .onConflictDoNothing();
+}
+
+/**
+ * Crosses workspaces on purpose: a webhook of the payment provider carries no session, only the customer, and this
+ * row is the one way from a customer to its workspace (ADR-0150). `null` for a customer that is not ours.
+ */
+export async function dangerouslyFindWorkspaceOfCustomer(
+  db: Db,
+  customer: { provider: "stripe"; customerId: string },
+): Promise<string | null> {
+  const [row] = await db
+    .select({ workspaceId: billingCustomer.workspaceId })
+    .from(billingCustomer)
+    .where(and(eq(billingCustomer.provider, customer.provider), eq(billingCustomer.customerId, customer.customerId)));
+  return row?.workspaceId ?? null;
 }

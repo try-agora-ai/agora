@@ -14,6 +14,7 @@ import {
   createRedis,
   createResendMailer,
   createRoomReaders,
+  createStripePayments,
   createSubscriptionModels,
   createTemporalAgentAssistant,
   createTemporalCallSessions,
@@ -112,6 +113,8 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
         meetingGateway: queuedMeetingGateway({ redis, clock: systemClock }),
         meetingGatewayToken: config.meetingGatewayToken,
       }),
+    // ADR-0150: Stripe charges for the paid plans; the credits stay in our ledger.
+    ...(config.payments && { payments: createStripePayments({ ...config.payments, now: () => systemClock.now() }) }),
     // #1232: the team's address the people's feedback goes to; without it, "Send feedback" is not offered.
     ...(config.feedbackEmailTo && { feedbackEmailTo: config.feedbackEmailTo }),
     // #1217: the workflows of the calls inside a Room, told of each line and of each reply the voice bridge said.

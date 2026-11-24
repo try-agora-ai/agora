@@ -30,6 +30,8 @@ test("the web refuses every internal route of the API with a 404, without callin
     "/api/internal/calendar/invites",
     "/api/internal/call-media/webhooks/other",
     "/api/internal/call-media/",
+    "/api/internal/payments/webhooks/other",
+    "/api/internal/payments/",
     "/api/internal/",
   ]) {
     const location = select(path);
@@ -39,15 +41,18 @@ test("the web refuses every internal route of the API with a 404, without callin
   }
 });
 
-// fails if: LiveKit Cloud, outside the private network, can no longer deliver the call's media webhook (#1219)
-test("only the media server's webhook passes from /api/internal/ to the API", () => {
-  const webhook = select("/api/internal/call-media/webhooks");
-  assert.equal(webhook?.modifier, "=");
-  assert.ok(proxies(webhook));
+// fails if: LiveKit Cloud or (ADR-0150) Stripe, outside the private network, can no longer deliver their webhooks
+// (#1219, #1333)
+test("only the media server's and the payment provider's webhooks pass from /api/internal/ to the API", () => {
+  for (const path of ["/api/internal/call-media/webhooks", "/api/internal/payments/webhooks"]) {
+    const webhook = select(path);
+    assert.equal(webhook?.modifier, "=");
+    assert.ok(proxies(webhook));
+  }
   const passing = locations.filter((location) => location.path.startsWith("/api/internal/") && proxies(location));
   assert.deepEqual(
     passing.map((location) => location.path),
-    ["/api/internal/call-media/webhooks"],
+    ["/api/internal/call-media/webhooks", "/api/internal/payments/webhooks"],
   );
 });
 
