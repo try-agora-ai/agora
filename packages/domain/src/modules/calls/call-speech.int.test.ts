@@ -1,12 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { toPublicId } from "@agora/contracts";
 import { expect, it } from "vitest";
+import type { AuthContext } from "../../platform/auth-context.ts";
 import { fakeCallMedia, recordingCallSessions } from "../../testing/calls.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeCallTurnJudge } from "../../testing/fakes/call-turn-judge.ts";
 import { memberOfRoom, roomWithAgents } from "../../testing/runs.ts";
 import { postRunReply, startRunWorking } from "../runs/index.ts";
 import { endBridgeSpeech, receiveBridgeUtterance, takeBridgeSpeech } from "./call-bridge.ts";
+import { callRoomName } from "./call-room.ts";
 import { listCallAgents, setCallAgentPresence } from "./calls.repo.ts";
 import { endCall } from "./end-call.ts";
 import { speakCallReply } from "./speak-call-reply.ts";
@@ -24,10 +26,11 @@ const bea = { subject: "google-bea", email: "bea@globex.test", name: "Bea" };
 async function callWithTwoAgents(account = ada, judge?: FakeCallTurnJudge) {
   const recorded = recordingCallSessions();
   let now = Date.parse("2026-11-23T12:00:00.000Z");
+  const media = fakeCallMedia();
   const deps = makeTestDeps({
     clock: { now: () => new Date(now) },
-    callMedia: fakeCallMedia(),
-    calls: { sessions: recorded.sessions, questionWaitMs: 2_000, ...(judge && { judge }) },
+    callMedia: media,
+    calls: { sessions: recorded.sessions, presence: media, questionWaitMs: 2_000, ...(judge && { judge }) },
   });
   const { owner, roomId, agentIds } = await roomWithAgents(deps, account, ["Atlas", "Nova"]);
   const started = await startCall(deps, owner, { roomId, agentIds, eventId: randomUUID() });
@@ -57,7 +60,13 @@ async function callWithTwoAgents(account = ada, judge?: FakeCallTurnJudge) {
   const advance = (ms: number) => {
     now += ms;
   };
-  return { deps, owner, roomId, callId, atlas, nova, say, turn, tick, advance, told: recorded.told };
+  /** Who the media server has in the call's room: these people only. */
+  const inCall = (...people: AuthContext[]) =>
+    media.participants.set(
+      callRoomName(callId),
+      people.map((one) => toPublicId("user", one.userId)),
+    );
+  return { deps, owner, roomId, callId, atlas, nova, say, turn, tick, advance, inCall, told: recorded.told };
 }
 
 /** The run of `turn` replies `text`, as the run's workflow posts it. */
@@ -134,9 +143,10 @@ it("lets only the agent called by name answer; the other one stays quiet", async
   expect(atlas?.gate.handRaised ?? false).toBe(false);
 });
 
-/** Bea joins the Room, and she and Ada greet each other in the call: two people in it, and no agent answers. */
+/** Bea joins the Room and the call, and she and Ada greet each other in it: two people, and no agent answers. */
 async function withBea(scene: Awaited<ReturnType<typeof callWithTwoAgents>>) {
   const person = await memberOfRoom(scene.deps, scene.owner, scene.roomId, bea);
+  scene.inCall(scene.owner, person);
   expect(await scene.turn(await scene.say("Hi Bea"))).toMatchObject({ kind: "listen" });
   expect(await scene.turn(await scene.say("Hi Ada", person))).toMatchObject({ kind: "listen" });
   return person;
@@ -164,8 +174,10 @@ it("answers one person's 'is anyone hearing me?' at once, with one agent only", 
 });
 
 // fails if: with two people, a question to the group is answered before the people had their wait, or not after it
+// once the judge says it was to the agents
 it("with two people, answers a question to the group no person answered once the wait passed", async () => {
-  const scene = await callWithTwoAgents();
+  const judge = new FakeCallTurnJudge().willJudge({ agent: "Atlas" });
+  const scene = await callWithTwoAgents(ada, judge);
   await withBea(scene);
 
   expect(await scene.turn(await scene.say("Does anyone know when the contract renews?"))).toEqual({
@@ -177,6 +189,16 @@ it("with two people, answers a question to the group no person answered once the
   const taken = await scene.tick();
 
   expect(taken).toMatchObject({ kind: "speak" });
+  expect(judge.calls.at(-1)?.lines.at(-1)?.text).toBe("Does anyone know when the contract renews?");
+});
+
+// fails if: a person who left the call still counts, so the one person left talks to agents that wait for a judge
+it("counts only the people the media server has in the call", async () => {
+  const scene = await callWithTwoAgents(ada, new FakeCallTurnJudge());
+  await withBea(scene);
+  scene.inCall(scene.owner);
+
+  expect(await scene.turn(await scene.say("Bea would know, I think"))).toMatchObject({ kind: "speak" });
 });
 
 // fails if: with two people, a line the rules leave open is not put to the judge, or its choice is not followed

@@ -8,7 +8,7 @@ type OpenAiCallTurnJudgeOptions = {
   apiKey: string;
   /** Where the provider is; only tests change it, to a fake of OpenAI on the network. */
   baseUrl?: string | undefined;
-  /** The model, from PROACTIVITY_CLASSIFIER_MODEL: the same small, fast model. */
+  /** The model, from CALL_JUDGE_MODEL: small and fast, since it is paid in the call's latency. */
   model: string;
 };
 

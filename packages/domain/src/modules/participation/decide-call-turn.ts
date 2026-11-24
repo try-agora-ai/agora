@@ -61,26 +61,31 @@ export function decideCallTurn(input: CallTurnInput): Result<CallTurnDecision, R
     if (input.proactivity === "off") return decided("silent", "proactivity_off");
     if (state.pendingQuestion === null) return decided("silent", "nothing_pending");
     if (now - state.pendingQuestion.askedAt < input.questionWaitMs) return decided("silent", "question_pending");
-    // A due question gets one chance: it is not taken up again on the next tick.
-    return uncalled(input, "unanswered_question", { pendingQuestion: null });
+    // A due question gets one chance, and the judge's: a "you" in it may have been the other person (#1307 review).
+    return decided("ask_judge", "unanswered_question", { pendingQuestion: null });
   }
 
   const { line } = trigger;
   // An agent never answers another agent uncalled, and a line of an agent never calls one (#18, item 1).
   if (line.speaker.kind === "agent") return decided("silent", "agent_author");
-  // Captions misspell names: `callsByName` tolerates one letter off and missing accents (ADR-0117).
-  if (callsByName(line.text, input.agent.name)) {
-    // Founder's decision (2026-11-12), kept in the call: asked to be quiet, the agent keeps out for a while.
-    if (asksToBeQuiet(line.text)) {
-      return decided("silent", "asked_to_be_quiet", { silencedUntil: now + PROFILES.call.quietForMs });
-    }
-    return decided("speak", "addressed", { silencedUntil: null });
-  }
-  if (callsSomeoneElse(line, input)) return decided("silent", "addressed_to_someone_else");
-  if (silenced) return decided("silent", "silenced");
-  if (input.proactivity === "off") return decided("silent", "proactivity_off");
   // Any line of a person answers the pending question, or moves past it.
   const moved: GateEffects = state.pendingQuestion === null ? {} : { pendingQuestion: null };
+  // Captions misspell names: `callsByName` tolerates one letter off and missing accents (ADR-0117). A name said exactly
+  // wins over one a letter off, so "Alice" calls Alice, not Alise.
+  const exactlyAnother = input.participants.some(
+    (name) => name !== line.speaker.name && callsByName(line.text, name, { exact: true }),
+  );
+  const calledExactly = callsByName(line.text, input.agent.name, { exact: true });
+  if (calledExactly || (!exactlyAnother && callsByName(line.text, input.agent.name))) {
+    // Founder's decision (2026-11-12), kept in the call: asked to be quiet, the agent keeps out for a while.
+    if (asksToBeQuiet(line.text)) {
+      return decided("silent", "asked_to_be_quiet", { ...moved, silencedUntil: now + PROFILES.call.quietForMs });
+    }
+    return decided("speak", "addressed", { ...moved, silencedUntil: null });
+  }
+  if (exactlyAnother || callsSomeoneElse(line, input)) return decided("silent", "addressed_to_someone_else", moved);
+  if (silenced) return decided("silent", "silenced", moved);
+  if (input.proactivity === "off") return decided("silent", "proactivity_off", moved);
   if (input.peopleInCall <= 1) return uncalled(input, "one_to_one", moved);
   if (isGreeting(line.text)) return uncalled(input, "greeting", moved);
   // A question to the group is the people's to answer first; the time rule, not a model, says it went unanswered.

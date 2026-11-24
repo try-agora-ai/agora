@@ -57,6 +57,11 @@ it.each<Case>([
     expected: { action: "speak", reason: "one_to_one", effects: {} },
   },
   {
+    rule: "a line naming someone who is not in the call",
+    overrides: { ...said("Carla would know"), participants: ["Ana", "Nova"] },
+    expected: { action: "speak", reason: "one_to_one", effects: {} },
+  },
+  {
     rule: "a statement after a question the agent was still watching, which it no longer waits for",
     overrides: { ...said("never mind"), state: { ...QUIET_STATE, pendingQuestion: { seq: 8, askedAt: NOW - 500 } } },
     expected: { action: "speak", reason: "one_to_one", effects: { pendingQuestion: null } },
@@ -110,6 +115,14 @@ it.each<Case>([
     overrides: said("Bruno, can you share your screen?"),
     expected: { action: "silent", reason: "addressed_to_someone_else", effects: {} },
   },
+  {
+    rule: "a person answering the question to another person takes it off the agent",
+    overrides: {
+      ...said("Bruno, yes, Friday."),
+      state: { ...QUIET_STATE, pendingQuestion: { seq: 8, askedAt: NOW - 1_000 } },
+    },
+    expected: { action: "silent", reason: "addressed_to_someone_else", effects: { pendingQuestion: null } },
+  },
 ])("two people in the call: $rule", ({ overrides, expected }) => {
   expect(decideCallTurn(input({ peopleInCall: 2, ...overrides }))).toEqual({ ok: true, value: expected });
 });
@@ -122,9 +135,9 @@ it.each<Case>([
     expected: { action: "silent", reason: "question_pending", effects: {} },
   },
   {
-    rule: "once the wait passed, it answers, and only once",
+    rule: "once the wait passed, the judge tells whether it was to the agents (a 'you' may be the other person), once",
     overrides: { state: { ...QUIET_STATE, pendingQuestion: { seq: 8, askedAt: NOW - 2_000 } } },
-    expected: { action: "speak", reason: "unanswered_question", effects: { pendingQuestion: null } },
+    expected: { action: "ask_judge", reason: "unanswered_question", effects: { pendingQuestion: null } },
   },
   {
     rule: "the wait is the configured one",
@@ -155,6 +168,20 @@ it.each<Case>([
     rule: "a line calling the other agent is the other agent's, even alone with one person",
     overrides: said("Nova, are you there?"),
     expected: { action: "silent", reason: "addressed_to_someone_else", effects: {} },
+  },
+  {
+    rule: "a caption close to its name is the other agent's when it says the other agent's name exactly",
+    overrides: {
+      ...said("Alice, could you help?"),
+      agent: { id: "agent_alise", name: "Alise" },
+      participants: ["Alice"],
+    },
+    expected: { action: "silent", reason: "addressed_to_someone_else", effects: {} },
+  },
+  {
+    rule: "a caption one letter off its name still calls it",
+    overrides: { ...said("Atlass, could you help?"), participants: ["Ana"] },
+    expected: { action: "speak", reason: "addressed", effects: { silencedUntil: null } },
   },
   {
     rule: "asked to be quiet, it keeps out for 10 minutes",

@@ -58,241 +58,257 @@ const topKByModel = z.string().transform((text, context) => {
   return byModel;
 });
 
-const WorkerEnv = z.object({
-  SUBSCRIPTION_CREDENTIALS_DIR: z.string().min(1).optional(),
-  CODEX_OAUTH_CREDENTIAL: z.string().min(1).optional(),
-  ANTHROPIC_OAUTH_CREDENTIAL: z.string().min(1).optional(),
-  SUBSCRIPTION_WORKSPACE_IDS: z
-    .string()
-    .default("")
-    .transform((value) =>
-      value
-        .split(",")
-        .map((id) => id.trim())
-        .filter(Boolean),
-    ),
-  /** ADR-0004: the worker and the API are one service for data, through @agora/domain: the same database. */
-  API_DATABASE_URL: z.string().min(1),
-  REDIS_URL: z.string().min(1),
-  /** `host:port` of Temporal: the local development server, or Temporal Cloud's (ADR-0021). */
-  TEMPORAL_ADDRESS: z.string().min(1).default("localhost:7233"),
-  TEMPORAL_NAMESPACE: z.string().min(1).default("default"),
-  /** Temporal Cloud's API key; it turns TLS on. Unset only for the local development server. */
-  TEMPORAL_API_KEY: z.string().min(1).optional(),
-  /** The key of the model provider; the worker refuses to start without it. */
-  OPENAI_API_KEY: z.string().min(1),
-  /** An endpoint that speaks OpenAI's API in its place; unset, OpenAI's own. */
-  OPENAI_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
-  /**
-   * #1225 (ADR-0141): the LLM gateway and Agora's key in it. With both, the catalog's models by API key go through it;
-   * with neither, to OpenAI directly with OPENAI_API_KEY.
-   */
-  LLM_GATEWAY_URL: z.url({ protocol: /^https?$/ }).optional(),
-  LLM_GATEWAY_API_KEY: z.string().min(1).optional(),
-  MEMORY_MAINTENANCE_MODEL: z
-    .string()
-    .regex(/^[\w.\-:/]+$/)
-    .default("gpt-6-luna"),
-  LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
-  /**
-   * ADR-0124: the same VAPID pair and contact as the API's: the Run Worker sends the browser notification of an
-   * approval it asks for. Without them none; in development, the same derived pair as the API's.
-   */
-  VAPID_PUBLIC_KEY: z
-    .string()
-    .regex(/^[A-Za-z0-9_-]{80,100}$/, "not a VAPID public key")
-    .optional(),
-  VAPID_PRIVATE_KEY: z
-    .string()
-    .regex(/^[A-Za-z0-9_-]{40,50}$/, "not a VAPID private key")
-    .optional(),
-  VAPID_SUBJECT: z
-    .string()
-    .regex(/^(mailto:\S+@\S+|https:\/\/\S+)$/, "a mailto: or https: contact")
-    .default("mailto:support@agora.localhost"),
-  /**
-   * #302: the OpenAI model of the Output Checker, which scores each reply posted with sources, in shadow (ADR-0057).
-   * Unset, the checker is off: nothing is called and nothing is recorded.
-   */
-  OUTPUT_CHECKER_MODEL: z
-    .string()
-    .regex(/^[\w.\-:/]+$/)
-    .optional(),
-  /**
-   * #1217: the calls inside a Room, where the API has the call media (`LIVEKIT_*`): `on` takes their turns (the
-   * participation gate, the agents' replies, the notes at the end); off, the worker registers no call's workflow.
-   * The agents' voice is the voice bridge's, not the worker's.
-   */
-  CALLS: z.enum(["on", "off"]).default("off"),
-  /**
-   * #1045 (ADR-0117), #1307: the model of the call's judge, which tells whether a line nobody named an agent in is to
-   * the agents or between people; unset, such a line is left to the people.
-   */
-  PROACTIVITY_CLASSIFIER_MODEL: z
-    .string()
-    .regex(/^[\w.\-:/]+$/)
-    .optional(),
-  /** #1043: the model that writes a call's notes (summary, decisions, tasks, open questions) when it ends. */
-  CALL_NOTES_MODEL: z
-    .string()
-    .regex(/^[\w.\-:/]+$/)
-    .default("gpt-6-luna"),
-  /** ADR-0117: how the agents enter a call uncalled. */
-  CALL_PROACTIVITY: z.enum(["speak", "raise_hand", "off"]).default("speak"),
-  /** #1307 (ADR-0117): how long a question to the group in a call waits for a person to answer before an agent does. */
-  CALL_QUESTION_WAIT_MS: z.coerce.number().int().min(0).max(60_000).default(2_000),
-  /**
-   * #302: how long one call to the Output Checker may take; past it the call is aborted, and on the second attempt
-   * recorded as failed with `timeout`. Under the 10 s of its activity (`OUTPUT_CHECK_TIMEOUT` of the workflow), so the
-   * failure is recorded before Temporal gives the attempt up.
-   */
-  OUTPUT_CHECKER_TIMEOUT_MS: z.coerce.number().int().min(1).max(9_000).default(8_000),
-  /**
-   * #250: the Core's internal address and this worker's token for it (ADR-0042), named `run-worker` in its
-   * CORE_CALLER_TOKENS: the agent's search goes there. Without them the worker starts, and a search fails, which the
-   * model hears as a failed tool.
-   */
-  CORE_URL: z.url({ protocol: /^https?$/ }).optional(),
-  CORE_RUN_WORKER_TOKEN: z.string().min(32).optional(),
-  /**
-   * #709 (c2b): the Connectors' internal address and the API's token for them (ADR-0044, ADR-0081): a run reads the
-   * files of the message that called its agent there. Without them the worker starts, and a file reads as not
-   * available now.
-   */
-  CONNECTORS_URL: z.url({ protocol: /^https?$/ }).optional(),
-  CONNECTORS_API_TOKEN: z.string().min(32).optional(),
-  /** #384: where the worker runs; a default of production, so an image that forgets it is held to its rules. */
-  NODE_ENV: z.enum(["development", "test", "production"]).default("production"),
-  /**
-   * #384 (ADR-0063, ADR-0064): the vault's internal address and this worker's token for it, named `run-worker` in its
-   * CREDENTIALS_CALLER_TOKENS: an operation of a Tool reads its token there. Without them the worker starts, and every
-   * call of an operation tells the agent the Tool did not answer.
-   */
-  CREDENTIALS_URL: z.url({ protocol: /^https?$/ }).optional(),
-  CREDENTIALS_RUN_WORKER_TOKEN: z.string().min(32).optional(),
-  /**
-   * #384: the hosts of Tools' MCP servers the worker may call over plain HTTP on a private address, `host:port`,
-   * separated by commas, as the API's (ADR-0063): the fake Linear of development. Only with NODE_ENV=development.
-   */
-  TOOL_SERVER_ALLOWED_HOSTS: z
-    .string()
-    .default("")
-    .transform((value) =>
-      value
-        .split(",")
-        .map((host) => host.trim())
-        .filter((host) => host !== ""),
-    ),
-  // #18, items 9 and 11: starting values, to calibrate. Temporal hands a cancellation to an activity only in the
-  // answer to a heartbeat, so the time to stop is up to the longer of the two heartbeat intervals.
-  RUN_HEARTBEAT_INTERVAL_MS: ms(2_000),
-  RUN_HEARTBEAT_TIMEOUT_MS: ms(30_000),
-  RUN_MAX_HEARTBEAT_THROTTLE_MS: ms(2_000),
-  // #385: longer than a wait for another run (RUN_WAIT_MAX_MS), which happens inside the model's turn.
-  RUN_MODEL_TIMEOUT_MS: ms(1_200_000),
-  // #37, item 4: a stream of the model silent this long has hung; the call is aborted and the attempt retried. A
-  // starting value, to calibrate: reasoning models stay silent for long stretches before they write.
-  RUN_STREAM_IDLE_TIMEOUT_MS: ms(60_000),
-  // #20 decision: 4 attempts, the wait doubling from 2 seconds (2, 4, 8 s), for a failure of the provider for now.
-  RUN_MODEL_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(100).default(4),
-  RUN_MODEL_RETRY_INITIAL_MS: ms(2_000),
-  // #20: a run's limits, starting values to calibrate. A step is one call to the model; active time is the time spent
-  // in the model's turn, not the waits between its attempts.
-  RUN_MAX_STEPS: z.coerce.number().int().min(1).max(10_000).default(64),
-  RUN_MAX_ACTIVE_MS: ms(1_800_000),
-  // #305 (P2 of epic #3): how many times a run generates its reply again when the Room's permissions changed while it
-  // worked, or (#308) its reply cited outside the Room's slices, within the same limits; past them, it ends failed with
-  // `permissions_changed` or `held_by_gate`.
-  RUN_PERMISSIONS_MAX_REDOS: z.coerce.number().int().min(0).max(10).default(2),
-  // In dollars here, a whole number of millionths of a dollar from then on (ADR-0036). Rounded here and not by the
-  // domain's helper: `instrument.ts` loads this file before the worker, and importing @agora/domain would load `pg`
-  // before its instrumentation.
-  RUN_MAX_COST_USD: z.coerce
-    .number()
-    .positive()
-    .max(10_000)
-    .default(5)
-    .transform((usd) => Math.round(usd * 1_000_000)),
-  /**
-   * #22: past this cost in a day (UTC), summed over the runs a workspace asked for that day, the worker logs the
-   * alert "workspace daily run cost above threshold", once a day for each workspace. In dollars here, millionths
-   * from then on (ADR-0036). A starting value, to calibrate.
-   */
-  RUN_DAILY_COST_ALERT_USD: z.coerce
-    .number()
-    .positive()
-    .max(1_000_000)
-    .default(20)
-    .transform((usd) => Math.round(usd * 1_000_000)),
-  /** #20, item 6: the safety net of a run's whole time, longer than its active time; past it the run fails. */
-  RUN_MAX_DURATION_MS: ms(2_700_000),
-  /** #1028: C, the conversation band; independent of the provider catalog. */
-  RUN_CONTEXT_TOKENS: z.coerce.number().int().min(1).default(10_000),
-  /** #1028: total text budget for A+B+C+D, with the triggering request preserved even above it. */
-  RUN_CONTEXT_MAX_TOKENS: z.coerce.number().int().min(1).max(64_000).default(32_000),
-  /** #984: the most tokens each call of a run to the model may write; unset, the model's own limit. */
-  RUN_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(1).optional(),
-  /**
-   * #319: how many chunks a search asks for on a model RUN_SEARCH_TOP_K_BY_MODEL does not name: half of what the
-   * known ones get, as Dust gives 16 to its model of small context (ADR-0048).
-   */
-  RUN_SEARCH_TOP_K: topK.default(16),
-  RUN_SEARCH_TOP_K_BY_MODEL: topKByModel.prefault(SEARCH_TOP_K_BY_MODEL),
-  /**
-   * #383 (P1 of epic #4): how many runs work at once in a Room; the next waits queued in the Room's schedule. A run
-   * that waits for an approval does not count.
-   */
-  ROOM_MAX_ACTIVE_RUNS: z.coerce.number().int().min(1).max(100).default(3),
-  /** ADR-0123: a Routine's request goes through the same caps as a person's message (#383), as the API reads them. */
-  MESSAGE_MAX_AGENTS: z.coerce.number().int().min(1).max(100).default(3),
-  AGENT_MAX_QUEUED_RUNS: z.coerce.number().int().min(1).max(1_000).default(5),
-  /**
-   * #383, the review's first round: how often the Room's schedule asks the runs it no longer hears ending (started
-   * before it continued as new) whether they are still open, while it holds one of them.
-   */
-  ROOM_SCHEDULE_CHECK_INTERVAL_MS: ms(60_000),
-  /**
-   * #386 (P9 of epic #4): how long an approval a run asked the Room for may wait for its decision; past it, it expires,
-   * which counts as declined. 24 hours; shorter for the demonstration (P15).
-   */
-  APPROVAL_TTL_MS: ms(86_400_000),
-  /**
-   * #386: a decision the run still has not heard this long after it was taken is told to it again, checked this often:
-   * the API tells it right after the commit, and that can be lost.
-   */
-  APPROVAL_RESEND_AFTER_MS: ms(10_000),
-  APPROVAL_RESEND_CHECK_INTERVAL_MS: ms(10_000),
-  /**
-   * #385 (P2 of epic #4): how often a run waiting for another run (`wait_for_run`) reads whether it ended, and for how
-   * long at most; past it, the run goes on without the other. The wait counts in the run's active time.
-   */
-  RUN_WAIT_POLL_MS: ms(2_000),
-  RUN_WAIT_MAX_MS: ms(600_000),
-  /** A run queued or working longer than this raises the alert "run stuck". */
-  RUN_STUCK_AFTER_MS: ms(600_000),
-  RUN_STUCK_CHECK_INTERVAL_MS: ms(60_000),
-  /**
-   * #1116: a run still working this long after it began ends failed, with `timeout`: far past RUN_MAX_DURATION_MS and
-   * the approval's TTL, its workflow is lost and nothing else ends it. Checked before each "run stuck" sweep.
-   */
-  RUN_ABANDONED_AFTER_MS: ms(604_800_000),
-  /**
-   * ADR-0034: a run still queued this long after it was asked for, with no workflow, is launched again. Longer than
-   * the API's own launch takes, so the sweep does not race it for nothing.
-   */
-  RUN_RELAUNCH_AFTER_MS: ms(5_000),
-  RUN_RELAUNCH_CHECK_INTERVAL_MS: ms(5_000),
-  /**
-   * #1270 (ADR-0144): a call in an external meeting whose meeting gateway has not reported on it this long (from the
-   * call's start when it never did), and whose request no longer waits in the queue, is ended by the system with
-   * `meeting_failed`; checked this often. Longer than the gateway's own report window (60 s), so a live gateway is never
-   * taken for gone; at most a day, as long as the queue keeps when the gateway last reported. The check, at most hourly.
-   */
-  CALL_GATEWAY_QUIET_AFTER_MS: z.coerce.number().int().min(120_000).max(86_400_000).default(300_000),
-  CALL_GATEWAY_CHECK_INTERVAL_MS: z.coerce.number().int().min(1).max(3_600_000).default(60_000),
-  /** How long a shutdown waits for activities in flight before cancelling them; 0 hands them to another worker. */
-  SHUTDOWN_GRACE_MS: z.coerce.number().int().min(0).max(2_147_483_647).default(0),
-});
+const WorkerEnv = z
+  .object({
+    SUBSCRIPTION_CREDENTIALS_DIR: z.string().min(1).optional(),
+    CODEX_OAUTH_CREDENTIAL: z.string().min(1).optional(),
+    ANTHROPIC_OAUTH_CREDENTIAL: z.string().min(1).optional(),
+    SUBSCRIPTION_WORKSPACE_IDS: z
+      .string()
+      .default("")
+      .transform((value) =>
+        value
+          .split(",")
+          .map((id) => id.trim())
+          .filter(Boolean),
+      ),
+    /** ADR-0004: the worker and the API are one service for data, through @agora/domain: the same database. */
+    API_DATABASE_URL: z.string().min(1),
+    REDIS_URL: z.string().min(1),
+    /** `host:port` of Temporal: the local development server, or Temporal Cloud's (ADR-0021). */
+    TEMPORAL_ADDRESS: z.string().min(1).default("localhost:7233"),
+    TEMPORAL_NAMESPACE: z.string().min(1).default("default"),
+    /** Temporal Cloud's API key; it turns TLS on. Unset only for the local development server. */
+    TEMPORAL_API_KEY: z.string().min(1).optional(),
+    /** The key of the model provider; the worker refuses to start without it. */
+    OPENAI_API_KEY: z.string().min(1),
+    /** An endpoint that speaks OpenAI's API in its place; unset, OpenAI's own. */
+    OPENAI_BASE_URL: z.url({ protocol: /^https?$/ }).optional(),
+    /**
+     * #1225 (ADR-0141): the LLM gateway and Agora's key in it. With both, the catalog's models by API key go through it;
+     * with neither, to OpenAI directly with OPENAI_API_KEY.
+     */
+    LLM_GATEWAY_URL: z.url({ protocol: /^https?$/ }).optional(),
+    LLM_GATEWAY_API_KEY: z.string().min(1).optional(),
+    MEMORY_MAINTENANCE_MODEL: z
+      .string()
+      .regex(/^[\w.\-:/]+$/)
+      .default("gpt-6-luna"),
+    LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+    /**
+     * ADR-0124: the same VAPID pair and contact as the API's: the Run Worker sends the browser notification of an
+     * approval it asks for. Without them none; in development, the same derived pair as the API's.
+     */
+    VAPID_PUBLIC_KEY: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{80,100}$/, "not a VAPID public key")
+      .optional(),
+    VAPID_PRIVATE_KEY: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{40,50}$/, "not a VAPID private key")
+      .optional(),
+    VAPID_SUBJECT: z
+      .string()
+      .regex(/^(mailto:\S+@\S+|https:\/\/\S+)$/, "a mailto: or https: contact")
+      .default("mailto:support@agora.localhost"),
+    /**
+     * #302: the OpenAI model of the Output Checker, which scores each reply posted with sources, in shadow (ADR-0057).
+     * Unset, the checker is off: nothing is called and nothing is recorded.
+     */
+    OUTPUT_CHECKER_MODEL: z
+      .string()
+      .regex(/^[\w.\-:/]+$/)
+      .optional(),
+    /**
+     * #1217: the calls inside a Room, where the API has the call media (`LIVEKIT_*`): `on` takes their turns (the
+     * participation gate, the agents' replies, the notes at the end); off, the worker registers no call's workflow.
+     * The agents' voice is the voice bridge's, not the worker's.
+     */
+    CALLS: z.enum(["on", "off"]).default("off"),
+    /**
+     * #1307 (ADR-0117): the model of the call's judge, which tells whether a line nobody named an agent in is to the
+     * agents or between people. Small and fast: it is paid in the call's latency.
+     */
+    CALL_JUDGE_MODEL: z
+      .string()
+      .regex(/^[\w.\-:/]+$/)
+      .default("gpt-6-luna"),
+    /**
+     * #1307: the media server of the calls (the API's `LIVEKIT_*`), read only to know who is in a call. All three or
+     * none; without them, the people in a call are those who spoke in it.
+     */
+    LIVEKIT_URL: z.url().optional(),
+    LIVEKIT_API_KEY: z.string().min(1).optional(),
+    LIVEKIT_API_SECRET: z.string().min(1).optional(),
+    /** #1043: the model that writes a call's notes (summary, decisions, tasks, open questions) when it ends. */
+    CALL_NOTES_MODEL: z
+      .string()
+      .regex(/^[\w.\-:/]+$/)
+      .default("gpt-6-luna"),
+    /** ADR-0117: how the agents enter a call uncalled. */
+    CALL_PROACTIVITY: z.enum(["speak", "raise_hand", "off"]).default("speak"),
+    /** #1307 (ADR-0117): how long a question to the group in a call waits for a person to answer before an agent does. */
+    CALL_QUESTION_WAIT_MS: z.coerce.number().int().min(0).max(60_000).default(2_000),
+    /**
+     * #302: how long one call to the Output Checker may take; past it the call is aborted, and on the second attempt
+     * recorded as failed with `timeout`. Under the 10 s of its activity (`OUTPUT_CHECK_TIMEOUT` of the workflow), so the
+     * failure is recorded before Temporal gives the attempt up.
+     */
+    OUTPUT_CHECKER_TIMEOUT_MS: z.coerce.number().int().min(1).max(9_000).default(8_000),
+    /**
+     * #250: the Core's internal address and this worker's token for it (ADR-0042), named `run-worker` in its
+     * CORE_CALLER_TOKENS: the agent's search goes there. Without them the worker starts, and a search fails, which the
+     * model hears as a failed tool.
+     */
+    CORE_URL: z.url({ protocol: /^https?$/ }).optional(),
+    CORE_RUN_WORKER_TOKEN: z.string().min(32).optional(),
+    /**
+     * #709 (c2b): the Connectors' internal address and the API's token for them (ADR-0044, ADR-0081): a run reads the
+     * files of the message that called its agent there. Without them the worker starts, and a file reads as not
+     * available now.
+     */
+    CONNECTORS_URL: z.url({ protocol: /^https?$/ }).optional(),
+    CONNECTORS_API_TOKEN: z.string().min(32).optional(),
+    /** #384: where the worker runs; a default of production, so an image that forgets it is held to its rules. */
+    NODE_ENV: z.enum(["development", "test", "production"]).default("production"),
+    /**
+     * #384 (ADR-0063, ADR-0064): the vault's internal address and this worker's token for it, named `run-worker` in its
+     * CREDENTIALS_CALLER_TOKENS: an operation of a Tool reads its token there. Without them the worker starts, and every
+     * call of an operation tells the agent the Tool did not answer.
+     */
+    CREDENTIALS_URL: z.url({ protocol: /^https?$/ }).optional(),
+    CREDENTIALS_RUN_WORKER_TOKEN: z.string().min(32).optional(),
+    /**
+     * #384: the hosts of Tools' MCP servers the worker may call over plain HTTP on a private address, `host:port`,
+     * separated by commas, as the API's (ADR-0063): the fake Linear of development. Only with NODE_ENV=development.
+     */
+    TOOL_SERVER_ALLOWED_HOSTS: z
+      .string()
+      .default("")
+      .transform((value) =>
+        value
+          .split(",")
+          .map((host) => host.trim())
+          .filter((host) => host !== ""),
+      ),
+    // #18, items 9 and 11: starting values, to calibrate. Temporal hands a cancellation to an activity only in the
+    // answer to a heartbeat, so the time to stop is up to the longer of the two heartbeat intervals.
+    RUN_HEARTBEAT_INTERVAL_MS: ms(2_000),
+    RUN_HEARTBEAT_TIMEOUT_MS: ms(30_000),
+    RUN_MAX_HEARTBEAT_THROTTLE_MS: ms(2_000),
+    // #385: longer than a wait for another run (RUN_WAIT_MAX_MS), which happens inside the model's turn.
+    RUN_MODEL_TIMEOUT_MS: ms(1_200_000),
+    // #37, item 4: a stream of the model silent this long has hung; the call is aborted and the attempt retried. A
+    // starting value, to calibrate: reasoning models stay silent for long stretches before they write.
+    RUN_STREAM_IDLE_TIMEOUT_MS: ms(60_000),
+    // #20 decision: 4 attempts, the wait doubling from 2 seconds (2, 4, 8 s), for a failure of the provider for now.
+    RUN_MODEL_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(100).default(4),
+    RUN_MODEL_RETRY_INITIAL_MS: ms(2_000),
+    // #20: a run's limits, starting values to calibrate. A step is one call to the model; active time is the time spent
+    // in the model's turn, not the waits between its attempts.
+    RUN_MAX_STEPS: z.coerce.number().int().min(1).max(10_000).default(64),
+    RUN_MAX_ACTIVE_MS: ms(1_800_000),
+    // #305 (P2 of epic #3): how many times a run generates its reply again when the Room's permissions changed while it
+    // worked, or (#308) its reply cited outside the Room's slices, within the same limits; past them, it ends failed with
+    // `permissions_changed` or `held_by_gate`.
+    RUN_PERMISSIONS_MAX_REDOS: z.coerce.number().int().min(0).max(10).default(2),
+    // In dollars here, a whole number of millionths of a dollar from then on (ADR-0036). Rounded here and not by the
+    // domain's helper: `instrument.ts` loads this file before the worker, and importing @agora/domain would load `pg`
+    // before its instrumentation.
+    RUN_MAX_COST_USD: z.coerce
+      .number()
+      .positive()
+      .max(10_000)
+      .default(5)
+      .transform((usd) => Math.round(usd * 1_000_000)),
+    /**
+     * #22: past this cost in a day (UTC), summed over the runs a workspace asked for that day, the worker logs the
+     * alert "workspace daily run cost above threshold", once a day for each workspace. In dollars here, millionths
+     * from then on (ADR-0036). A starting value, to calibrate.
+     */
+    RUN_DAILY_COST_ALERT_USD: z.coerce
+      .number()
+      .positive()
+      .max(1_000_000)
+      .default(20)
+      .transform((usd) => Math.round(usd * 1_000_000)),
+    /** #20, item 6: the safety net of a run's whole time, longer than its active time; past it the run fails. */
+    RUN_MAX_DURATION_MS: ms(2_700_000),
+    /** #1028: C, the conversation band; independent of the provider catalog. */
+    RUN_CONTEXT_TOKENS: z.coerce.number().int().min(1).default(10_000),
+    /** #1028: total text budget for A+B+C+D, with the triggering request preserved even above it. */
+    RUN_CONTEXT_MAX_TOKENS: z.coerce.number().int().min(1).max(64_000).default(32_000),
+    /** #984: the most tokens each call of a run to the model may write; unset, the model's own limit. */
+    RUN_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(1).optional(),
+    /**
+     * #319: how many chunks a search asks for on a model RUN_SEARCH_TOP_K_BY_MODEL does not name: half of what the
+     * known ones get, as Dust gives 16 to its model of small context (ADR-0048).
+     */
+    RUN_SEARCH_TOP_K: topK.default(16),
+    RUN_SEARCH_TOP_K_BY_MODEL: topKByModel.prefault(SEARCH_TOP_K_BY_MODEL),
+    /**
+     * #383 (P1 of epic #4): how many runs work at once in a Room; the next waits queued in the Room's schedule. A run
+     * that waits for an approval does not count.
+     */
+    ROOM_MAX_ACTIVE_RUNS: z.coerce.number().int().min(1).max(100).default(3),
+    /** ADR-0123: a Routine's request goes through the same caps as a person's message (#383), as the API reads them. */
+    MESSAGE_MAX_AGENTS: z.coerce.number().int().min(1).max(100).default(3),
+    AGENT_MAX_QUEUED_RUNS: z.coerce.number().int().min(1).max(1_000).default(5),
+    /**
+     * #383, the review's first round: how often the Room's schedule asks the runs it no longer hears ending (started
+     * before it continued as new) whether they are still open, while it holds one of them.
+     */
+    ROOM_SCHEDULE_CHECK_INTERVAL_MS: ms(60_000),
+    /**
+     * #386 (P9 of epic #4): how long an approval a run asked the Room for may wait for its decision; past it, it expires,
+     * which counts as declined. 24 hours; shorter for the demonstration (P15).
+     */
+    APPROVAL_TTL_MS: ms(86_400_000),
+    /**
+     * #386: a decision the run still has not heard this long after it was taken is told to it again, checked this often:
+     * the API tells it right after the commit, and that can be lost.
+     */
+    APPROVAL_RESEND_AFTER_MS: ms(10_000),
+    APPROVAL_RESEND_CHECK_INTERVAL_MS: ms(10_000),
+    /**
+     * #385 (P2 of epic #4): how often a run waiting for another run (`wait_for_run`) reads whether it ended, and for how
+     * long at most; past it, the run goes on without the other. The wait counts in the run's active time.
+     */
+    RUN_WAIT_POLL_MS: ms(2_000),
+    RUN_WAIT_MAX_MS: ms(600_000),
+    /** A run queued or working longer than this raises the alert "run stuck". */
+    RUN_STUCK_AFTER_MS: ms(600_000),
+    RUN_STUCK_CHECK_INTERVAL_MS: ms(60_000),
+    /**
+     * #1116: a run still working this long after it began ends failed, with `timeout`: far past RUN_MAX_DURATION_MS and
+     * the approval's TTL, its workflow is lost and nothing else ends it. Checked before each "run stuck" sweep.
+     */
+    RUN_ABANDONED_AFTER_MS: ms(604_800_000),
+    /**
+     * ADR-0034: a run still queued this long after it was asked for, with no workflow, is launched again. Longer than
+     * the API's own launch takes, so the sweep does not race it for nothing.
+     */
+    RUN_RELAUNCH_AFTER_MS: ms(5_000),
+    RUN_RELAUNCH_CHECK_INTERVAL_MS: ms(5_000),
+    /**
+     * #1270 (ADR-0144): a call in an external meeting whose meeting gateway has not reported on it this long (from the
+     * call's start when it never did), and whose request no longer waits in the queue, is ended by the system with
+     * `meeting_failed`; checked this often. Longer than the gateway's own report window (60 s), so a live gateway is never
+     * taken for gone; at most a day, as long as the queue keeps when the gateway last reported. The check, at most hourly.
+     */
+    CALL_GATEWAY_QUIET_AFTER_MS: z.coerce.number().int().min(120_000).max(86_400_000).default(300_000),
+    CALL_GATEWAY_CHECK_INTERVAL_MS: z.coerce.number().int().min(1).max(3_600_000).default(60_000),
+    /** How long a shutdown waits for activities in flight before cancelling them; 0 hands them to another worker. */
+    SHUTDOWN_GRACE_MS: z.coerce.number().int().min(0).max(2_147_483_647).default(0),
+  })
+  .refine(
+    (env) =>
+      new Set([env.LIVEKIT_URL, env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET].map((v) => v === undefined)).size === 1,
+    {
+      path: ["LIVEKIT_API_KEY"],
+      message: "the call media needs LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET, or none of them",
+    },
+  );
 
 export type Env = Record<string, string | undefined>;
 
@@ -393,7 +409,16 @@ export function loadConfig(env: Env = process.env) {
     calls:
       parsed.CALLS === "on"
         ? {
-            classifierModel: parsed.PROACTIVITY_CLASSIFIER_MODEL,
+            judgeModel: parsed.CALL_JUDGE_MODEL,
+            ...(parsed.LIVEKIT_URL &&
+              parsed.LIVEKIT_API_KEY &&
+              parsed.LIVEKIT_API_SECRET && {
+                media: {
+                  url: parsed.LIVEKIT_URL,
+                  apiKey: parsed.LIVEKIT_API_KEY,
+                  apiSecret: parsed.LIVEKIT_API_SECRET,
+                },
+              }),
             notesModel: parsed.CALL_NOTES_MODEL,
             proactivity: parsed.CALL_PROACTIVITY,
             questionWaitMs: parsed.CALL_QUESTION_WAIT_MS,

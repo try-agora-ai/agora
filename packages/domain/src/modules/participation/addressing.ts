@@ -21,32 +21,33 @@ function words(text: string): string[] {
     .filter((word) => word.length > 0);
 }
 
-function sameName(word: string, name: string): boolean {
+function sameName(word: string, name: string, exact = false): boolean {
   if (word === name) return true;
+  if (exact) return false;
   // Captions misspell by one letter; short names would then match ordinary words, so only names of 5 letters or more.
   return name.length >= 5 && Math.abs(word.length - name.length) <= 1 && editDistance(word, name) <= 1;
 }
 
 /** Whether `found`, a run of words of the line, is the agent's name, word by word. */
-function sameWords(found: string[], target: string[]): boolean {
-  return found.length === target.length && target.every((word, i) => sameName(found[i] ?? "", word));
+function sameWords(found: string[], target: string[], exact = false): boolean {
+  return found.length === target.length && target.every((word, i) => sameName(found[i] ?? "", word, exact));
 }
 
-/** Whether the line calls the agent named `name`. */
-export function callsByName(text: string, name: string): boolean {
+/** Whether the line calls the agent named `name`; `exact` (#1307) takes no caption error, only accents and case. */
+export function callsByName(text: string, name: string, { exact = false } = {}): boolean {
   const target = words(name);
   if (target.length === 0) return false;
   const all = words(text);
   let start = 0;
   while (start < all.length && GREETINGS.has(all[start] ?? "")) start += 1;
-  if (sameWords(all.slice(start, start + target.length), target)) return true;
-  if (all.length >= target.length && sameWords(all.slice(-target.length), target)) return true;
+  if (sameWords(all.slice(start, start + target.length), target, exact)) return true;
+  if (all.length >= target.length && sameWords(all.slice(-target.length), target, exact)) return true;
   return text
     .split(",")
     .slice(0, -1)
     .some((part) => {
       const before = words(part);
-      return before.length >= target.length && sameWords(before.slice(-target.length), target);
+      return before.length >= target.length && sameWords(before.slice(-target.length), target, exact);
     });
 }
 

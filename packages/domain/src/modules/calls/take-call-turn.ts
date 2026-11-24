@@ -1,4 +1,4 @@
-import { toPublicId } from "@agora/contracts";
+import { fromPublicId, toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import { errorFields } from "../../platform/logger.ts";
@@ -6,8 +6,9 @@ import type { CallTurnJudge } from "../../ports/call-turn-judge.ts";
 import { findAgentSummaries } from "../agents/index.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { applyGateEffects, type CallTurnDecision, decideCallTurn } from "../participation/index.ts";
-import { findLastSeq, findRoomRoster, listMessagesUpTo, type RoomMessage } from "../rooms/index.ts";
+import { findLastSeq, listCallUtterances, listMessagesUpTo, type RoomMessage } from "../rooms/index.ts";
 import { queueRuns } from "../runs/index.ts";
+import { callRoomName } from "./call-room.ts";
 import { starterOf } from "./call-view.ts";
 import { type CallAgentRecord, findCall, listCallAgents, setCallAgentGate } from "./calls.repo.ts";
 
@@ -71,14 +72,9 @@ export async function takeCallTurn(
   const recent = lines.filter((line) => input.seq === null || line.seq < input.seq);
 
   const now = deps.clock.now().getTime();
-  const roster = await findRoomRoster(deps, auth, found.roomId);
   const callLines = lines.filter((line) => line.at >= found.createdAt.getTime());
-  // #1307: who is in the call is not kept, but who spoke in it is; a person who has not spoken yet is not counted.
-  const peopleInCall = new Set(
-    callLines.filter((line) => line.speaker.kind === "person").map((line) => line.speaker.name),
-  ).size;
-  const spoke = lines.filter((line) => line.speaker.kind === "person").map((line) => line.speaker.name);
-  const people = [...new Set([...(roster?.people ?? []), ...spoke])];
+  // #1307: only the people in the call count, and only they may be addressed: someone of the Room outside it is not.
+  const people = await peopleInCall(deps, auth, found);
   const names = await findAgentSummaries(
     deps.db,
     auth,
@@ -97,7 +93,7 @@ export async function takeCallTurn(
       trigger: triggerLine === undefined ? { kind: "tick" } : { kind: "line", line: triggerLine },
       recent,
       participants: [...people, ...others],
-      peopleInCall,
+      peopleInCall: people.length,
       state: agent.gate,
       proactivity: services.proactivity ?? "speak",
       questionWaitMs,
@@ -125,7 +121,8 @@ export async function takeCallTurn(
       else if (nameOf(one.agent) !== chosen) one.verdict = { action: "silent", reason: "floor_taken", via: "judge" };
       else {
         // The meeting setting "raise_hand" caps an uncalled entry at a raised hand (ADR-0117).
-        one.verdict = { action: capped ? "raise_hand" : "speak", reason: "to_the_agents", via: "judge" };
+        const reason = one.decision.reason === "unanswered_question" ? "unanswered_question" : "to_the_agents";
+        one.verdict = { action: capped ? "raise_hand" : "speak", reason, via: "judge" };
         if (capped) one.decision = { ...one.decision, effects: { ...one.decision.effects, handRaised: true } };
       }
     }
@@ -148,7 +145,7 @@ export async function takeCallTurn(
       action: verdict.action,
       reason: verdict.reason,
       via: verdict.via,
-      peopleInCall,
+      peopleInCall: people.length,
       decideMs: deps.clock.now().getTime() - startedAt,
     });
     if (one === winner && verdict.action === "speak") {
@@ -161,6 +158,30 @@ export async function takeCallTurn(
   if (turn !== null) return turn;
   // Only an agent in the call gets the tick of an unanswered question; one that left would wake the call forever.
   return listenAfter(await listCallAgents(deps.db, scope, found.id), deps.clock.now().getTime(), questionWaitMs);
+}
+
+/**
+ * The names of the people in the call: those the media server has in its room, when this service reaches it; else
+ * those who spoke in the call so far (a person who has not spoken yet is not counted). Only ids reach the log.
+ */
+async function peopleInCall(deps: TurnDeps, auth: AuthContext, call: { id: string; roomId: string }) {
+  let ids: string[] | null = null;
+  const presence = deps.calls?.presence;
+  if (presence !== undefined) {
+    try {
+      const identities = await presence.listParticipants(callRoomName(call.id));
+      ids = identities.flatMap((identity) => fromPublicId("user", identity) ?? []);
+    } catch (error) {
+      deps.logger.warn("call participants not read", { callId: toPublicId("call", call.id), ...errorFields(error) });
+    }
+  }
+  // An empty room while a person speaks is a media server not caught up yet: who spoke is surer then.
+  if (ids !== null && ids.length > 0) {
+    const names = await findPeopleNamesEverInWorkspace(deps.db, auth, ids);
+    return [...new Set(ids)].map((id) => names.get(id) ?? "Someone");
+  }
+  const said = await listCallUtterances(deps.db, auth, call.roomId, call.id);
+  return [...new Set(said.map((event) => event.payload.speaker.name))];
 }
 
 /** Listening, and, while a question waits for a person, when it falls due. */
