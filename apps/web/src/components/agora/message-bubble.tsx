@@ -1,6 +1,6 @@
 import type { AttachmentResponse } from "@agora/contracts";
-import { BookOpen, Check, ChevronRight, Copy, Link } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { BookOpen, ChevronRight, Copy, Ellipsis, Link } from "lucide-react";
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useAfter } from "@/hooks/use-after.ts";
 import { type CitedSource, piecesOf } from "@/lib/citations.ts";
@@ -11,6 +11,7 @@ import { AuthorCard, type AuthorCardSubject } from "./author-card.tsx";
 import { Avatar, type PersonPhoto } from "./avatar.tsx";
 import { Badge } from "./badge.tsx";
 import { Mention } from "./mention.tsx";
+import { MessageAction } from "./message-actions.tsx";
 import { MessageMarkdown } from "./message-markdown.tsx";
 import { RenderBoundary } from "./render-boundary.tsx";
 import { RunSteps } from "./run-steps.tsx";
@@ -42,6 +43,8 @@ type Props = Variant & {
   /** #873: under the bubble and out of the text: the runs of this message still waiting. */
   below?: ReactNode;
   reactions?: ReactNode;
+  /** #1304: the first action of the bar, "Add reaction", for whoever can react; absent, the bar has none. */
+  addReaction?: ReactNode;
   nameOf?: (mention: { type: "agent" | "user"; id: string }) => string | undefined;
   /** Above the message: the quote of the request an agent's reply answers (#19). */
   quote?: ReactNode;
@@ -108,6 +111,9 @@ function copyableAgentText(text: string): string {
   return copied;
 }
 
+/** #1304: how long the bar says "Copied" or "Link copied" in place of its actions. */
+const COPIED_MS = 1_500;
+
 // Founder's decision (#111): a quick send shows nothing, so it does not blink; Sending… only after this long.
 const SLOW_SEND_MS = 1_000;
 
@@ -151,6 +157,18 @@ function MessageContent(props: Props) {
   const own = actor === "self";
   const postedAt = at ?? reply?.at;
   const [copyState, setCopyState] = useState<"copied" | "failed" | "linkCopied">();
+  // #1304: on touch or a narrow screen, "More actions" opens the bar; with a pointer it shows on hover or focus, and
+  // Escape hides it until the pointer leaves or the focus comes back to it.
+  const [barOpen, setBarOpen] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const articleRef = useRef<HTMLElement>(null);
+  const railRef = useRef<HTMLDivElement>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (copyState === undefined) return;
+    const shown = setTimeout(() => setCopyState(undefined), COPIED_MS);
+    return () => clearTimeout(shown);
+  }, [copyState]);
   async function copy(what: "text" | "link") {
     try {
       await navigator.clipboard.writeText(what === "link" ? (link ?? "") : agent ? copyableAgentText(text) : text);
@@ -159,8 +177,6 @@ function MessageContent(props: Props) {
       setCopyState("failed");
     }
   }
-  const actionClass =
-    "size-8 text-muted-foreground opacity-0 after:absolute after:-inset-1.5 group-focus-within/message:opacity-100 group-hover/message:opacity-100 hover:text-foreground [@media(pointer:coarse)]:opacity-100";
   // #873: cards, on the side of the message; a card keeps out of the colored bubble, above its text.
   const files = attachments.length > 0 && (
     <ul aria-label="Attachments" className={cn("flex max-w-full flex-wrap gap-1.5", own && "justify-end")}>
@@ -175,8 +191,58 @@ function MessageContent(props: Props) {
       ))}
     </ul>
   );
-  const actions = (text !== "" || link !== undefined) && (
-    <div className={cn("absolute top-0 flex items-center gap-2", own ? "right-full mr-1.5" : "right-0")}>
+  function onBarKey(event: KeyboardEvent) {
+    // The reaction picker is portaled out of the bar but its keys bubble here: it closes itself on Escape.
+    if (event.key !== "Escape" || !(event.target instanceof Node) || !railRef.current?.contains(event.target)) return;
+    if (barOpen) {
+      setBarOpen(false);
+      moreRef.current?.focus();
+    } else {
+      setDismissed(true);
+      articleRef.current?.focus();
+    }
+  }
+  const copied = { copied: "Copied", linkCopied: "Link copied", failed: "Could not copy" } as const;
+  const hasActions = text !== "" || link !== undefined || props.addReaction !== undefined;
+  // #1304: outside the bubble, on its free side and level with its top; an agent's reply, which spans its column,
+  // has it at the end of its author line. On touch or a narrow screen, where the bubble has no width to spare, it opens
+  // under the bubble, in the flow, so it covers nothing.
+  const place = agent ? "right-0 -top-1" : own ? "right-full mr-1 top-0" : "left-full ml-1 top-0";
+  const more = hasActions && (
+    <Button
+      ref={moreRef}
+      variant="ghost"
+      size="icon-sm"
+      aria-label="More actions"
+      aria-expanded={barOpen}
+      onClick={() => setBarOpen((shown) => !shown)}
+      className={cn(
+        "absolute hidden rounded-full text-muted-foreground pointer-coarse:inline-flex max-sm:inline-flex",
+        place,
+      )}
+    >
+      <Ellipsis data-icon="inline-start" aria-hidden="true" />
+    </Button>
+  );
+  const rail = hasActions && (
+    // biome-ignore lint/a11y/noStaticElementInteractions: Escape is handled for the actions inside, which are buttons.
+    <div
+      ref={railRef}
+      data-message-actions=""
+      onKeyDown={onBarKey}
+      onFocus={() => setDismissed(false)}
+      className={cn(
+        "absolute z-10 flex items-center gap-2 transition-opacity motion-reduce:transition-none pointer-coarse:static pointer-coarse:opacity-100 max-sm:static max-sm:opacity-100",
+        place,
+        copyState !== undefined
+          ? "opacity-100"
+          : dismissed
+            ? "opacity-0"
+            : "opacity-0 group-focus-within/message:opacity-100 group-hover/message:opacity-100",
+        !barOpen && "pointer-coarse:hidden max-sm:hidden",
+        agent && "pointer-coarse:self-start max-sm:self-start",
+      )}
+    >
       {own && continuation && postedAt && (
         // #873: a grouped message repeats no time on sight; the pointer or the keyboard asks for it, where there is room.
         <span
@@ -187,51 +253,52 @@ function MessageContent(props: Props) {
           {formatTime(new Date(postedAt))}
         </span>
       )}
-      {text !== "" && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Copy message"
-          onClick={() => void copy("text")}
-          className={cn("relative", actionClass)}
-        >
-          {copyState === "copied" ? (
-            <Check role="img" aria-label="Copied" data-icon="inline-start" />
-          ) : (
-            <Copy role="img" aria-label="Copy" data-icon="inline-start" />
-          )}
-        </Button>
-      )}
-      {link !== undefined && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Copy link"
-          title="Copy link"
-          onClick={() => void copy("link")}
-          // #1233: the gutter is one button wide, so Copy link goes under Copy and never over the text.
-          className={cn(text === "" ? "relative" : "absolute top-full right-0 mt-1", actionClass)}
-        >
-          {copyState === "linkCopied" ? (
-            <Check role="img" aria-label="Link copied" data-icon="inline-start" />
-          ) : (
-            <Link role="img" aria-label="Link" data-icon="inline-start" />
-          )}
-        </Button>
-      )}
-      <span role="status" className="sr-only">
-        {copyState === "copied"
-          ? "Copied"
-          : copyState === "linkCopied"
-            ? "Link copied"
-            : copyState === "failed"
-              ? "Could not copy. Try again."
-              : ""}
-      </span>
+      <fieldset
+        aria-label="Message actions"
+        className="relative flex items-center gap-0.5 rounded-full border bg-popover p-0.5 text-popover-foreground shadow-sm"
+      >
+        {props.addReaction}
+        {text !== "" && (
+          <MessageAction label="Copy message" tip="Copy" onClick={() => void copy("text")}>
+            <Copy data-icon="inline-start" aria-hidden="true" />
+          </MessageAction>
+        )}
+        {link !== undefined && (
+          <MessageAction label="Copy link" tip="Copy link" onClick={() => void copy("link")}>
+            <Link data-icon="inline-start" aria-hidden="true" />
+          </MessageAction>
+        )}
+        {copyState !== undefined && (
+          // In place of the actions for a moment, so a check alone is not read as "mark as done"; the status speaks.
+          <span
+            aria-hidden="true"
+            data-copied={copyState}
+            className={cn(
+              "pointer-events-none absolute inset-0 flex items-center justify-center rounded-full bg-popover px-2 text-xs font-medium whitespace-nowrap",
+              copyState === "failed" && "text-destructive",
+            )}
+          >
+            {copied[copyState]}
+          </span>
+        )}
+        <span role="status" className="sr-only">
+          {copyState === "copied"
+            ? "Copied"
+            : copyState === "linkCopied"
+              ? "Link copied"
+              : copyState === "failed"
+                ? "Could not copy. Try again."
+                : ""}
+        </span>
+      </fieldset>
     </div>
   );
   return (
     <article
+      ref={articleRef}
+      // #1304: Escape in the bar brings the focus back here, out of the actions it hides.
+      tabIndex={-1}
+      onPointerLeave={() => setDismissed(false)}
       id={seq === undefined ? undefined : `message-${seq}`}
       data-side={side}
       data-seq={seq}
@@ -241,9 +308,9 @@ function MessageContent(props: Props) {
       data-mentions-you={state === "mentionsYou" ? "true" : undefined}
       data-highlighted={highlighted ? "true" : undefined}
       className={cn(
-        "group/message flex gap-3 rounded-lg transition-colors motion-reduce:transition-none",
+        "group/message flex gap-3 rounded-lg transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50 motion-reduce:transition-none",
         own && "justify-end",
-        // The line clips its paint: the padding keeps the focus ring of Copy whole.
+        // The line clips its paint: the padding keeps the focus ring of the actions whole.
         continuation && "-mt-5 pt-1",
         agent && "mt-2",
         highlighted && "bg-accent",
@@ -284,10 +351,10 @@ function MessageContent(props: Props) {
       <div
         className={cn(
           "relative flex min-w-0 flex-1 flex-col gap-2",
-          // The gutter holds Copy, 44px with its hit area, so it never lies over the text. The conversation clips at its
-          // edge, and an own message ends there: the inset keeps a time's last glyph and a focus ring whole.
-          own ? "items-end pr-1 pl-11" : "pr-11",
-          agent ? "max-w-4xl" : "max-w-2xl",
+          // The conversation clips at its edge, and an own message ends there: the inset keeps a focus ring whole.
+          own && "items-end pr-1",
+          // #1304: a person's column is wider than the reading width by the bar, which a long bubble leaves beside it.
+          agent ? "max-w-4xl" : "max-w-[calc(var(--container-2xl)+(--spacing(25)))]",
         )}
       >
         <div className={cn("flex flex-col gap-0.5", continuation && "sr-only")}>
@@ -330,48 +397,63 @@ function MessageContent(props: Props) {
         {reply?.run && <RunSteps {...reply.run} />}
         {text !== "" && files}
         <div
+          data-message-body=""
           className={cn(
-            "flex min-w-0 max-w-full flex-col gap-2 rounded-lg",
-            own && "relative",
-            !agent && text !== "" && "w-fit px-3 py-2",
-            !agent && text !== "" && (actor === "self" ? "bg-message-own" : "bg-muted"),
-            state === "notSent" && "border border-destructive",
-            state === "mentionsYou" && "ring-1 ring-primary",
+            "flex min-w-0 flex-col gap-1",
+            own ? "items-end" : "items-start",
+            // #1304: the bar sits beside a person's bubble, so a long one leaves its width free; on touch or a narrow
+            // screen, the "More actions" button's. An agent's reply has the bar on its author line and keeps the whole width.
+            agent
+              ? "max-w-full"
+              : "relative max-w-[calc(100%-(--spacing(25)))] pointer-coarse:max-w-[calc(100%-(--spacing(8)))] max-sm:max-w-[calc(100%-(--spacing(8)))]",
           )}
         >
-          {state === "mentionsYou" && <span className="sr-only">Mentions you</span>}
-          {agent ? (
-            // #314: an agent's reply reads as Markdown; a line break the model wrote still breaks the line.
-            <div
-              data-testid="message-text"
-              className="flex min-w-0 flex-col gap-2 text-base leading-normal break-words whitespace-pre-line"
-            >
-              <MessageMarkdown text={text} citations={citations} />
-            </div>
-          ) : text === "" ? null /* #709: a message of files only has no text to show. */ : (
-            <p data-testid="message-text" className="text-base leading-normal break-words whitespace-pre-wrap">
-              {withMentions(text, mentionSpans, nameOf)}
-            </p>
-          )}
-          {text === "" && files}
-          {/* agora-design-system, `evidence-toggle` (#435): the sources folded to their count, listed in Room context;
+          <div
+            className={cn(
+              "flex min-w-0 max-w-full flex-col gap-2 rounded-lg",
+              !agent && "relative w-fit",
+              !agent && text !== "" && "px-3 py-2",
+              !agent && text !== "" && (actor === "self" ? "bg-message-own" : "bg-muted"),
+              state === "notSent" && "border border-destructive",
+              state === "mentionsYou" && "ring-1 ring-primary",
+            )}
+          >
+            {/* On the bubble, so the bar opening under it leaves the button where it was tapped. */}
+            {!agent && more}
+            {state === "mentionsYou" && <span className="sr-only">Mentions you</span>}
+            {agent ? (
+              // #314: an agent's reply reads as Markdown; a line break the model wrote still breaks the line.
+              <div
+                data-testid="message-text"
+                className="flex min-w-0 flex-col gap-2 text-base leading-normal break-words whitespace-pre-line"
+              >
+                <MessageMarkdown text={text} citations={citations} />
+              </div>
+            ) : text === "" ? null /* #709: a message of files only has no text to show. */ : (
+              <p data-testid="message-text" className="text-base leading-normal break-words whitespace-pre-wrap">
+                {withMentions(text, mentionSpans, nameOf)}
+              </p>
+            )}
+            {text === "" && files}
+            {/* agora-design-system, `evidence-toggle` (#435): the sources folded to their count, listed in Room context;
                 the chips in the text stay. */}
-          {citations.length > 0 && (
-            <button
-              type="button"
-              onClick={(event) => onSources?.(event.currentTarget)}
-              aria-expanded={sourcesShown?.expanded ?? false}
-              aria-controls={sourcesShown?.expanded ? sourcesShown.controls : undefined}
-              className="flex w-fit items-center gap-1.5 text-xs leading-5 text-muted-foreground hover:text-foreground"
-            >
-              <BookOpen aria-hidden className="size-3.5" />
-              {citations.length === 1 ? "1 source" : `${citations.length} sources`}
-              <ChevronRight aria-hidden className="size-3.5" />
-            </button>
-          )}
-          {own && actions}
+            {citations.length > 0 && (
+              <button
+                type="button"
+                onClick={(event) => onSources?.(event.currentTarget)}
+                aria-expanded={sourcesShown?.expanded ?? false}
+                aria-controls={sourcesShown?.expanded ? sourcesShown.controls : undefined}
+                className="flex w-fit items-center gap-1.5 text-xs leading-5 text-muted-foreground hover:text-foreground"
+              >
+                <BookOpen aria-hidden className="size-3.5" />
+                {citations.length === 1 ? "1 source" : `${citations.length} sources`}
+                <ChevronRight aria-hidden className="size-3.5" />
+              </button>
+            )}
+          </div>
+          {agent && more}
+          {rail}
         </div>
-        {!own && actions}
         {props.reactions}
         {below}
         {props.state === "sending" && <Sending writtenAt={props.writtenAt} />}

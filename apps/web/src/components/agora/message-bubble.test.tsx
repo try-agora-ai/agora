@@ -1,7 +1,19 @@
 import { act, fireEvent, isInaccessible, render, screen, waitFor, within } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { applyAppStyles } from "@/testing/styles.ts";
 import { MessageBubble } from "./message-bubble.tsx";
+
+// #1304: an action's tip opens on focus, placed by Radix, which watches its size.
+beforeEach(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe = () => undefined;
+      unobserve = () => undefined;
+      disconnect = () => undefined;
+    },
+  );
+});
 
 // pen.dev: Conversation / Message bubble in design/spike-pen/agora.lib.pen; each test is one of its variants.
 // Written long enough ago that a send still waiting is slow (#111: Sending… only after one second).
@@ -113,28 +125,112 @@ it.each([
   expect(screen.getByRole("article").querySelector("[data-own-time]")).toBeNull();
 });
 
-// fails if: Copy leaves its corner of another person's message
-it("another person's message keeps Copy at its corner", () => {
+const bar = () => screen.getByRole("group", { name: "Message actions" });
+const rail = () => bar().parentElement ?? document.body;
+
+// fails if: the bar lies over another person's bubble, or leaves the top of its free side (#1304)
+it("another person's message has its action bar beside the bubble, level with its top", () => {
   applyAppStyles();
-  render(<MessageBubble side="start" actor="person" state="default" authorName="Bea" text="Hi" />);
-  const rail = screen.getByRole("button", { name: "Copy message" }).parentElement ?? document.body;
-  expect(getComputedStyle(rail).position).toBe("absolute");
-  expect(getComputedStyle(rail).right).toBe("0px");
+  render(<MessageBubble side="start" actor="person" state="default" authorName="Bea" text="oi" />);
+  const bubble = screen.getByTestId("message-text").parentElement ?? document.body;
+  expect(bubble).not.toContainElement(bar());
+  expect(getComputedStyle(rail()).position).toBe("absolute");
+  expect(getComputedStyle(rail()).left).toBe("100%");
+  expect(getComputedStyle(rail()).top).toBe("0px");
+  expect(getComputedStyle(bubble.parentElement ?? bubble).position).toBe("relative");
 });
 
-// fails if: Copy lies over an own message, or goes away from the bubble it copies
-it("an own message keeps Copy beside its bubble, on the free side", () => {
+// fails if: the bar lies over an own bubble, or leaves the top of its free side (#1304)
+it("an own message has its action bar beside the bubble, on the free side", () => {
   applyAppStyles();
-  render(<MessageBubble side="end" actor="self" state="default" authorName="Ada" text="Confirm owners" />);
-
+  render(<MessageBubble side="end" actor="self" state="default" authorName="Ada" text="oi" />);
   const bubble = screen.getByTestId("message-text").parentElement ?? document.body;
+  expect(bubble).not.toContainElement(bar());
+  expect(getComputedStyle(rail()).position).toBe("absolute");
+  expect(getComputedStyle(rail()).right).toBe("100%");
+  expect(getComputedStyle(rail()).top).toBe("0px");
+});
+
+// fails if: an agent's reply has its bar anywhere but the end of its author line, over the text (#1304)
+it("an agent's reply has its action bar at the end of its author line", () => {
+  applyAppStyles();
+  render(<MessageBubble side="start" actor="agent" state="default" authorName="Atlas" text="The plan is ready." />);
+  const column = screen.getByText("Atlas").closest("div")?.parentElement ?? document.body;
+  expect(getComputedStyle(column).position).toBe("relative");
+  expect(getComputedStyle(rail()).position).toBe("absolute");
+  expect(getComputedStyle(rail()).right).toBe("0px");
+  expect(getComputedStyle(rail()).top).toBe("calc(var(--spacing) * -1)");
+  expect(getComputedStyle(screen.getByTestId("message-text").closest("[data-message-body]") ?? column).position).toBe(
+    "static",
+  );
+});
+
+// fails if: the actions leave their one bar, or Tab reaches them in another order than the bar shows (#1304)
+it("the bar holds Add reaction, Copy and Copy link, in that order", () => {
+  render(
+    <MessageBubble
+      side="start"
+      actor="person"
+      state="default"
+      authorName="Bea"
+      text="oi"
+      link={LINK}
+      addReaction={<button type="button">Add reaction</button>}
+    />,
+  );
+  const names = within(bar())
+    .getAllByRole("button")
+    .map((button) => button.getAttribute("aria-label") ?? button.textContent);
+  expect(names).toEqual(["Add reaction", "Copy message", "Copy link"]);
+  expect(screen.getAllByRole("group", { name: "Message actions" })).toHaveLength(1);
+});
+
+// fails if: the bar shows only after hover or focus no longer, or Escape leaves it open with the focus in it (#1304)
+it("the bar shows on focus, and Escape hides it and brings the focus back to the message", () => {
+  applyAppStyles();
+  render(<MessageBubble side="start" actor="person" state="default" authorName="Bea" text="oi" link={LINK} />);
+  expect(getComputedStyle(rail()).opacity).toBe("0%");
   const copy = screen.getByRole("button", { name: "Copy message" });
-  expect(bubble).toContainElement(copy);
-  const rail = copy.parentElement ?? copy;
-  expect(getComputedStyle(rail).right).toBe("100%");
-  expect(getComputedStyle(rail).position).toBe("absolute");
-  expect(getComputedStyle(bubble).position).toBe("relative");
-  expect(getComputedStyle(bubble.parentElement ?? bubble).paddingLeft).toBe("calc(var(--spacing) * 11)");
+  act(() => copy.focus());
+  expect(getComputedStyle(rail()).opacity).toBe("100%");
+  expect(screen.getByRole("tooltip")).toHaveTextContent("Copy");
+  fireEvent.keyDown(copy, { key: "Escape" });
+  expect(screen.getByRole("article")).toHaveFocus();
+  expect(getComputedStyle(rail()).opacity).toBe("0%");
+  act(() => screen.getByRole("button", { name: "Copy link" }).focus());
+  expect(getComputedStyle(rail()).opacity).toBe("100%");
+});
+
+// fails if: touch has no way to open the bar without hover, or Escape does not close it back to its button (#1304)
+it("on touch, More actions opens the bar and Escape closes it", () => {
+  render(<MessageBubble side="end" actor="self" state="default" authorName="Ada" text="oi" />);
+  const more = screen.getByRole("button", { name: "More actions" });
+  expect(more).toHaveAttribute("aria-expanded", "false");
+  expect(rail().className).toContain("pointer-coarse:hidden");
+  fireEvent.click(more);
+  expect(more).toHaveAttribute("aria-expanded", "true");
+  expect(rail().className).not.toContain("pointer-coarse:hidden");
+  const copy = screen.getByRole("button", { name: "Copy message" });
+  act(() => copy.focus());
+  fireEvent.keyDown(copy, { key: "Escape" });
+  expect(more).toHaveAttribute("aria-expanded", "false");
+  expect(more).toHaveFocus();
+});
+
+// fails if: a message with nothing to copy, link or react to shows an empty bar (#1304)
+it("a message with no action has no bar", () => {
+  render(
+    <MessageBubble
+      side="end"
+      actor="self"
+      state="default"
+      authorName="Ada"
+      text=""
+      attachments={[{ id: "file_1", name: "Plan.md", kind: "md", sizeBytes: 6, href: "/file" }]}
+    />,
+  );
+  expect(screen.queryByRole("group", { name: "Message actions" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "More actions" })).toBeNull();
 });
 
 // fails if: State=Sending does not say Sending… under a slow send, or offers retry before the send has failed
@@ -334,7 +430,7 @@ it("with text, the card sits above the bubble, on its side", () => {
   const list = screen.getByRole("list", { name: "Attachments" });
   const bubble = screen.getByTestId("message-text").parentElement ?? document.body;
   expect(bubble).not.toContainElement(list);
-  expect(bubble.parentElement).toContainElement(list);
+  expect(bubble.closest("[data-message-body]")?.parentElement).toContainElement(list);
   expect(list.compareDocumentPosition(bubble) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(getComputedStyle(list).justifyContent).toBe("flex-end");
 });
@@ -401,11 +497,12 @@ it("Copy writes message text without internal citation marks and announces succe
   await screen.findByRole("link", { name: "Source 1: Launch plan, Notion" });
   const copy = screen.getByRole("button", { name: "Copy message" });
   expect(screen.getByRole("status")).toBeEmptyDOMElement();
-  expect(within(copy).getByRole("img", { name: "Copy" })).toBeInTheDocument();
   fireEvent.click(copy);
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Copied"));
   expect(writeText.mock.calls).toEqual([["**Launch** "]]);
-  expect(within(copy).getByRole("img", { name: "Copied" })).toBeInTheDocument();
+  // #1304: the bar says it in words, in place of its actions, and not with a check alone.
+  expect(within(bar()).getByText("Copied", { selector: "[data-copied]" })).toBeVisible();
+  expect(copy.querySelector(".lucide-check")).toBeNull();
   expect(screen.getByTestId("message-text")).not.toHaveTextContent(":cite[");
 });
 
@@ -421,12 +518,15 @@ it("Copy reports a clipboard failure and can be retried", async () => {
   expect(writeText.mock.calls).toEqual([["Confirm owners"], ["Confirm owners"]]);
 });
 
+// #1304: the reading width and, beside a long bubble, the action bar.
+const PERSON_COLUMN = "calc(var(--container-2xl) + (calc(var(--spacing) * 25)))";
+
 // fails if: others lose the left axis, own messages their end axis, the open agent body, light people surfaces or compact spacing
 it.each([
   {
     actor: "person" as const,
     side: "start" as const,
-    width: "var(--container-2xl)",
+    width: PERSON_COLUMN,
     background: "var(--muted)",
     top: "0",
     avatar: "person",
@@ -434,7 +534,7 @@ it.each([
   {
     actor: "self" as const,
     side: "end" as const,
-    width: "var(--container-2xl)",
+    width: PERSON_COLUMN,
     background: "var(--message-own)",
     top: "0",
     avatar: null,
@@ -459,7 +559,7 @@ it.each([
   );
   const article = screen.getByRole("article");
   const body = screen.getByTestId("message-text").parentElement ?? article;
-  const column = body.parentElement ?? article;
+  const column = body.closest("[data-message-body]")?.parentElement ?? article;
   const heading = screen.getByText("Alex").closest("div") ?? article;
   const rowStyle = getComputedStyle(article);
   expect(rowStyle.display).toBe("flex");
@@ -677,21 +777,23 @@ it("a standalone answer keeps its citations usable without a Sources panel callb
   }
 });
 
-// fails if: the copy control sits over a continuation or an open agent response instead of having its own gutter
-it.each(["person", "agent"] as const)("%s messages reserve a separate touch-sized gutter for Copy", (actor) => {
+// fails if: the old gutter for Copy comes back and keeps a short message off its edge, or a long bubble can reach the
+// bar beside it (#1304)
+it.each(["person", "self"] as const)("a %s message keeps no gutter beside a short bubble", (actor) => {
   applyAppStyles();
   render(
     <MessageBubble
-      side="start"
-      actor={actor}
+      {...(actor === "self" ? { actor, side: "end" } : { actor, side: "start" })}
       state="default"
       authorName="Alex"
-      continuation={actor === "person"}
-      text="A long continuation reaches the edge of the available reading width."
+      text="oi"
     />,
   );
-  const column = screen.getByTestId("message-text").parentElement?.parentElement ?? document.body;
-  expect(getComputedStyle(column).paddingRight).toBe("calc(var(--spacing) * 11)");
+  const body = screen.getByTestId("message-text").closest("[data-message-body]") ?? document.body;
+  const column = body.parentElement ?? document.body;
+  expect(getComputedStyle(column).paddingLeft).not.toBe("calc(var(--spacing) * 11)");
+  expect(getComputedStyle(column).paddingRight).not.toBe("calc(var(--spacing) * 11)");
+  expect(getComputedStyle(body).maxWidth).toBe("calc(100% - (calc(var(--spacing) * 25)))");
 });
 
 // fails if: grouped and escaped citations keep an internal marker or its escape when copied
@@ -759,21 +861,16 @@ it("Copy link copies the message's full address and confirms it", async () => {
 
   await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Link copied"));
   expect(writeText.mock.calls).toEqual([[LINK]]);
-  expect(within(copyLink).getByRole("img", { name: "Link copied" })).toBeInTheDocument();
-  expect(within(screen.getByRole("button", { name: "Copy message" })).getByRole("img", { name: "Copy" })).toBeVisible();
+  expect(within(bar()).getByText("Link copied", { selector: "[data-copied]" })).toBeInTheDocument();
+  // The words stay a moment, then the actions are back.
+  await waitFor(() => expect(within(bar()).queryByText("Link copied", { selector: "[data-copied]" })).toBeNull(), {
+    timeout: 3_000,
+  });
+  expect(screen.getByRole("status")).toBeEmptyDOMElement();
 });
 
-// fails if: Copy link lies over the text in the one-button gutter, or a message of files only offers no link (#1233)
-it("Copy link goes under Copy, and a message of files only still has it", () => {
-  applyAppStyles();
-  const { unmount } = render(
-    <MessageBubble side="start" actor="person" state="default" authorName="Bea" text="Hi" seq={7} link={LINK} />,
-  );
-  const below = getComputedStyle(screen.getByRole("button", { name: "Copy link" }));
-  expect(below.position).toBe("absolute");
-  expect(below.top).toBe("100%");
-  unmount();
-
+// fails if: a message of files only offers no link (#1233)
+it("a message of files only still has Copy link, and no Copy", () => {
   render(
     <MessageBubble
       side="start"
