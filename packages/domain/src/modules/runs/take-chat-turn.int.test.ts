@@ -7,6 +7,7 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeTurnJudge } from "../../testing/fakes/turn-judge.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { memberOfRoom, roomWithAgents } from "../../testing/runs.ts";
+import { type BillingEnforcement, setWorkspacePlan, usageCostBySource } from "../billing/index.ts";
 import { changeRoomTurnTaking, postMessage, removeRoomAgent } from "../rooms/index.ts";
 import { postMessageAndRequestRuns } from "./request-runs.ts";
 import { takeChatTurn } from "./take-chat-turn.ts";
@@ -33,12 +34,13 @@ function recordingChatTurns() {
 }
 
 /** A Room with Atlas and Nova, Ada its Owner and admin, and Bea a member: two people. */
-async function chatWithTwoAgents<J extends TurnJudge>(judge: J, maxQueued = 5) {
+async function chatWithTwoAgents<J extends TurnJudge>(judge: J, maxQueued = 5, billing?: BillingEnforcement) {
   const chatTurns = recordingChatTurns();
   const deps = makeTestDeps({
     turnJudge: judge,
     chatTurns: chatTurns.launcher,
     agentRequestCaps: { messageMaxAgents: 3, agentMaxQueuedRuns: maxQueued },
+    ...(billing && { billing }),
   });
   const { owner, roomId, agentIds } = await roomWithAgents(deps, ada, ["Atlas", "Nova"]);
   const person = await memberOfRoom(deps, owner, roomId, bea);
@@ -251,4 +253,33 @@ it("in a Room switched to 'called_only', still queues the run of an agent called
   expect(await scene.turn(seq)).toEqual({ status: "decided", runs: 1 });
   expect(scene.deps.runLauncher.launched.slice(launchedBefore).map(({ agentId }) => agentId)).toEqual([scene.nova]);
   expect(scene.judge.calls).toEqual([]);
+});
+
+// #1338: the chat's judge is a usage event of the workspace, once per call, never with what was said.
+const CANARY = "canary-2b8e-churn";
+
+// fails if: the chat's judge writes no usage event, the event or a log line carries the message, or another workspace
+// sees it
+it("records one usage event per call of the chat's judge, without what was said", async () => {
+  const scene = await chatWithTwoAgents(new FakeTurnJudge().willJudge({ agents: [], reason: "between_people" }));
+  const other = await ownerOfNewWorkspace(scene.deps, { subject: "google-cy", email: "cy@initech.test", name: "Cy" });
+
+  await scene.turn(await scene.say(`the ${CANARY} numbers look fine to me`, scene.person));
+
+  expect(await usageCostBySource(scene.deps, scene.owner, { since: new Date(0) })).toEqual([
+    { source: "turn_judge", events: 1, costMicroUsd: 110, millicredits: 33 },
+  ]);
+  expect(await usageCostBySource(scene.deps, other.auth, { since: new Date(0) })).toEqual([]);
+  expect(JSON.stringify(scene.deps.logger.lines)).not.toContain(CANARY);
+});
+
+// fails if: a workspace out of credits with the switch on still pays the chat's judge, or an agent enters uncalled
+it("out of credits with the switch on, the chat's judge pauses and no agent enters uncalled", async () => {
+  const judge = new FakeTurnJudge();
+  const scene = await chatWithTwoAgents(judge, 5, { enforcement: "on", runReserveMillicredits: 5_000 });
+  await setWorkspacePlan(scene.deps, scene.owner, { plan: "enterprise", actor: "operator:test" });
+
+  const taken = await scene.turn(await scene.say("I need a query with the churn per month", scene.person));
+
+  expect({ taken, judged: judge.calls.length }).toEqual({ taken: { status: "decided", runs: 0 }, judged: 0 });
 });
