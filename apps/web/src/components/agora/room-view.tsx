@@ -68,7 +68,6 @@ import { ReadOnlyBar } from "./read-only-bar.tsx";
 import { ROOM_CONTEXT_SOURCES_ID, RoomContext } from "./room-context.tsx";
 import { RoomConversation } from "./room-conversation.tsx";
 import { RoomSettings } from "./room-settings.tsx";
-import { RoomTurnTaking } from "./room-turn-taking.tsx";
 import { StartCallDialog } from "./start-call-dialog.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
 import { WorkHeader } from "./work-header.tsx";
@@ -228,6 +227,11 @@ const memoryPanel = lazyArea("room-memory-panel", () =>
 const { Area: RoomMemoryPanel } = memoryPanel;
 // #1043, #1294: the Calls section of Room details, a separate chunk as Room memory.
 const { Area: RoomCalls } = lazyArea("room-calls", () => import("./room-calls.tsx").then((module) => module.RoomCalls));
+// #1328: Settings' switch of how the agents join the conversation, with its Switch, loaded when Settings opens: the Work
+// chunk stays under its 500 kB (ADR-0074).
+const { Area: RoomTurnTaking } = lazyArea("room-turn-taking", () =>
+  import("./room-turn-taking.tsx").then((module) => module.RoomTurnTaking),
+);
 /** The Room's memory panel, preloaded by the screen tests. */
 export const preloadRoomMemory = () => memoryPanel.preload();
 
@@ -1265,11 +1269,13 @@ export function RoomView({
           onArchive={permissions.canArchive ? archive.ask : undefined}
           turnTaking={
             people.agents.length > 0 ? (
-              <RoomTurnTaking
-                turnTaking={turnTaking}
-                canChange={!archived && (room.canChangeTurnTaking ?? false)}
-                onChange={changeTurnTaking}
-              />
+              <Suspense fallback={null}>
+                <RoomTurnTaking
+                  turnTaking={turnTaking}
+                  canChange={!archived && (room.canChangeTurnTaking ?? false)}
+                  onChange={changeTurnTaking}
+                />
+              </Suspense>
             ) : undefined
           }
           calls={

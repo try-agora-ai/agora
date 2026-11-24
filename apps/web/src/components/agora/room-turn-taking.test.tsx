@@ -65,7 +65,7 @@ async function openSettings() {
   fireEvent.click(await screen.findByRole("button", { description: "Open Room details" }));
   const panel = await screen.findByRole("complementary", { name: "Room details" });
   fireEvent.click(within(panel).getByRole("button", { name: "Settings" }));
-  return within(panel).getByRole("region", { name: "Agents in the conversation" });
+  return within(panel).findByRole("region", { name: "Agents in the conversation" });
 }
 
 // fails if: the admin's switch does not send "called_only", or the Room does not show the switch as saved
