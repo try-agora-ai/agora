@@ -3,7 +3,7 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import type { AgentRuntime, AgentTranscript, AgentUsage } from "../../ports/agent-runtime.ts";
+import type { AgentRuntime, AgentTranscript, AgentUsage, BillingPath } from "../../ports/agent-runtime.ts";
 import { matchesMemorySource, type RecalledMemory } from "../memory/index.ts";
 import { listGateEntries, type RunLimit } from "../rooms/index.ts";
 import { markedSources, type RetrievedSource } from "./citations.ts";
@@ -89,6 +89,8 @@ export async function generateRunReply(
   let spent = input.spent;
   // This attempt's tokens; the ones read from or written to the cache count as input, as the telemetry counts them.
   const tokens = { inputTokens: 0, outputTokens: 0 };
+  // #1313: the path the attempt's calls took, as the runtime reports it.
+  let billingPath: BillingPath | undefined;
   let unknownUsageCalls = input.unknownUsageCalls;
   try {
     const generated = await generate(deps, auth, {
@@ -100,12 +102,13 @@ export async function generateRunReply(
       onUsage: (usage) => {
         tokens.inputTokens += usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens;
         tokens.outputTokens += usage.outputTokens;
+        billingPath = usage.billingPath ?? billingPath;
       },
     });
     if (generated.ok && generated.value.kind === "aborted") unknownUsageCalls += 1;
     return generated;
   } finally {
-    await recordRunSpent(deps.db, auth, { runId: input.runId, spent, ...tokens, unknownUsageCalls });
+    await recordRunSpent(deps.db, auth, { runId: input.runId, spent, ...tokens, unknownUsageCalls, billingPath });
   }
 }
 

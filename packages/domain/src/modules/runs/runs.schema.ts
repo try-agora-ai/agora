@@ -75,6 +75,9 @@ export const run = pgTable(
     // (`AgentRuntimeFailureReason`), never the provider's words (ADR-0014). Empty for every other end, and for the runs
     // failed before #1157.
     modelFailureReason: text("model_failure_reason"),
+    // #1313: how the run's calls reached the model, `api` (Agora's key) or `subscription` (the workspace's, ADR-0076),
+    // as the runtime reported it. Empty for a run that never called the model, and for the runs before #1313.
+    billingPath: text("billing_path"),
   },
   (table) => [
     foreignKey({
@@ -174,6 +177,7 @@ export const run = pgTable(
     ),
     check("run_trigger_seq_check", sql`${table.triggerSeq} > 0`),
     check("run_unknown_usage_calls_check", sql`${table.unknownUsageCalls} >= 0`),
+    check("run_billing_path_check", sql`${table.billingPath} in ('api', 'subscription')`),
     check("run_permissions_version_check", sql`${table.permissionsVersion} >= 0`),
     check(
       "run_spent_check",

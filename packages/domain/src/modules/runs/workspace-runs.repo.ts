@@ -3,7 +3,11 @@ import { alias } from "drizzle-orm/pg-core";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
-import { type AgentRuntimeFailureReason, isAgentRuntimeFailureReason } from "../../ports/agent-runtime.ts";
+import {
+  type AgentRuntimeFailureReason,
+  type BillingPath,
+  isAgentRuntimeFailureReason,
+} from "../../ports/agent-runtime.ts";
 import { agent, agentVersion } from "../agents/index.ts";
 import { auditEntry, isSharedRoom, type RunStatus, room } from "../rooms/index.ts";
 import { asOutcome, asStatus, type RunCursor, type RunOutcome } from "./runs.repo.ts";
@@ -60,6 +64,8 @@ export type WorkspaceRunRow = {
   costMicroUsd: number;
   /** #37: the calls whose usage never arrived; above zero, `costMicroUsd` leaves them out. */
   unknownUsageCalls: number;
+  /** #1313: how the run's calls reached the model; empty for a run that never called it, or one from before #1313. */
+  billingPath: BillingPath | null;
   /** #233: the run this one repeats, launched by "Try again"; and the run that repeats this one. */
   retryOf: string | null;
   retriedBy: string | null;
@@ -112,6 +118,7 @@ const workspaceRunColumns = {
   outputTokens: run.outputTokens,
   costMicroUsd: run.costMicroUsd,
   unknownUsageCalls: run.unknownUsageCalls,
+  billingPath: run.billingPath,
   retryOf: run.retryOf,
   retriedBy: retry.id,
   gateEnd,
@@ -120,7 +127,11 @@ const workspaceRunColumns = {
   waitingForAccount,
 };
 
-type SelectedRun = Omit<WorkspaceRunRow, "status" | "outcome" | "modelFailureReason" | "gate" | "checker"> & {
+type SelectedRun = Omit<
+  WorkspaceRunRow,
+  "status" | "outcome" | "modelFailureReason" | "billingPath" | "gate" | "checker"
+> & {
+  billingPath: string | null;
   status: string;
   outcome: string | null;
   modelFailureReason: string | null;
@@ -135,6 +146,7 @@ function toWorkspaceRunRow({ gateEnd, redoCount, checkerType, ...row }: Selected
     status: asStatus(row.status),
     outcome: asOutcome(row.outcome),
     modelFailureReason: asModelFailureReason(row.modelFailureReason),
+    billingPath: asBillingPath(row.billingPath),
     gate: gateOf(gateEnd, redoCount),
     checker: checkerOf(checkerType),
   };
@@ -144,6 +156,12 @@ function toWorkspaceRunRow({ gateEnd, redoCount, checkerType, ...row }: Selected
 function asModelFailureReason(reason: string | null): AgentRuntimeFailureReason | null {
   if (reason === null || isAgentRuntimeFailureReason(reason)) return reason;
   throw new Error(`run.model_failure_reason has an unknown value: ${reason}`);
+}
+
+/** #1313: the check constraint on run.billing_path allows only the two paths. */
+function asBillingPath(path: string | null): BillingPath | null {
+  if (path === null || path === "api" || path === "subscription") return path;
+  throw new Error(`run.billing_path has an unknown value: ${path}`);
 }
 
 function gateOf(end: string | null, redoCount: number): RunGateSummary {

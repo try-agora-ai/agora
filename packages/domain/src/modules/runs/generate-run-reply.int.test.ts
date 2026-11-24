@@ -18,6 +18,7 @@ import {
 } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { generateRunReply } from "./generate-run-reply.ts";
+import { listWorkspaceRuns } from "./list-workspace-runs.ts";
 import { queueRuns } from "./queue-runs.ts";
 import { retryRun } from "./retry-run.ts";
 import { CONTEXT_READING_INSTRUCTIONS, HISTORY_INSTRUCTIONS } from "./run-prompt.ts";
@@ -128,6 +129,45 @@ it("the agent runtime gets the run's context, and the reply comes back with its 
     totalTokens: 42,
     costUsd: 0.0001,
   });
+});
+
+// fails if: the run does not keep the path its calls took to the model, so a run by the workspace's subscription
+// reads as one by Agora's key; or a run that never called the model gets a path (#1313)
+it("a run keeps the path its calls took to the model: by Agora's key or by the subscription", async () => {
+  const deps = makeTestDeps();
+  const { owner, roomId, agentId, requestSeq } = await roomWithAgent(deps, ada, "@Atlas sum it up");
+  const seqs = [requestSeq];
+  for (const text of ["@Atlas and again", "@Atlas once more"]) {
+    const later = await postMessage(deps, owner, { roomId, eventId: randomUUID(), text });
+    if (!later.ok) throw new Error(later.error.code);
+    seqs.push(later.value.event.seq);
+  }
+  const runs = [];
+  for (const triggerSeq of seqs)
+    runs.push(...(await queueRuns(deps, owner, { roomId, triggerSeq, agentIds: [agentId] })));
+  const generate = (runId: string, agentRuntime: FakeAgentRuntime) =>
+    generateRunReply({ ...deps, agentRuntime }, owner, {
+      runId,
+      contextTokens: 1000,
+      runWait: { pollMs: 2_000, maxMs: 600_000 },
+      searchTopK: { fallback: 8, byModel: {} },
+      signal: new AbortController().signal,
+      ...budget,
+    });
+
+  await generate(
+    runs[0]?.runId ?? "",
+    new FakeAgentRuntime().willReply("By key.", { costUsd: 0.001, billingPath: "api" }),
+  );
+  await generate(
+    runs[1]?.runId ?? "",
+    new FakeAgentRuntime().willReply("By subscription.", { costUsd: 0.001, billingPath: "subscription" }),
+  );
+
+  const page = await listWorkspaceRuns(deps, owner, { limit: 10 });
+  if (!page.ok) throw new Error(page.error.code);
+  const pathOf = (index: number) => page.value.runs.find((each) => each.id === runs[index]?.runId)?.billingPath;
+  expect([pathOf(0), pathOf(1), pathOf(2)]).toEqual(["api", "subscription", null]);
 });
 
 // fails if: the text a steered call wrote is lost without a log line when the reply stops at a limit, or the line
