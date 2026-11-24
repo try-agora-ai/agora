@@ -1,3 +1,4 @@
+import type { MeetingGatewayUsageBody } from "@agora/contracts";
 import type { AgoraApi, GatewayState, MeetingAssignment } from "../ports/agora-api.ts";
 import type { Pcm } from "../ports/audio.ts";
 import type { CallChannel, ChannelConnection, ChannelListener, MeetingMessage } from "../ports/call-channel.ts";
@@ -33,6 +34,15 @@ export class FakeAgoraApi implements AgoraApi {
   async claim() {
     return this.waiting.shift() ?? null;
   }
+  /** #1339: each usage report taken, in order; `leaveForCredits` is its answer. */
+  readonly usage: Array<{ callId: string } & MeetingGatewayUsageBody> = [];
+  leaveForCredits = false;
+
+  async reportUsage(callId: string, usage: MeetingGatewayUsageBody) {
+    this.usage.push({ callId, ...usage });
+    return { leave: this.leaveForCredits };
+  }
+
   async report(callId: string, state: GatewayState) {
     this.reports.push({ callId, state });
     this.reported.resolve();

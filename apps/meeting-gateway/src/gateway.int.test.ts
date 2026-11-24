@@ -215,3 +215,38 @@ it("logs ids, states and times, never the link, names, the chat or the notice", 
     expect(log).not.toContain(secret);
   }
 });
+
+// fails if: the gateway's time in the meeting is not reported minute by minute, its last minute is lost at the end, or
+// it stays in the meeting once the API says the call is out of credits (#1339, ADR-0153)
+it("reports its minutes in the meeting as they end and at the end, and leaves when the API says so", async () => {
+  const api = new FakeAgoraApi();
+  const browser = new FakeMeetingBrowser();
+  const clock = { at: Date.parse("2026-11-24T10:00:30.000Z") };
+  const gateway = createGateway({
+    api,
+    browser,
+    channel: new FakeCallChannel(),
+    logger: createJsonLogger({ write: () => undefined }),
+    now: () => clock.at,
+    times: TIMES,
+    profileRoot,
+  });
+  const attending = gateway.attend(assignment(), new AbortController().signal);
+  const meeting = await browser.inMeeting();
+  // The notice goes out once the gateway is counted in the meeting.
+  await vi.waitFor(() => expect(meeting.chats).toHaveLength(1));
+
+  clock.at += 45_000;
+  await vi.waitFor(() => expect(api.usage).toHaveLength(1));
+  // The answer comes with the report of the next minute that ends.
+  api.leaveForCredits = true;
+  clock.at += 50_000;
+  await attending;
+
+  expect(api.usage.flatMap((one) => one.windows)).toEqual([
+    { windowStart: "2026-11-24T10:00:00.000Z", ms: 30_000 },
+    { windowStart: "2026-11-24T10:01:00.000Z", ms: 60_000 },
+    { windowStart: "2026-11-24T10:02:00.000Z", ms: 5_000 },
+  ]);
+  expect(api.states()).toContain("left");
+});

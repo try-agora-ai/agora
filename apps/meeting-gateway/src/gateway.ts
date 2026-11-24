@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { Logger } from "@agora/domain/logger";
 import { errorFields } from "@agora/domain/logger";
 import { asksToLeave, onlyBotsBesides } from "./meeting-rules.ts";
+import { meetingMinutes } from "./metering/meeting-minutes.ts";
 import type { AgoraApi, GatewayState, MeetingAssignment } from "./ports/agora-api.ts";
 import type { CallChannel, ChannelConnection } from "./ports/call-channel.ts";
 import { type Meeting, type MeetingBrowser, MeetingJoinError } from "./ports/meeting-browser.ts";
@@ -31,6 +32,7 @@ type LeaveReason =
   | "only_bots"
   | "asked_in_chat"
   | "asked_by_api"
+  | "out_of_credits"
   | "max_duration"
   | "shutdown"
   | "notice_failed";
@@ -76,6 +78,30 @@ export function createGateway(deps: {
           logger.warn("meeting state not reported", { callId, state: next, ...errorFields(error) });
         }
       };
+      // #1339 (ADR-0153): the minutes in the meeting, sent as each one ends and all at the end; a report that fails
+      // keeps them for the next one (the API writes each minute once).
+      const minutes = meetingMinutes();
+      let unsent: Array<{ windowStart: string; ms: number }> = [];
+      let sendingUsage: Promise<void> | null = null;
+      const sendUsage = async (all: boolean) => {
+        while (sendingUsage !== null) await sendingUsage;
+        unsent.push(...minutes.take(now(), all));
+        if (unsent.length === 0) return;
+        const batch = [...unsent];
+        sendingUsage = api
+          .reportUsage(callId, { windows: batch })
+          .then((answer) => {
+            unsent = unsent.slice(batch.length);
+            if (answer?.leave === true) leave("out_of_credits");
+          })
+          .catch((error: unknown) => {
+            logger.warn("meeting usage not reported", { callId, minutes: unsent.length, ...errorFields(error) });
+          })
+          .finally(() => {
+            sendingUsage = null;
+          });
+        await sendingUsage;
+      };
       const onStop = () => leave("shutdown");
       stop.addEventListener("abort", onStop);
       if (stop.aborted) leave("shutdown");
@@ -83,6 +109,7 @@ export function createGateway(deps: {
       const heartbeat = setInterval(() => {
         if (aloneSince !== null && now() - aloneSince >= times.aloneMs) leave("only_bots");
         void report(state);
+        void sendUsage(false);
       }, times.reportMs);
       const ceiling = setTimeout(() => leave("max_duration"), times.maxMs);
       // #1243: the host has `lobbyMs` from the moment the guest is at the door; past it, the guest was not let in.
@@ -159,6 +186,7 @@ export function createGateway(deps: {
           lobbyMs: lobbyAt.at === null ? 0 : now() - lobbyAt.at,
         });
         await report("in_call");
+        minutes.start(now());
         try {
           // #1243: the notice has no setting to turn it off; a meeting the gateway cannot tell is one it does not stay in.
           await meeting.sendChat(assignment.notice);
@@ -204,6 +232,8 @@ export function createGateway(deps: {
         }
       } finally {
         clearInterval(heartbeat);
+        minutes.stop(now());
+        await sendUsage(true);
         clearTimeout(ceiling);
         clearTimeout(lobbyTimer);
         stop.removeEventListener("abort", onStop);
