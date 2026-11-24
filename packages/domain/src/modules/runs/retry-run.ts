@@ -5,6 +5,7 @@ import { uuidv7 } from "../../platform/ids.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { ensureMetis, findAgentRecord } from "../agents/index.ts";
+import type { RunRefusal } from "../billing/index.ts";
 import { canAgentAnswer, canRetryRun, type RoomKind } from "../policy/index.ts";
 import {
   announceRoomEvent,
@@ -56,7 +57,7 @@ export async function retryRun(
   const now = deps.clock.now();
   const runId = uuidv7(now);
   let kind: RoomKind;
-  let refusedSeq: number | undefined;
+  let refused: { seq: number; reason: RunRefusal } | undefined;
   const outcome = await appendEvent<RetryRunError>(
     deps,
     auth,
@@ -123,7 +124,7 @@ export async function retryRun(
       },
       // ADR-0151: a Run tried again is admitted as a new one: with its reservation of credits, or refused.
       after: async (tx) => {
-        refusedSeq = await admitQueuedRunIn(tx, deps, auth, {
+        refused = await admitQueuedRunIn(tx, deps, auth, {
           runId,
           roomId: input.roomId,
           agentId: original.agentId,
@@ -142,7 +143,7 @@ export async function retryRun(
   if (event.type !== "run.state_changed") throw new Error("The queued event of a retried run has another type");
   const retry = resent
     ? await findRun(deps.db, auth, event.payload.runId)
-    : { id: runId, status: refusedSeq === undefined ? "queued" : "limit_reached", requestedBy: auth.userId };
+    : { id: runId, status: refused === undefined ? "queued" : "limit_reached", requestedBy: auth.userId };
   if (!retry) throw new Error("A retried run's queued event has no run");
   const ids = {
     runId: toPublicId("run", retry.id),
@@ -152,9 +153,9 @@ export async function retryRun(
   };
   // ADR-0014: ids and state only. The source of the counter of runs created, as `queueRuns` writes it.
   if (!resent) deps.logger.info("run created", { ...ids, status: "queued" });
-  if (!resent && refusedSeq !== undefined) {
-    logRunRefused(deps.logger, { runId: retry.id, roomId: input.roomId, agentId: original.agentId });
-    await announceRoomEvent(deps, { roomId: input.roomId, seq: refusedSeq });
+  if (!resent && refused !== undefined) {
+    logRunRefused(deps.logger, { runId: retry.id, roomId: input.roomId, agentId: original.agentId }, refused.reason);
+    await announceRoomEvent(deps, { roomId: input.roomId, seq: refused.seq });
   }
   // ADR-0034: the fast path, as for a mention; a launch that fails leaves the run queued for the worker's sweep. A run
   // that already started or ended is not launched again, and one someone else asked for is left to the sweep, which

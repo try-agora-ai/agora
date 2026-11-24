@@ -658,3 +658,41 @@ it("opening a Room with two runs that failed shows each line right after the mes
   await waitFor(() => expect(screen.getAllByRole("status", { name: "Atlas needs attention" })).toHaveLength(2));
   expect(timeline()).toEqual(["O Atlas pode resumir os riscos?", "notice", "E os prazos?", "notice"]);
 });
+
+// fails if: a Run refused because the workspace's plan is held says it is out of credits or "couldn't respond", or does
+// not lead who manages billing to Billing (#1349, ADR-0152)
+it("a Run refused for a held plan says the plan is on hold and leads who manages billing to Billing", async () => {
+  const refused = {
+    ...failed,
+    payload: {
+      runId: RUN,
+      agentId: ATLAS,
+      triggerSeq: 1,
+      status: "limit_reached",
+      reason: "plan_held",
+      requestedBy: BEA.id,
+    },
+  };
+  const opened: string[] = [];
+  roomOf(
+    BEA,
+    {
+      [`/api/rooms/${ROOM_ID}/events`]: { status: 200, body: { events: [request, refused], lastSeq: 2 } },
+      [`/api/rooms/${ROOM_ID}/runs/attention`]: {
+        status: 200,
+        body: {
+          runs: [{ ...refused.payload, canDismiss: true, canRetry: false, canSeeRun: false, canEditAgent: false }],
+        },
+      },
+    },
+    { onOpenBilling: () => opened.push("billing") },
+  );
+
+  const line = await noticeLine();
+
+  expect(line).toHaveTextContent(
+    /^Atlas can't start: this workspace's plan is on hold, pending paymentGo to BillingDismiss$/,
+  );
+  fireEvent.click(within(line).getByRole("link", { name: "Go to Billing" }));
+  expect(opened).toEqual(["billing"]);
+});

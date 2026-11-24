@@ -336,6 +336,7 @@ export const roomRoutes = (deps: Deps) =>
             });
           // ADR-0151: only a Routine's scheduled firing asks for credits before its message; a person's never does.
           case "out_of_credits":
+          case "plan_held":
             throw new Error("A person's message was refused for credits");
           default:
             return assertNever(result.error);

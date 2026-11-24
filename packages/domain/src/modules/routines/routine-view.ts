@@ -34,6 +34,12 @@ const failed = (firing: FiringView) =>
 /** ADR-0151: why a scheduled firing was skipped: the workspace was out of credits. */
 export const OUT_OF_CREDITS = "out_of_credits";
 
+/** #1349 (ADR-0152): why a scheduled firing was skipped: the workspace's plan was held. */
+export const PLAN_HELD = "plan_held";
+
+/** Skipped for billing, which the Routine cannot fix: not a failure toward its pause (ADR-0151). */
+const SKIPPED_FOR_BILLING: readonly (string | null)[] = [OUT_OF_CREDITS, PLAN_HELD];
+
 /** The failed firings in a row, from the newest: a firing that succeeded, or whose run is still going, ends the count. */
 function countConsecutiveFailures(newestFirst: FiringView[]): number {
   const index = newestFirst.findIndex((firing) => !failed(firing));
@@ -64,8 +70,8 @@ async function withRuns(
 export function failuresOf(routine: Pick<RoutineRecord, "resumedAt">, newestFirst: FiringView[]): number {
   const { resumedAt } = routine;
   const since = resumedAt === null ? newestFirst : newestFirst.filter((firing) => firing.createdAt >= resumedAt);
-  // ADR-0151: a firing skipped for lack of credits is no failure of the Routine's, and pauses nothing.
-  return countConsecutiveFailures(since.filter((firing) => firing.reason !== OUT_OF_CREDITS));
+  // ADR-0151: a firing skipped for lack of credits (#1349: or a held plan) is no failure of the Routine's.
+  return countConsecutiveFailures(since.filter((firing) => !SKIPPED_FOR_BILLING.includes(firing.reason)));
 }
 
 /** The Routine's last firings, newest first, with their runs. */

@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import { heldPlanWithCredits } from "../../testing/billing.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
+import { FakePaymentProvider } from "../../testing/fakes/payment-provider.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { memberOfRoom, roomWithAgent } from "../../testing/runs.ts";
 import { setWorkspacePlan } from "../billing/index.ts";
@@ -304,6 +306,39 @@ it("with the switch on, a scheduled firing without credits is skipped and record
     ["refused", "out_of_credits"],
     ["refused", "out_of_credits"],
     ["refused", "out_of_credits"],
+  ]);
+  const [listed] = await listRoutines(deps, owner);
+  expect([listed?.status, listed?.consecutiveFailures]).toEqual(["active", 0]);
+});
+
+// fails if: a scheduled firing of a workspace whose plan is held posts its request, launches a run, is recorded as out
+// of credits, or counts toward pausing the Routine as failing (#1349, ADR-0152)
+it("with the switch on, a scheduled firing of a held plan is skipped as plan_held, and pauses nothing", async () => {
+  let at = Date.parse("2026-01-01T00:00:00.000Z");
+  const now = () => {
+    at += 1_000;
+    return new Date(at);
+  };
+  const deps = makeTestDeps({
+    clock: { now },
+    billing: { enforcement: "on", runReserveMillicredits: 5_000 },
+    payments: new FakePaymentProvider(),
+  });
+  const { owner, roomId, routine } = await routineIn(deps);
+  await heldPlanWithCredits(deps, owner);
+
+  for (const key of ["wf-1", "wf-2", "wf-3", "wf-4"]) {
+    await fireRoutine(deps, owner, { routineId: routine.id, trigger: "schedule", dedupeKey: key });
+  }
+
+  expect(await messages(deps, owner, roomId)).toEqual([[owner.userId, "hello", undefined]]);
+  expect(deps.runLauncher.launched).toEqual([]);
+  const firings = await listRoutineFirings(deps, owner, routine.id);
+  expect(firings.ok && firings.value.map((firing) => [firing.status, firing.reason])).toEqual([
+    ["refused", "plan_held"],
+    ["refused", "plan_held"],
+    ["refused", "plan_held"],
+    ["refused", "plan_held"],
   ]);
   const [listed] = await listRoutines(deps, owner);
   expect([listed?.status, listed?.consecutiveFailures]).toEqual(["active", 0]);

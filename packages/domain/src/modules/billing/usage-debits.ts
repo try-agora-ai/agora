@@ -60,10 +60,27 @@ export async function shadowReason(
   db: Db | Tx,
   scope: WorkspaceScope,
 ): Promise<UsageDebitReason | null> {
-  if (deps.billing?.enforcement !== "on") return "enforcement_off";
-  const plan = await readWorkspacePlan(db, scope);
-  return plan === null || plan.plan === "internal" ? "internal_plan" : null;
+  return (await spendGate(deps, db, scope)).shadow;
 }
+
+/**
+ * Why the workspace's uses do not move its ledger (`shadow`, as `shadowReason`), and, when they do, whether its plan
+ * is `held` (#1349, ADR-0152): with the switch on, a held plan starts nothing new that spends credits, whatever its
+ * balance. The plan read once.
+ */
+async function spendGate(
+  deps: Pick<Deps, "billing">,
+  db: Db | Tx,
+  scope: WorkspaceScope,
+): Promise<{ shadow: UsageDebitReason | null; held: boolean }> {
+  if (deps.billing?.enforcement !== "on") return { shadow: "enforcement_off", held: false };
+  const plan = await readWorkspacePlan(db, scope);
+  if (plan === null || plan.plan === "internal") return { shadow: "internal_plan", held: false };
+  return { shadow: null, held: plan.status === "held" };
+}
+
+/** #1349: why a new Run is refused: out of credits, or a held plan (ADR-0152). */
+export type RunRefusal = "credit_limit" | "plan_held";
 
 /**
  * ADR-0151: debits one call of a Run, once, whoever writes its usage event (the attempt, or a reader of a dead worker's
@@ -150,11 +167,13 @@ export async function debitUsage(
 
 /**
  * #1338: whether the workspace may still spend on a call to the model outside a Run: always in shadow (the switch off,
- * the `internal` plan); otherwise only with spendable credits left. Out of them, the memory, the judges and the notes
- * pause, and an assist is refused.
+ * the `internal` plan); otherwise only with spendable credits left, and, #1349 (ADR-0152), not on a held plan. Without
+ * them, the memory, the judges and the notes pause, and an assist is refused.
  */
 export async function hasModelCredits(deps: Pick<Deps, "db" | "billing">, scope: WorkspaceScope): Promise<boolean> {
-  if ((await shadowReason(deps, deps.db, scope)) !== null) return true;
+  const gate = await spendGate(deps, deps.db, scope);
+  if (gate.shadow !== null) return true;
+  if (gate.held) return false;
   const balance = await readCreditBalance(deps.db, scope);
   return (balance?.availableMillicredits ?? 0) > 0;
 }
@@ -184,23 +203,26 @@ async function heldBy(db: Db | Tx, scope: WorkspaceScope, runId: string): Promis
 
 /**
  * ADR-0151: the admission of a new Run, in the transaction that writes it, under the Room's lock (the balance's comes
- * after, ADR-0146): it holds the Run's reservation, or answers that the workspace is out of credits. A workspace in
- * shadow is always admitted and holds nothing.
+ * after, ADR-0146): it holds the Run's reservation, or answers why it is refused: out of credits, or, #1349 (ADR-0152),
+ * a held plan, whatever its balance. A workspace in shadow is always admitted and holds nothing.
  */
 export async function admitRunIn(
   tx: Tx,
   deps: Pick<Deps, "clock" | "logger" | "billing">,
   scope: WorkspaceScope,
   input: { runId: string },
-): Promise<boolean> {
-  if (!deps.billing || (await shadowReason(deps, tx, scope)) !== null) return true;
+): Promise<RunRefusal | null> {
+  const gate = await spendGate(deps, tx, scope);
+  if (!deps.billing || gate.shadow !== null) return null;
+  // #1349 (ADR-0152): a held plan refuses before the balance, which may still have credits.
+  if (gate.held) return "plan_held";
   const reserved = await reserveCreditsIn(tx, deps, scope, {
     idempotencyKey: reservationKey(input.runId),
     amountMillicredits: deps.billing.runReserveMillicredits,
     actor: "system",
   });
-  if (reserved.ok) return true;
-  if (reserved.error.code === "insufficient_credits") return false;
+  if (reserved.ok) return null;
+  if (reserved.error.code === "insufficient_credits") return "credit_limit";
   throw new Error(`A Run's reservation was refused: ${reserved.error.code}`);
 }
 
@@ -222,28 +244,36 @@ export async function releaseRunIn(
 }
 
 /**
- * ADR-0151: whether the workspace has the credits of a Run's reservation, holding the balance's lock until the caller's
- * transaction ends, after the Room's, so the Run that transaction asks for is admitted on them. Always true in shadow.
+ * ADR-0151: why a Run asked for in the caller's transaction would be refused (#1349: a held plan, or too few credits for
+ * its reservation), or `null`, holding the balance's lock until that transaction ends, after the Room's, so the Run it
+ * asks for is admitted on them. Always `null` in shadow.
  */
 export async function holdCreditsForRunIn(
   tx: Tx,
   deps: Pick<Deps, "clock" | "logger" | "billing">,
   scope: WorkspaceScope,
-): Promise<boolean> {
-  if (!deps.billing || (await shadowReason(deps, tx, scope)) !== null) return true;
+): Promise<RunRefusal | null> {
+  const gate = await spendGate(deps, tx, scope);
+  if (!deps.billing || gate.shadow !== null) return null;
+  if (gate.held) return "plan_held";
   // Expired first, as the reservation in this same transaction will: a grant past its expiry is no credit.
   // The caller reads the clock once for the transaction (`requireCredits`), so the reservation sees the same grants.
-  return (await availableCreditsIn(tx, deps, scope)) >= deps.billing.runReserveMillicredits;
+  return (await availableCreditsIn(tx, deps, scope)) >= deps.billing.runReserveMillicredits ? null : "credit_limit";
 }
 
 /**
- * ADR-0151: whether a Run asked for now would be admitted, read without holding anything: a Routine's scheduled firing
- * is skipped when it would not.
+ * ADR-0151: why a Run asked for now would be refused (#1349: a held plan, or too few credits), or `null`, read without
+ * holding anything: a Routine's scheduled firing is skipped when it would be.
  */
-export async function hasCreditsForRun(deps: Pick<Deps, "db" | "billing">, scope: WorkspaceScope): Promise<boolean> {
-  if (!deps.billing || (await shadowReason(deps, deps.db, scope)) !== null) return true;
+export async function runRefusalNow(
+  deps: Pick<Deps, "db" | "billing">,
+  scope: WorkspaceScope,
+): Promise<RunRefusal | null> {
+  const gate = await spendGate(deps, deps.db, scope);
+  if (!deps.billing || gate.shadow !== null) return null;
+  if (gate.held) return "plan_held";
   const balance = await readCreditBalance(deps.db, scope);
-  return (balance?.availableMillicredits ?? 0) >= deps.billing.runReserveMillicredits;
+  return (balance?.availableMillicredits ?? 0) >= deps.billing.runReserveMillicredits ? null : "credit_limit";
 }
 
 /**
