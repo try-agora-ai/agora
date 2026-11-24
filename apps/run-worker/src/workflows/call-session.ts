@@ -8,6 +8,7 @@ import {
   log,
   proxyActivities,
   setHandler,
+  sleep,
   workflowInfo,
 } from "@temporalio/workflow";
 import type { createCallActivities } from "../activities/calls.ts";
@@ -41,6 +42,11 @@ const REPLY_STEP_MS = 20_000;
 const QUESTION_TICK_MS = 11_000;
 /** The most lines taken at once after the agent spoke; each costs the gate a turn. */
 const MAX_BATCH = 6;
+/**
+ * #1338: how long a call's notes paused out of credits wait for them, at most, asking again when the step says: they
+ * are written once credits came in, and given up after that.
+ */
+const NOTES_CREDIT_WAIT_MS = 7 * 24 * 60 * 60_000;
 
 /**
  * #1043 (F4, F6), #1217: one workflow per call inside a Room. It takes the call's lines one at a time, in the order of
@@ -68,7 +74,18 @@ export async function callSessionWorkflow(
 ): Promise<void> {
   await session(start, carried, carriedState);
   // However the call ended (a person, the media server closing its room), its notes are written once.
-  await step(() => writeCallNotes(start));
+  let notes = await step(() => writeCallNotes(start));
+  // #1338: no `patched()`: a history from before this answer never holds `out_of_credits`, so it replays unchanged.
+  let waited = 0;
+  while (notes?.status === "out_of_credits") {
+    if (waited >= NOTES_CREDIT_WAIT_MS) {
+      log.warn("Call notes given up", { reason: "out_of_credits" });
+      return;
+    }
+    await sleep(notes.retryInMs);
+    waited += notes.retryInMs;
+    notes = await step(() => writeCallNotes(start));
+  }
 }
 
 async function session(start: CallSessionStart, carried: number[], carriedState: CarriedState): Promise<void> {

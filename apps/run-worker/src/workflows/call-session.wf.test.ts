@@ -298,3 +298,28 @@ it("a call told it ended before its workflow began writes its notes once, and a 
   }
   expect(notes).toEqual([callId]);
 });
+
+// fails if: a call's notes paused out of credits are never asked again, or are written more than once once credits came
+// in (#1338)
+it("asks for the notes again while the workspace is out of credits, and stops once they are written", async () => {
+  const begun = { ...start, callId: "0199e5c2-0000-7000-8000-133800000001" };
+  let asked = 0;
+  const activities: CallActivities = {
+    ...quietActivities([], []),
+    writeCallNotes: async () => {
+      asked += 1;
+      return asked < 3 ? { status: "out_of_credits", retryInMs: 50 } : { status: "written" };
+    },
+  };
+  await withWorker(activities, async () => {
+    const handle = await env.client.workflow.start(CALL_SESSION_WORKFLOW, {
+      workflowId: `session_test_${begun.callId}`,
+      taskQueue: RUN_TASK_QUEUE,
+      args: [begun],
+    });
+    await handle.signal(CALL_ENDED_SIGNAL);
+    await handle.result();
+  });
+
+  expect(asked).toBe(3);
+});

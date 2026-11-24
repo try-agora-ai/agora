@@ -9,6 +9,9 @@ import { listActiveMemberIds, listCallUtterances } from "../rooms/index.ts";
 import { starterOf } from "./call-view.ts";
 import { findCall, findCallNotes, saveCallNotes } from "./calls.repo.ts";
 
+/** #1338: how long the call's workflow waits before it asks again for notes paused out of credits. */
+const NOTES_CREDIT_RETRY_MS = 15 * 60_000;
+
 /** The most lines sent to the notes writer: the end of a very long call matters most, and the rest still has its page. */
 const MOST_LINES = 1500;
 
@@ -25,7 +28,7 @@ export async function writeCallNotes(
     /** #1338: the Temporal attempt of the step, the key of the notes' usage event; a fresh id without one. */
     attempt?: string;
   },
-): Promise<{ status: "written" | "already" | "skipped" | "out_of_credits" }> {
+): Promise<{ status: "written" | "already" | "skipped" } | { status: "out_of_credits"; retryInMs: number }> {
   const scope: WorkspaceScope = { workspaceId: input.workspaceId };
   const writer = deps.calls?.notesWriter;
   const found = await findCall(deps.db, scope, input.callId);
@@ -42,7 +45,7 @@ export async function writeCallNotes(
   // #1338: out of credits with the switch on, the notes wait: the call's workflow asks again later.
   if (!(await hasModelCredits(deps, scope))) {
     deps.logger.info("call notes paused", { ...ids, reason: "out_of_credits" });
-    return { status: "out_of_credits" };
+    return { status: "out_of_credits", retryInMs: NOTES_CREDIT_RETRY_MS };
   }
   let written: Awaited<ReturnType<typeof writer.write>>;
   try {

@@ -152,7 +152,7 @@ it("out of credits with the switch on, the notes wait, and are written once cred
   const resumed = await writeCallNotes(deps, scope);
 
   expect({ paused, resumed, calls: writer.calls }).toEqual({
-    paused: { status: "out_of_credits" },
+    paused: { status: "out_of_credits", retryInMs: 900_000 },
     resumed: { status: "written" },
     calls: 1,
   });
