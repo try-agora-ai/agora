@@ -159,6 +159,22 @@ it.each<Case>([
     expected: { action: "ask_judge", reason: "unanswered_question", effects: { pendingQuestion: null } },
   },
   {
+    rule: "once the wait passed, a question asking 'you' with 'anyone' as its last word is the judge's",
+    overrides: {
+      recent: [line(8, "Did you tell anyone?")],
+      state: { ...QUIET_STATE, pendingQuestion: { seq: 8, askedAt: NOW - 2_000 } },
+    },
+    expected: { action: "ask_judge", reason: "unanswered_question", effects: { pendingQuestion: null } },
+  },
+  {
+    rule: "once the wait passed, a question asking 'you' to help 'someone' is the judge's",
+    overrides: {
+      recent: [line(8, "Can you help someone?")],
+      state: { ...QUIET_STATE, pendingQuestion: { seq: 8, askedAt: NOW - 2_000 } },
+    },
+    expected: { action: "ask_judge", reason: "unanswered_question", effects: { pendingQuestion: null } },
+  },
+  {
     rule: "once the wait passed, a question that calls on the group at its end is answered by rule",
     overrides: {
       recent: [line(8, "When does the contract renew, guys?")],

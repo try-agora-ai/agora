@@ -50,13 +50,20 @@ const MAX_BATCH = 6;
  * run: an agent never answers a moment that has passed. A person who talks over the agent cuts it in the bridge, which
  * ends the wait at once. While a question waits for an answer, a tick lets the gate see it went unanswered.
  */
-export async function callSessionWorkflow(start: CallSessionStart, carried: number[] = []): Promise<void> {
-  await session(start, carried);
+/** #1307: who was in the call with each carried line, and with the newest line taken, across continue-as-new. */
+type CarriedPresence = { presence?: Array<[number, string[]]>; lastPeople?: string[] };
+
+export async function callSessionWorkflow(
+  start: CallSessionStart,
+  carried: number[] = [],
+  carriedPresence: CarriedPresence = {},
+): Promise<void> {
+  await session(start, carried, carriedPresence);
   // However the call ended (a person, the media server closing its room), its notes are written once.
   await step(() => writeCallNotes(start));
 }
 
-async function session(start: CallSessionStart, carried: number[]): Promise<void> {
+async function session(start: CallSessionStart, carried: number[], carriedPresence: CarriedPresence): Promise<void> {
   const pending: number[] = [...carried];
   /** The lines already taken: a line told again (the bridge sent its turn again) is not a new moment. */
   const taken = new Set<number>();
@@ -68,9 +75,9 @@ async function session(start: CallSessionStart, carried: number[]): Promise<void
    * server did not answer) has none, and its turn counts who spoke. The first telling of a line wins: one told again
    * carries a later reading, not that moment's.
    */
-  const presence = new Map<number, string[] | undefined>();
+  const presence = new Map<number, string[] | undefined>(carriedPresence.presence ?? []);
   /** Who was in the call with the newest line taken: a tick has no line of its own. */
-  let lastPeople: string[] | undefined;
+  let lastPeople: string[] | undefined = carriedPresence.lastPeople;
   setHandler(lineSignal, (seq, inCall) => {
     pending.push(seq);
     if (!taken.has(seq) && !presence.has(seq)) presence.set(seq, inCall);
@@ -112,7 +119,16 @@ async function session(start: CallSessionStart, carried: number[]): Promise<void
     tickMs = (turn?.kind === "listen" && turn.waitMs) || QUESTION_TICK_MS;
     if (turn?.kind === "speak") await speak(start, turn, said, () => ended);
     if (workflowInfo().continueAsNewSuggested || workflowInfo().historyLength > 3000) {
-      await continueAsNew<typeof callSessionWorkflow>(start, pending.splice(0));
+      const next = pending.splice(0);
+      const known: Array<[number, string[]]> = [];
+      for (const seq of next) {
+        const people = presence.get(seq);
+        if (people !== undefined) known.push([seq, people]);
+      }
+      await continueAsNew<typeof callSessionWorkflow>(start, next, {
+        presence: known,
+        ...(lastPeople !== undefined && { lastPeople }),
+      });
       return;
     }
   }
