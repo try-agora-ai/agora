@@ -54,6 +54,15 @@ export {
 } from "./modules/agents/index.ts";
 export { listRunUsageEvents, runUsageProfile } from "./modules/billing/index.ts";
 export {
+  adjustCredits,
+  CREDIT_GRANT_KINDS,
+  type CreditGrantKind,
+  checkCreditBalances,
+  expireDueCredits,
+  findCreditBalance,
+  grantCredits,
+} from "./modules/billing/index.ts";
+export {
   type CallListing,
   type CallPage,
   type CallTurn,

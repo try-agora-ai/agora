@@ -1,4 +1,5 @@
 import {
+  checkCreditBalances,
   checkSubscriptionAuth,
   closeDb,
   createConnectorsLibrarySources,
@@ -20,6 +21,7 @@ import {
   discoverRoomCheckpoints,
   endCallsWithoutGateway,
   errorFields,
+  expireDueCredits,
   failAbandonedRuns,
   generateDueCollectionDigests,
   queuedMeetingGateway,
@@ -31,7 +33,14 @@ import {
   systemClock,
   takeStorageSnapshots,
 } from "@agora/domain";
-import { exportLog, primeFailedRunCounts, shutdownTelemetry, traceFields, traceHeaders } from "@agora/telemetry";
+import {
+  exportLog,
+  primeFailedRunCounts,
+  recordCreditEntries,
+  shutdownTelemetry,
+  traceFields,
+  traceHeaders,
+} from "@agora/telemetry";
 import { NativeConnection } from "@temporalio/worker";
 import { createAgentRuntime } from "./agent-runtime.ts";
 import { ConfigError, loadConfig } from "./config.ts";
@@ -210,6 +219,18 @@ const stopDigests = every(60_000, "collection memory digest schedule failed", as
   digestAfter = (await generateDueCollectionDigests(deps, digestAfter)).after;
 });
 
+// #1318 (ADR-0146): what is left of a grant past its expiry leaves the balance within the hour (a movement on the
+// workspace expires it at once), and each balance is checked against the sum of its ledger once per UTC day, at the
+// first sweep of the day, so a worker restarted more often than daily still checks.
+let creditsCheckedOn: string | undefined;
+const stopCreditSweep = every(60 * 60_000, "credit sweep failed", async () => {
+  recordCreditEntries((await expireDueCredits(deps)).entries);
+  const today = deps.clock.now().toISOString().slice(0, 10);
+  if (creditsCheckedOn === today) return;
+  await checkCreditBalances(deps);
+  creditsCheckedOn = today;
+});
+
 // #1319 (ADR-0147): the daily storage snapshot of each workspace, asked of the Connectors and the Core. A workspace
 // whose services did not answer keeps the snapshot before and is tried again at the next sweep of the day.
 let storageAfter: string | undefined;
@@ -223,6 +244,7 @@ try {
   await worker.run();
   logger.info("run worker stopped");
 } finally {
+  stopCreditSweep();
   stopStorageSnapshots();
   stopDigests();
   stopGatewaySweep();

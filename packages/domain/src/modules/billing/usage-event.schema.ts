@@ -19,7 +19,7 @@ import { room } from "../rooms/index.ts";
 
 /**
  * #1321 (ADR-0148): one use that costs, as it happened: today each call to the model of a Run. Only inserted: a trigger
- * refuses any update or delete, as on `audit_entry`; a correction is another row of the credit ledger (#1318), never
+ * refuses any update or delete, as on `audit_entry`; a correction is another row of the credit ledger (ADR-0146), never
  * this one changed. Ids, counts and prices only: never a word of the conversation (ADR-0014).
  *
  * `run_id` has no foreign key: billing reads no table of the runs module, and the module of Runs is the one that writes

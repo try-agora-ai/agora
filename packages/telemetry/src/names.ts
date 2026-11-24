@@ -513,6 +513,10 @@ export const ATTR_AGORA_CALL_REPLY_HOP = "agora.call.reply.hop";
 export const METRIC_CALL_VOICE_DELEGATION_COUNT = "agora.call.voice.delegation.count";
 export const ATTR_AGORA_CALL_VOICE_DELEGATION_OUTCOME = "agora.call.voice.delegation.outcome";
 
+/** ADR-0146: the credit ledger's entries written, by kind only; never the workspace nor an amount. */
+export const METRIC_CREDIT_ENTRY_COUNT = "agora.credit.entry.count";
+export const ATTR_AGORA_CREDIT_ENTRY_KIND = "agora.credit.entry.kind";
+
 /**
  * #1321 (ADR-0148): the usage events recorded, by what used (`run`, today) and whether the usage is known. Two closed
  * values; never a workspace, a Run or a count of tokens.

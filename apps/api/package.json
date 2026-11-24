@@ -19,10 +19,11 @@
     "library:retire-room-collections": "node --env-file-if-exists=../../.env src/retire-room-collections.ts",
     "signup-invites": "node --env-file-if-exists=../../.env src/signup-invites.ts",
     "workspace-features": "node --env-file-if-exists=../../.env src/workspace-features.ts",
+    "credits": "node --env-file-if-exists=../../.env src/credits.ts",
     "usage-profile": "node --env-file-if-exists=../../.env src/usage-profile.ts",
     "typecheck": "bun check",
     "test": "vitest run",
-    "build": "bun build src/main.ts src/migrate.ts src/instrument.ts src/signup-invites.ts src/workspace-features.ts src/usage-profile.ts src/retire-room-collections.ts --target=node --format=esm --outdir=dist --entry-naming='[name].mjs' --sourcemap=linked --external=pg --external=pg-native"
+    "build": "bun build src/main.ts src/migrate.ts src/instrument.ts src/signup-invites.ts src/workspace-features.ts src/credits.ts src/usage-profile.ts src/retire-room-collections.ts --target=node --format=esm --outdir=dist --entry-naming='[name].mjs' --sourcemap=linked --external=pg --external=pg-native"
   },
   "dependencies": {
     "@agora/contracts": "workspace:*",

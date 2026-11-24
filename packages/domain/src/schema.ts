@@ -3,6 +3,7 @@
 // The migrations control table belongs to the runner.
 
 export * from "./modules/agents/agents.schema.ts";
+export * from "./modules/billing/billing.schema.ts";
 export * from "./modules/billing/usage-event.schema.ts";
 export * from "./modules/calls/calls.schema.ts";
 export * from "./modules/identity/identity.schema.ts";
