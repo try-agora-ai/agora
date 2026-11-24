@@ -233,6 +233,7 @@ export function AppSidebar(props: Props) {
       aria-label="Sidebar"
       data-collapsed={collapsed}
       data-mobile={isMobile}
+      // #1310: the sidebar reads the interface role, so w-64 is 288 px and w-14 63 (docs/DESIGN.md, "Papéis da escala").
       className="app-sidebar group/app-sidebar h-svh w-64 shrink-0 gap-0 border-r border-sidebar-border p-3 data-[mobile=true]:max-w-[calc(100vw-var(--spacing)*8)] data-[collapsed=true]:w-14 data-[collapsed=true]:p-2"
     >
       <SidebarHeader className="gap-2 p-0">

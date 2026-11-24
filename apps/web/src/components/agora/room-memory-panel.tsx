@@ -111,7 +111,9 @@ export function RoomMemoryPanel({
     <aside
       aria-label="Room memory"
       onKeyDown={closeOnEscape}
-      className="flex h-svh w-100 max-w-full shrink-0 max-xl:absolute max-xl:inset-0 max-xl:z-30 max-xl:w-full flex-col overflow-y-auto border-l border-border bg-muted text-13 leading-normal"
+      data-scale="interface"
+      // #1310: 96 units of the interface role, 432 px: the 400 of #846 a type step up, short of stealing the conversation.
+      className="flex h-svh w-96 max-w-full shrink-0 max-xl:absolute max-xl:inset-0 max-xl:z-30 max-xl:w-full flex-col overflow-y-auto border-l border-border bg-muted text-13 leading-normal"
     >
       <div className="sticky top-0 z-30 bg-muted">
         <SidePanelHeader title="Room memory" onClose={onClose} />
