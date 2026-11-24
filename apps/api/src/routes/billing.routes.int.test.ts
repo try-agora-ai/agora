@@ -1,12 +1,13 @@
 import {
   BillingOverviewResponse,
   BillingPortalResponse,
+  CreditWarningResponse,
   PlanChangeResponse,
   PlanCheckoutResponse,
   Problem,
   toPublicId,
 } from "@agora/contracts";
-import { findCreditBalance, findWorkspacePlan } from "@agora/domain";
+import { adjustCredits, findCreditBalance, findWorkspacePlan, setWorkspacePlan } from "@agora/domain";
 import {
   FAKE_PAYMENT_SIGNATURE,
   FakePaymentProvider,
@@ -365,4 +366,29 @@ it("without a payment provider the Owner still reads Manage → Billing, with no
 
   expect(read.payments).toBeNull();
   expect(read.plan).toBe("internal");
+});
+
+// fails if: the band is not the share reached now, a member or another workspace reads it, or the answer leaves the
+// contract (#1351, ADR-0160)
+it("GET /billing/warning gives an Owner and a Manager the share of the pool reached now, and a member 404", async () => {
+  const { deps, app } = setup();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const manager = await personIn(deps, owner.auth.workspaceId, grace, "manager");
+  const member = await personIn(deps, owner.auth.workspaceId, bob, "member");
+  const outsider = await ownerOfNewWorkspace(deps, linus, "Globex");
+  await setWorkspacePlan(deps, owner.auth, { plan: "starter", actor: "operator:test" });
+  await adjustCredits(deps, owner.auth, {
+    amountMillicredits: -8_000_000,
+    reason: "test",
+    actor: "operator:test",
+    idempotencyKey: "spent",
+  });
+
+  const warning = (headers: Headers) => app.request("/billing/warning", { headers });
+  expect(await expectJson(await warning(owner.headers), 200, CreditWarningResponse)).toEqual({ threshold: 80 });
+  expect(await expectJson(await warning(manager.headers), 200, CreditWarningResponse)).toEqual({ threshold: 80 });
+  expect(await expectJson(await warning(outsider.headers), 200, CreditWarningResponse)).toEqual({ threshold: null });
+  const refused = await warning(member.headers);
+  expect(refused.status).toBe(404);
+  expect(Problem.parse(await refused.json()).code).toBe("not_found");
 });
