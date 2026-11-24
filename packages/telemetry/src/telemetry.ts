@@ -41,6 +41,7 @@ import {
   ATTR_AGORA_OUTPUT_CHECK_REASON,
   ATTR_AGORA_OUTPUT_CHECK_SCORE,
   ATTR_AGORA_OUTPUT_CHECK_VERDICT,
+  ATTR_AGORA_PRICE_VERSION,
   ATTR_AGORA_RUN_BILLING,
   ATTR_AGORA_RUN_CONTEXT_SECTION_TOKENS,
   ATTR_AGORA_RUN_ID,
@@ -341,6 +342,11 @@ export async function traceModelCall<
     provider?: string;
     /** #1225 (ADR-0141): through the LLM gateway or directly to the provider. */
     route?: "gateway" | "direct";
+    /**
+     * #1313: the version of the price table that prices the reply's calls; set as the span starts, so a reply that
+     * fails or is cut short after a call the run paid for still says it.
+     */
+    priceVersion?: string;
   } = {},
 ): Promise<T> {
   const tracer = trace.getTracer("@agora/telemetry");
@@ -360,6 +366,7 @@ export async function traceModelCall<
         [ATTR_AGORA_RUN_BILLING]: prompt.billing,
         [ATTR_GEN_AI_PROVIDER_NAME]: prompt.provider,
         [ATTR_AGORA_MODEL_ROUTE]: prompt.route,
+        [ATTR_AGORA_PRICE_VERSION]: prompt.priceVersion,
         ...(prompt.contextSectionTokens !== undefined && {
           [ATTR_AGORA_RUN_CONTEXT_SECTION_TOKENS]: prompt.contextSectionTokens,
         }),

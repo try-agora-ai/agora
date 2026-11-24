@@ -62,6 +62,7 @@ it("with only the required variables, a run uses the starting values of #18, #20
     redisUrl: "redis://cache.internal:6379",
     temporal: { address: "localhost:7233", namespace: "default" },
     openai: { apiKey: "sk-test" },
+    billing: { multipliers: { text: 3, voice: 3, meeting: 3 } },
     memoryMaintenanceModel: "gpt-6-luna",
     logLevel: "info",
     maxHeartbeatThrottleMs: 2_000,
@@ -428,4 +429,17 @@ it("reads the LLM gateway from its URL and key, both or neither", () => {
   expect(() => loadConfig({ ...required, LLM_GATEWAY_URL: gateway.LLM_GATEWAY_URL })).toThrow(
     "Invalid environment: LLM_GATEWAY_API_KEY is required (the LLM gateway needs its address and its key)",
   );
+});
+
+// fails if: the billing multiplier is not read, its default changes silently, a kind's override is lost, or a value
+// that would bill below cost (or an absurd one) is accepted (#1313)
+it("reads the billing multiplier, 3 by default, with an optional override by kind of use", () => {
+  expect(loadConfig(required).billing).toEqual({ multipliers: { text: 3, voice: 3, meeting: 3 } });
+  expect(loadConfig({ ...required, BILLING_MULTIPLIER: "2.5", BILLING_MULTIPLIER_VOICE: "3.5" }).billing).toEqual({
+    multipliers: { text: 2.5, voice: 3.5, meeting: 2.5 },
+  });
+  for (const wrong of ["0.9", "0", "-1", "11", "three", "3x"]) {
+    expect(() => loadConfig({ ...required, BILLING_MULTIPLIER: wrong })).toThrow(ConfigError);
+    expect(() => loadConfig({ ...required, BILLING_MULTIPLIER_MEETING: wrong })).toThrow(ConfigError);
+  }
 });

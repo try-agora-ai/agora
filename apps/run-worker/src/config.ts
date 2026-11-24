@@ -55,6 +55,16 @@ const topKByModel = z.string().transform((text, context) => {
   return byModel;
 });
 
+/**
+ * #1313: how many times what a use costs Agora it is billed, from 1 (at cost) to 10; a plain decimal number, so "3x"
+ * or "1e1" is refused rather than coerced.
+ */
+const multiplier = z
+  .string()
+  .regex(/^\d+(\.\d+)?$/, "a number from 1 to 10")
+  .transform(Number)
+  .pipe(z.number().min(1).max(10));
+
 const WorkerEnv = z.object({
   SUBSCRIPTION_CREDENTIALS_DIR: z.string().min(1).optional(),
   CODEX_OAUTH_CREDENTIAL: z.string().min(1).optional(),
@@ -90,6 +100,14 @@ const WorkerEnv = z.object({
     .string()
     .regex(/^[\w.\-:/]+$/)
     .default("gpt-6-luna"),
+  /**
+   * #1313 (founder, 2026-11-24): the billing multiplier over what a use costs Agora, 3 to start, reviewed in 90 days.
+   * Each kind of use may override it. Read and validated only: no credit is debited yet.
+   */
+  BILLING_MULTIPLIER: multiplier.default(3),
+  BILLING_MULTIPLIER_TEXT: multiplier.optional(),
+  BILLING_MULTIPLIER_VOICE: multiplier.optional(),
+  BILLING_MULTIPLIER_MEETING: multiplier.optional(),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
   /**
    * ADR-0124: the same VAPID pair and contact as the API's: the Run Worker sends the browser notification of an
@@ -385,6 +403,13 @@ export function loadConfig(env: Env = process.env) {
       parsed.LLM_GATEWAY_API_KEY && {
         llmGateway: { url: parsed.LLM_GATEWAY_URL, apiKey: parsed.LLM_GATEWAY_API_KEY },
       }),
+    billing: {
+      multipliers: {
+        text: parsed.BILLING_MULTIPLIER_TEXT ?? parsed.BILLING_MULTIPLIER,
+        voice: parsed.BILLING_MULTIPLIER_VOICE ?? parsed.BILLING_MULTIPLIER,
+        meeting: parsed.BILLING_MULTIPLIER_MEETING ?? parsed.BILLING_MULTIPLIER,
+      },
+    },
     memoryMaintenanceModel: parsed.MEMORY_MAINTENANCE_MODEL,
     outputCheckerModel: parsed.OUTPUT_CHECKER_MODEL,
     calls:

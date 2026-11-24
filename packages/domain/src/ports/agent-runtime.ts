@@ -210,8 +210,19 @@ export type AgentUsage = {
   /** ADR-0116: only true when the provider explicitly reported both cache counts, including genuine zeros. */
   cacheUsageKnown?: boolean;
   totalTokens: number;
+  /** #1313: priced by Agora's own table (`model-prices.ts`), never by the provider's library. */
   costUsd: number;
+  /**
+   * #1313: how the call reached the model: by Agora's API key, or by the workspace's subscription (ADR-0076), where
+   * `costUsd` is what the same call would cost by API key.
+   */
+  billingPath?: BillingPath | undefined;
+  /** #1313: the version of the price table that priced the call. */
+  priceVersion?: string | undefined;
 };
+
+/** #1313: the way a call to the model is paid for. */
+export type BillingPath = "api" | "subscription";
 
 /**
  * The agent's final text (`finished`), or that `afterModelCall` stopped it before it finished (`stopped`), with no

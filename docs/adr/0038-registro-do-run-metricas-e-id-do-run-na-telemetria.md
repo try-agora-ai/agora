@@ -2,7 +2,7 @@
 
 Status: proposta
 Data: 2026-10-16
-Origem: #22. Complementa o ADR-0033 (telemetria por OTLP/HTTP, pacote único) e o ADR-0036 (o gasto do run nos detalhes do heartbeat). Emendado pela #332 (2026-10-23): o trace e o id do run atravessam até o Core.
+Origem: #22. Complementa o ADR-0033 (telemetria por OTLP/HTTP, pacote único) e o ADR-0036 (o gasto do run nos detalhes do heartbeat). Emendado pela #332 (2026-10-23): o trace e o id do run atravessam até o Core. Emendado pelo [ADR-0145](0145-tabela-de-precos-nossa-e-caminho-de-cobranca-do-run.md) (#1313): o custo sai da nossa tabela de preços, e o Run grava também o caminho de cobrança.
 
 ## Contexto
 
