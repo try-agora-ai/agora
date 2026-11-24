@@ -656,6 +656,12 @@ model {
           por e-mail aos Owners e Managers, uma vez por limiar e ciclo
           (credit_warning), quando o workspace usa 50, 80 e 100% do pool do
           ciclo; GET /billing/warning dá à web a faixa do limiar de agora.
+          ADR-0165 (#1370): a mesma varredura de minuto em minuto pausa os
+          disparos automáticos das Routines do workspace que gastou, em uma
+          hora, uma parcela do pool (spend_pause, uma aberta por workspace) e
+          avisa os Owners; POST /billing/spend-pause/release libera. O relato de
+          minutos da call tira os agents da call dentro da Room em que ninguém
+          foi ouvido por 10 minutos (call.agents_idle).
         '''
       }
 
@@ -1273,7 +1279,7 @@ model {
   agora.callBridge -> observability 'OTLP/HTTP'
   agora.meetingGateway -> agora.api.calls 'toma uma reunião que espera e relata o estado nela; a resposta diz se deve sair (HTTP interno, com token; #1243, ADR-0144)'
   agora.meetingGateway -> agora.api.billing 'relata os minutos na reunião, por janela de 1 minuto; a resposta diz se deve sair por falta de crédito (HTTP interno, com token; #1339, ADR-0155)'
-  agora.callBridge -> agora.api.billing 'relata os minutos de transcrição de cada pessoa e de voz e sessão de cada agent, por janela de 1 minuto; a resposta diz se os agents saem por falta de crédito (HTTP interno, com token; #1339, ADR-0155)'
+  agora.callBridge -> agora.api.billing 'relata os minutos de transcrição de cada pessoa e de voz e sessão de cada agent, por janela de 1 minuto; a resposta diz se os agents saem por falta de crédito ou por ninguém falar há 10 minutos (HTTP interno, com token; #1339, ADR-0155; #1370, ADR-0165)'
   agora.meetingGateway -> meetingPlatforms 'entra na reunião como convidado visível, ouve, fala e manda o aviso no chat (WebRTC pelo Chrome, #1243)'
   agora.meetingGateway -> livekit 'publica o áudio da reunião e ouve a voz dos agents no canal da call, como meeting_…; manda quem fala por dados (WebRTC, #1243)'
   agora.meetingGateway -> observability 'OTLP/HTTP'
@@ -1286,6 +1292,7 @@ model {
   agora.runWorker -> agora.api.billing 'varredura de hora em hora: vence o resto das concessões vencidas e, uma vez por dia, confere o saldo contra a soma do razão (#1318, ADR-0146)'
   agora.runWorker -> agora.api.billing 'debita cada chamada ao modelo do Run, confere o saldo antes da seguinte e libera a reserva no fim (#1332, ADR-0151)'
   agora.runWorker -> agora.api.billing 'varredura de minuto em minuto: grava cada limiar do pool do ciclo que o workspace alcançou, uma vez (#1351, ADR-0160)'
+  agora.runWorker -> agora.api.billing 'varredura de minuto em minuto: pausa as Routines do workspace que gastou uma parcela do pool em uma hora, uma vez, e avisa os Owners (#1370, ADR-0165)'
   agora.runWorker -> email 'aviso de créditos em 50, 80 e 100% do pool aos Owners e Managers, sem conteúdo da Room (porta Mailer, HTTPS, #1351, ADR-0160)'
   agora.runWorker -> agora.api.billing 'grava o evento de uso e o débito de cada chamada ao modelo fora do Run: memória, juiz de turno do chat e da call, notas, Output Checker e assistências (#1338, ADR-0154)'
   agora.runWorker -> agora.api.calls 'varredor: encerra pelo sistema, com meeting_failed, a call externa cujo gateway parou de relatar e cujo pedido saiu da fila no Valkey (#1270, ADR-0144)'
