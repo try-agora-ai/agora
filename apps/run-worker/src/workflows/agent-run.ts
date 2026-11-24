@@ -547,15 +547,13 @@ async function runBefore305(request: RunRequest): Promise<RunEnd> {
  */
 async function startWorking(request: RunRequest, stops: boolean, locally = false): Promise<boolean> {
   try {
-    // A stop wakes the wait once: the stop removed the run from the queue, which the next ask finds.
-    let wokenByStop = false;
     for (;;) {
       const started = await (locally ? localStart.markRunWorking : markRunWorking)(request);
       // A run that never waited writes no marker: its history is the one it had before #1369.
       if (started?.waiting !== true || !patched(WORKSPACE_LIMIT_PATCH)) return true;
-      // Still queued: it asks again after a while, or at once when a person stops it.
-      await condition(() => stops && stopRequested && !wokenByStop, WORKSPACE_PLACE_CHECK);
-      if (stops && stopRequested) wokenByStop = true;
+      // Still queued: it asks again after a while. A person who removes it from the queue meanwhile is found by the
+      // next ask, which answers removed (the limit holds only a run still queued).
+      await sleep(WORKSPACE_PLACE_CHECK);
     }
   } catch (error) {
     // Local activities return their ApplicationFailure directly; remote ones wrap it in ActivityFailure.

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
@@ -6,6 +7,7 @@ import { grantCredits, setWorkspacePlan } from "../billing/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { queueRuns } from "./queue-runs.ts";
 import { startRunWorking } from "./start-run-working.ts";
+import { stopRun } from "./stop-run.ts";
 
 // #1369 (ADR-0164): with the switch on and a plan of its own, at most `workspaceMaxWorkingRuns` Runs of a workspace
 // work at once; the others stay queued and start once one ends.
@@ -40,7 +42,7 @@ async function fourQueuedRuns(deps: TestDeps, account: typeof ada, credits = tru
     triggerSeq: setup.requestSeq,
     agentIds: setup.agentIds,
   });
-  return { owner: setup.owner, runIds: runs.map((run) => run.runId) };
+  return { owner: setup.owner, roomId: setup.roomId, runIds: runs.map((run) => run.runId) };
 }
 
 async function startAll(deps: TestDeps, owner: AuthContext, runIds: string[]) {
@@ -96,4 +98,18 @@ it("the Runs working in another workspace do not count", async () => {
   await startAll(deps, globex.owner, globex.runIds.slice(0, 2));
 
   expect(await startAll(deps, acme.owner, acme.runIds.slice(0, 2))).toEqual(["working", "working"]);
+});
+
+// fails if: a Run a person removed from the queue while it waited for a place is told to wait again, so its workflow
+// keeps asking until a place frees instead of ending removed
+it("a waiting Run removed from the queue is answered removed, even with the workspace at its limit", async () => {
+  const deps = makeTestDeps({ billing: { ...LIMITED, workspaceMaxWorkingRuns: 1 } });
+  const { owner, roomId, runIds } = await fourQueuedRuns(deps, ada);
+  const [first = "", second = ""] = runIds;
+  expect(await startAll(deps, owner, [first, second])).toEqual(["working", "waiting"]);
+
+  const stopped = await stopRun(deps, owner, { roomId, runId: second, eventId: randomUUID() });
+  if (!stopped.ok) throw new Error(stopped.error.code);
+
+  expect(await startAll(deps, owner, [second])).toEqual(["removed"]);
 });

@@ -598,6 +598,15 @@ export async function countWorkingRuns(db: Db | Tx, auth: AuthContext, roomId: s
   return row?.working ?? 0;
 }
 
+/** #1369: whether the run is still queued, read in the caller's transaction. */
+export async function isRunQueued(tx: Tx, auth: AuthContext, runId: string): Promise<boolean> {
+  const [row] = await tx
+    .select({ status: run.status })
+    .from(run)
+    .where(and(inWorkspace(run.workspaceId, auth), eq(run.id, runId)));
+  return row?.status === "queued";
+}
+
 /**
  * #1369 (ADR-0164): how many runs of the workspace work now, holding until the transaction ends the workspace's lock of
  * its working places, so two runs starting at once count one after the other. A transaction-scoped advisory lock, taken

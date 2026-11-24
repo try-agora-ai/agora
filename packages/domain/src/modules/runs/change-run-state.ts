@@ -24,6 +24,7 @@ import {
   countWorkspaceWorkingRunsLocked,
   type DoneOutcome,
   findRun,
+  isRunQueued,
   type RunRecord,
   transitionRun,
 } from "./runs.repo.ts";
@@ -102,7 +103,9 @@ export async function changeRunState(
       // enters the Room is decided when it is posted (#19).
       authorize: async () => ok(undefined),
       change: async (tx) => {
-        if (input.status === "working" && input.workingLimit != null) {
+        // Read under the Room's lock: a run no longer queued (a person removed it while it waited) is not held by the
+        // limit, and the transition below refuses it.
+        if (input.status === "working" && input.workingLimit != null && (await isRunQueued(tx, auth, found.id))) {
           const working = await countWorkspaceWorkingRunsLocked(tx, auth);
           if (!canStartWorking({ working, limit: input.workingLimit })) return err({ code: "workspace_at_limit" });
         }
