@@ -23,8 +23,9 @@ const urls = { successUrl: "http://web.test/api/billing/checkout/return", cancel
 
 function setup() {
   const payments = new FakePaymentProvider();
-  const deps = makeTestDeps({ clock: { now: () => NOW }, payments });
-  return { deps, payments };
+  let now = NOW;
+  const deps = makeTestDeps({ clock: { now: () => now }, payments });
+  return { deps, payments, moveTo: (at: Date) => (now = at) };
 }
 type Setup = ReturnType<typeof setup>;
 
@@ -193,6 +194,7 @@ it("the next period's invoice starts a new cycle with its credits", async () => 
   const s = setup();
   const owner = await checkedOut(s);
   await setWorkspacePlan(s.deps, owner.auth, { plan: "starter", actor: "operator:gabriel" });
+  s.moveTo(new Date("2027-01-11T00:00:05.000Z"));
   paidInvoice(s, "cus_fake_1", {
     invoiceId: "in_next",
     periodStart: new Date("2027-01-11T00:00:00.000Z"),

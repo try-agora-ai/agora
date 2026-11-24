@@ -4,7 +4,7 @@ import { z } from "zod";
 // Agora. Without a payment provider configured, these routes answer 404.
 
 /** The plans sold by checkout: the catalog's plans with a monthly price (ADR-0149). */
-export const PaidPlanName = z.enum(["starter", "growth", "scale"]);
+const PaidPlanName = z.enum(["starter", "growth", "scale"]);
 
 /** Body of `POST /billing/checkout`. */
 export const PlanCheckoutBody = z.strictObject({ plan: PaidPlanName });
