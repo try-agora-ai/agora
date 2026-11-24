@@ -14,6 +14,16 @@ it("configures the turn's judge model and defaults to Luna", () => {
   expect(loadConfig({ ...required, TURN_JUDGE_MODEL: "gpt-6.1-sol" }).turnJudgeModel).toBe("gpt-6.1-sol");
 });
 
+// fails if: the credit warnings (ADR-0160) cannot reach Resend, or a key without a sender starts a worker that sends nothing
+it("reads Resend's key and sender for the credit warnings, and refuses a key without a sender", () => {
+  expect(loadConfig(required).resend).toBeUndefined();
+  expect(
+    loadConfig({ ...required, RESEND_API_KEY: "re_test", RESEND_FROM: "Ágora <no-reply@tryagora.test>" }).resend,
+  ).toEqual({ apiKey: "re_test", from: "Ágora <no-reply@tryagora.test>" });
+  expect(() => loadConfig({ ...required, RESEND_API_KEY: "re_test" })).toThrow(ConfigError);
+  expect(() => loadConfig({ ...required, RESEND_API_KEY: "re_test", RESEND_FROM: "nobody" })).toThrow(ConfigError);
+});
+
 // fails if: deployment configuration cannot choose the memory model or the default changes silently
 it("configures the maintenance model and defaults to Luna", () => {
   expect(loadConfig(required).memoryMaintenanceModel).toBe("gpt-6-luna");
