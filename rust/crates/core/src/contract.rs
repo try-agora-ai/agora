@@ -60,6 +60,57 @@ pub struct ListDataSourcesResponse {
     pub data_sources: Vec<DataSourceSummary>,
 }
 
+/// #1319: what a workspace keeps in the Core, by data source, for the daily storage snapshot of the API. Only ids and
+/// numbers: never a title nor text.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StorageUsageRequest {
+    pub workspace_id: WorkspaceId,
+    /// Nodes chosen together (a Collection's nodes of one data source), each summed over the distinct active documents
+    /// that are, or descend from, any of them: a document under two chosen nodes counts once.
+    /// No cap on the count: the body's limit bounds it.
+    #[serde(default)]
+    pub selections: Vec<StorageSelection>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct StorageSelection {
+    /// The caller's key of the selection, given back with its sums.
+    #[schemars(length(min = 1, max = 128))]
+    pub selection_id: String,
+    pub data_source_id: DataSourceId,
+    #[schemars(length(min = 1))]
+    pub node_ids: Vec<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct SelectionStorage {
+    pub selection_id: String,
+    pub documents: u64,
+    pub text_bytes: u64,
+    pub chunks: u64,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct DataSourceStorage {
+    pub data_source_id: DataSourceId,
+    /// The active documents.
+    pub documents: u64,
+    /// The bytes of text the active documents keep, after the limit per document.
+    pub text_bytes: u64,
+    /// The chunks in the index, each with its vector: what weighs in pgvector (ADR-0128).
+    pub chunks: u64,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct StorageUsageResponse {
+    /// Every active data source of the workspace, the empty ones with zeros, ordered by id.
+    pub data_sources: Vec<DataSourceStorage>,
+    /// Each selection asked, in the order asked.
+    pub selections: Vec<SelectionStorage>,
+}
+
 /// #316: removes the data source of a Connection an Owner removed, with every document of it. From then on the data
 /// source is as one that does not exist: a write to it is refused, and nothing of it is listed or found. The data
 /// source, its documents and their chunks go together, or nothing does.
@@ -354,6 +405,8 @@ pub fn json_schema() -> serde_json::Value {
     generator.subschema_for::<FindNodesResponse>();
     generator.subschema_for::<SearchRequest>();
     generator.subschema_for::<SearchResponse>();
+    generator.subschema_for::<StorageUsageRequest>();
+    generator.subschema_for::<StorageUsageResponse>();
     generator.subschema_for::<HealthResponse>();
     generator.subschema_for::<Problem>();
     let definitions = generator.take_definitions(true);

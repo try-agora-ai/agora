@@ -712,8 +712,15 @@
     {
       "idx": 101,
       "version": "7",
-      "when": 1795491675356,
-      "tag": "0101_serious_shocker",
+      "when": 1795491952306,
+      "tag": "0101_storage_snapshot",
+      "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1795492669552,
+      "tag": "0102_usage_event",
       "breakpoints": true
     }
   ]

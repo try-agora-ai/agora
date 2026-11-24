@@ -463,6 +463,7 @@ it("content replacement rechecks Library management after the Core answers, even
     listNodes: (...args) => index.listNodes(...args),
     findNodes: (...args) => index.findNodes(...args),
     search: (...args) => index.search(...args),
+    storageUsage: (...args) => index.storageUsage(...args),
     async listDataSources(workspaceId) {
       expect(
         (await setWorkspaceRole(deps, otherOwner, { userId: owner.userId, role: "member" }, async () => undefined)).ok,

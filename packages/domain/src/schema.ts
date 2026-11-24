@@ -17,3 +17,4 @@ export * from "./modules/routines/routines.schema.ts";
 export * from "./modules/runs/reply-rating.schema.ts";
 export * from "./modules/runs/runs.schema.ts";
 export * from "./modules/security/security.schema.ts";
+export * from "./modules/storage/storage.schema.ts";

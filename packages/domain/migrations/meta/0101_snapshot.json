@@ -1,5 +1,5 @@
 {
-  "id": "7bda5248-9593-4365-832a-21b318da22aa",
+  "id": "99327a9f-98f1-4ecb-9e6b-91665a302a1a",
   "prevId": "3f80b7bb-0bd5-485b-af98-46e022c0b4da",
   "version": "7",
   "dialect": "postgresql",
@@ -584,274 +584,6 @@
         "model_subscription_connected_check": {
           "name": "model_subscription_connected_check",
           "value": "(\"model_subscription\".\"credential_id\" is not null) = (\"model_subscription\".\"connected_at\" is not null and \"model_subscription\".\"account_id\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.usage_event": {
-      "name": "usage_event",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "run_id": {
-          "name": "run_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "agent_id": {
-          "name": "agent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "room_id": {
-          "name": "room_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "requested_by": {
-          "name": "requested_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "model": {
-          "name": "model",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "input_tokens": {
-          "name": "input_tokens",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cache_read_tokens": {
-          "name": "cache_read_tokens",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cache_write_tokens": {
-          "name": "cache_write_tokens",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "output_tokens": {
-          "name": "output_tokens",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reasoning_tokens": {
-          "name": "reasoning_tokens",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cost_micro_usd": {
-          "name": "cost_micro_usd",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "price_version": {
-          "name": "price_version",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "multiplier": {
-          "name": "multiplier",
-          "type": "numeric(4, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "billing_path": {
-          "name": "billing_path",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "usage_known": {
-          "name": "usage_known",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "idempotency_key": {
-          "name": "idempotency_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "occurred_at": {
-          "name": "occurred_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "call_index": {
-          "name": "call_index",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "usage_event_workspace_id_idempotency_key_key": {
-          "name": "usage_event_workspace_id_idempotency_key_key",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "idempotency_key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "usage_event_workspace_id_run_id_idx": {
-          "name": "usage_event_workspace_id_run_id_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "run_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "usage_event_workspace_id_occurred_at_idx": {
-          "name": "usage_event_workspace_id_occurred_at_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "occurred_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "usage_event_room_fk": {
-          "name": "usage_event_room_fk",
-          "tableFrom": "usage_event",
-          "tableTo": "room",
-          "columnsFrom": [
-            "workspace_id",
-            "room_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "usage_event_agent_fk": {
-          "name": "usage_event_agent_fk",
-          "tableFrom": "usage_event",
-          "tableTo": "agent",
-          "columnsFrom": [
-            "workspace_id",
-            "agent_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "usage_event_requested_by_fk": {
-          "name": "usage_event_requested_by_fk",
-          "tableFrom": "usage_event",
-          "tableTo": "workspace_member",
-          "columnsFrom": [
-            "workspace_id",
-            "requested_by"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "user_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "usage_event_source_check": {
-          "name": "usage_event_source_check",
-          "value": "\"usage_event\".\"source\" in ('run')"
-        },
-        "usage_event_billing_path_check": {
-          "name": "usage_event_billing_path_check",
-          "value": "\"usage_event\".\"billing_path\" in ('api', 'subscription')"
-        },
-        "usage_event_counts_check": {
-          "name": "usage_event_counts_check",
-          "value": "\"usage_event\".\"input_tokens\" >= 0 and \"usage_event\".\"cache_read_tokens\" >= 0 and \"usage_event\".\"cache_write_tokens\" >= 0 and \"usage_event\".\"output_tokens\" >= 0 and \"usage_event\".\"reasoning_tokens\" >= 0 and \"usage_event\".\"cost_micro_usd\" >= 0 and \"usage_event\".\"call_index\" >= 1"
         }
       },
       "isRLSEnabled": false
@@ -10291,6 +10023,125 @@
         "workspace_domain_removed_at_check": {
           "name": "workspace_domain_removed_at_check",
           "value": "(\"workspace_domain\".\"status\" = 'removed') = (\"workspace_domain\".\"removed_at\" is not null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.storage_snapshot": {
+      "name": "storage_snapshot",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "day": {
+          "name": "day",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "files": {
+          "name": "files",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "file_bytes": {
+          "name": "file_bytes",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "attachments": {
+          "name": "attachments",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "attachment_bytes": {
+          "name": "attachment_bytes",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "documents": {
+          "name": "documents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "text_bytes": {
+          "name": "text_bytes",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "chunks": {
+          "name": "chunks",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "data_sources": {
+          "name": "data_sources",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "collections": {
+          "name": "collections",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "storage_snapshot_workspace_id_workspace_id_fk": {
+          "name": "storage_snapshot_workspace_id_workspace_id_fk",
+          "tableFrom": "storage_snapshot",
+          "tableTo": "workspace",
+          "columnsFrom": [
+            "workspace_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "storage_snapshot_workspace_id_day_key": {
+          "name": "storage_snapshot_workspace_id_day_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "workspace_id",
+            "day"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "storage_snapshot_counts_check": {
+          "name": "storage_snapshot_counts_check",
+          "value": "\"storage_snapshot\".\"files\" >= 0 and \"storage_snapshot\".\"file_bytes\" >= 0 and \"storage_snapshot\".\"attachments\" >= 0 and \"storage_snapshot\".\"attachment_bytes\" >= 0 and \"storage_snapshot\".\"documents\" >= 0 and \"storage_snapshot\".\"text_bytes\" >= 0 and \"storage_snapshot\".\"chunks\" >= 0"
         }
       },
       "isRLSEnabled": false

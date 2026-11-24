@@ -21,7 +21,7 @@ use crate::config::Caller;
 use crate::contract::{
     CreateDataSourceRequest, ErrorCode, ExtractQuery, FindNodesRequest, HealthResponse, ListDataSourcesRequest,
     ListNodesRequest, Problem, RemoveDataSourceRequest, RemoveDocumentRequest, SearchRequest, SearchResponse,
-    UpsertDocumentRequest,
+    StorageUsageRequest, UpsertDocumentRequest,
 };
 use crate::extract::ExtractError;
 use crate::filter::{FilterError, SearchFilter};
@@ -53,6 +53,7 @@ pub fn router(core: Arc<Core>, callers: Vec<Caller>) -> Router {
         .route("/v1/nodes", post(list_nodes))
         .route("/v1/nodes/find", post(find_nodes))
         .route("/v1/search", post(search))
+        .route("/v1/storage", post(storage_usage))
         // At the edge of the sub-router, so a new route cannot be left public by mistake.
         .route_layer(middleware::from_fn_with_state(state.clone(), authenticate));
     Router::new()
@@ -208,6 +209,12 @@ async fn remove_document(State(state): State<AppState>, body: Bytes) -> Result<R
         .core
         .remove_document(parse::<RemoveDocumentRequest>(&body)?)
         .await?;
+    Ok(ok(StatusCode::OK, response))
+}
+
+/// #1319: a reading, as a POST with the workspace in the body like the list of data sources.
+async fn storage_usage(State(state): State<AppState>, body: Bytes) -> Result<Response, ApiError> {
+    let response = state.core.storage_usage(parse::<StorageUsageRequest>(&body)?).await?;
     Ok(ok(StatusCode::OK, response))
 }
 

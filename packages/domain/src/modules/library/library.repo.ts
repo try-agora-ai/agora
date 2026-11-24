@@ -193,7 +193,7 @@ export async function markCollectionRemoved(tx: Tx, auth: AuthContext, collectio
 /** The active items of each Collection among `collectionIds`, by title. */
 export async function listItemRecords(
   db: Db | Tx,
-  auth: AuthContext,
+  auth: WorkspaceScope,
   collectionIds: string[],
 ): Promise<Map<string, CollectionItemRecord[]>> {
   const byCollection = new Map<string, CollectionItemRecord[]>(collectionIds.map((id) => [id, []]));
