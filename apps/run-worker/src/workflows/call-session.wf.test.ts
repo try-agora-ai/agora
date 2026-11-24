@@ -218,6 +218,47 @@ it("keeps who was in the call with the lines it carries into its next run", asyn
   });
 });
 
+// fails if: a question still waiting when the workflow continued as new is never looked at again (no line comes)
+it("keeps waiting for a question it carried into its next run, with no line pending", async () => {
+  const seen: Array<number | null> = [];
+  const begun = { ...start, callId: "0199e5c2-0000-7000-8000-121700000013" };
+  await withWorker(quietActivities(seen, []), async () => {
+    const handle = await env.client.workflow.start(CALL_SESSION_WORKFLOW, {
+      workflowId: `session_test_${begun.callId}`,
+      taskQueue: RUN_TASK_QUEUE,
+      args: [begun, [], { questionPending: true, tickMs: 300 }],
+    });
+    await expect.poll(() => seen, { timeout: 5_000 }).toEqual([null]);
+    await handle.signal(CALL_ENDED_SIGNAL);
+    await handle.result();
+  });
+});
+
+// fails if: a carried line whose people could not be read takes a later reading told with the same line again
+it("keeps a carried line's failed reading of who was in the call", async () => {
+  const seen: Array<{ seq: number | null; people?: string[] }> = [];
+  const begun = { ...start, callId: "0199e5c2-0000-7000-8000-121700000014" };
+  const activities: CallActivities = {
+    ...quietActivities([], []),
+    takeCallTurn: async (input) => {
+      seen.push({ seq: input.seq, ...(input.people && { people: input.people }) });
+      return { kind: "listen", questionPending: false };
+    },
+  };
+  await withWorker(activities, async () => {
+    const handle = await env.client.workflow.signalWithStart(CALL_SESSION_WORKFLOW, {
+      workflowId: `session_test_${begun.callId}`,
+      taskQueue: RUN_TASK_QUEUE,
+      args: [begun, [5], { presence: [[5, null]] }],
+      signal: CALL_LINE_SIGNAL,
+      signalArgs: [5, ["0199e5c2-0000-7000-8000-1217000000a1"]],
+    });
+    await expect.poll(() => seen, { timeout: 5_000 }).toEqual([{ seq: 5 }]);
+    await handle.signal(CALL_ENDED_SIGNAL);
+    await handle.result();
+  });
+});
+
 // fails if: a line told twice (the bridge sent its turn again) is taken twice, a second turn for the same moment
 it("takes a line told twice only once", async () => {
   const turns: Array<number | null> = [];
