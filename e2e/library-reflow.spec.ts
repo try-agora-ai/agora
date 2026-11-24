@@ -307,7 +307,8 @@ for (const width of [320, 1440])
         expect.soft(measured.outsideOption).toBe(false);
         expect.soft(measured.outsideClip).toBe(false);
         const short = await page.getByRole("menuitemradio", { name: "Workspace", exact: true }).boundingBox();
-        expect(short?.height).toBe(35);
+        // #1310: 35 px in the base scale, 39.375 in the interface role a menu reads.
+        expect(short?.height).toBe(39.375);
         await page.keyboard.press("Escape");
         await expect(trigger).toBeFocused();
         await expect(trigger).toHaveAccessibleName(`Audience: ${names.collection}`);
@@ -321,7 +322,7 @@ for (const width of [320, 1440])
 for (const surface of ["allRooms", "runs", "addTool"] as const)
   for (const width of [320, 1440])
     for (const theme of ["light", "dark"] as const) {
-      // fails if: the shared selector changes a short option's 35 px height, trigger width, selected value or keyboard dismissal.
+      // fails if: the shared selector changes a short option's height (35 px in the base scale), trigger width, selected value or keyboard dismissal.
       test(`${theme} ${width}: ${surface} preserves its shared selector`, async ({ browser, baseURL }, info) => {
         const origin = baseURL ?? sharedStack().webUrl;
         const context = await browser.newContext({
@@ -351,7 +352,8 @@ for (const surface of ["allRooms", "runs", "addTool"] as const)
             name: surface === "allRooms" ? "All rooms" : surface === "runs" ? "Last 7 days" : "Workspace",
             exact: true,
           });
-          expect((await short.boundingBox())?.height).toBe(35);
+          // #1310: 35 px in the base scale, 39.375 in the interface role a menu reads.
+          expect((await short.boundingBox())?.height).toBe(39.375);
           await page.screenshot({ path: info.outputPath("shared-selector.png") });
           await page.keyboard.press("Escape");
           await expect(trigger).toBeFocused();

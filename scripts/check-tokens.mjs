@@ -131,6 +131,61 @@ export function scaleLiteralProblems(sources, textSteps) {
   );
 }
 
+// #1310: what a role of the scale may declare: the spacing unit, a type step and its line height.
+const ROLE_TOKEN = /^(?:spacing|text-[\w]+(?:--line-height)?)$/;
+
+/**
+ * #1310: one message per value of a role of the scale that is not the scale's. A step becomes another step of the
+ * library, with the line height Tailwind gives that step; the spacing unit is a length in px or rem. So a role moves
+ * the scale without adding a size of its own.
+ */
+export function roleProblems(selector, values, variables, tailwind = {}) {
+  const steps = Object.entries(variables)
+    .filter(([key]) => key.startsWith("text/"))
+    .map(([key, { value }]) => ({ step: key.slice("text/".length), value }));
+  const problems = [];
+  for (const [name, value] of Object.entries(values)) {
+    if (name === "spacing") {
+      if (Number.isNaN(pixels(value)))
+        problems.push(`--spacing in ${selector} is ${value}; write the spacing unit in px or rem.`);
+      continue;
+    }
+    const [step, pair] = name.slice("text-".length).split("--");
+    if (!variables[`text/${step}`]) {
+      problems.push(`--${name} in ${selector} moves text/${step}, which is not a step of the library's type scale.`);
+      continue;
+    }
+    if (pair !== undefined) {
+      if (values[`text-${step}`] === undefined)
+        problems.push(
+          `--${name} in ${selector} gives a line height to a step it does not move; move --text-${step} too.`,
+        );
+      continue;
+    }
+    const target = steps.find((candidate) => candidate.value === pixels(value));
+    if (target === undefined) {
+      problems.push(
+        `--${name} in ${selector} is ${value}, not a step of the library's type scale (docs/DESIGN.md, "Escala tipográfica").`,
+      );
+      continue;
+    }
+    // The utility of a step with a pair reads it, so a moved step keeps the old ratio unless the role moves the pair to
+    // the target's, or to `initial` when the target has none and the line height comes from a leading-* or the parent.
+    // A step without a pair (`text-13`) emits no line height, and a pair for it would be read by nothing.
+    const own = `text-${step}--line-height`;
+    const expected =
+      tailwind[own] === undefined ? undefined : (tailwind[`text-${target.step}--line-height`] ?? "initial");
+    if (values[own] !== expected) {
+      problems.push(
+        expected === undefined
+          ? `--${own} in ${selector} is a line height text-${step} does not read; leave it out.`
+          : `--${own} in ${selector} is ${values[own] ?? "missing"}; text-${step} moved to text/${target.step} takes ${expected}.`,
+      );
+    }
+  }
+  return problems;
+}
+
 /** Returns one message per difference between the library variables and index.css; empty when they agree. */
 export function tokenProblems(variables, source, familiesOf, tailwind = {}, themes = {}) {
   const modeProblems = [];
@@ -158,9 +213,16 @@ export function tokenProblems(variables, source, familiesOf, tailwind = {}, them
   }
   if (modeProblems.length > 0) return modeProblems;
   const css = source.replace(/\/\*[\s\S]*?\*\//g, "");
-  const theme = css.match(/@theme inline\s*{([^}]*)}/)?.[1] ?? "";
-  const outsideTheme = css.replace(/@theme inline\s*{[^}]*}/, "");
-  const blocks = [...outsideTheme.matchAll(/([^{};]+){([^{}]*)}/g)].filter((m) => /--[\w-]+\s*:/.test(m[2]));
+  // #1310: the steps Tailwind reads by variable sit in a plain @theme, the rest in @theme inline; both are the theme.
+  const themeBlocks = /@theme(?:\s+inline)?\s*{([^}]*)}/g;
+  const theme = [...css.matchAll(themeBlocks)].map((m) => m[1]).join("\n");
+  const outsideTheme = css.replace(themeBlocks, "");
+  const declaring = [...outsideTheme.matchAll(/([^{};]+){([^{}]*)}/g)].filter((m) => /--[\w-]+\s*:/.test(m[2]));
+  // #1310: a role of the scale (docs/DESIGN.md, "Papéis da escala") only moves type steps and the spacing unit; it is
+  // checked by roleProblems, not as a palette.
+  const isRole = (body) => Object.keys(declarations(body)).every((name) => ROLE_TOKEN.test(name));
+  const roles = declaring.filter((m) => isRole(m[2]));
+  const blocks = declaring.filter((m) => !isRole(m[2]));
   const roots = blocks.filter((m) => m[1].trim() === ":root");
   const darks = blocks.filter((m) => m[1].trim() === '[data-theme="dark"]');
   const hasModes = Object.values(variables).some((v) => v.type === "color" && Array.isArray(v.value));
@@ -190,7 +252,9 @@ export function tokenProblems(variables, source, familiesOf, tailwind = {}, them
   }
   const root = declarations(roots[0][2]);
   const themed = declarations(theme);
-  const problems = [];
+  const problems = roles.flatMap((m) =>
+    roleProblems(m[1].trim().replace(/\s+/g, " "), declarations(m[2]), variables, tailwind),
+  );
   const palettes = [{ mode: "Light", values: root, where: "index.css", suffix: "" }];
   if (hasModes)
     palettes.push({ mode: "Dark", values: declarations(darks[0][2]), where: "[data-theme=dark]", suffix: " [Dark]" });

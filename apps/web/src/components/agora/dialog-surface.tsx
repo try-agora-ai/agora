@@ -9,7 +9,8 @@ import { ReturningContent } from "./returning-content.tsx";
 /**
  * Figma: Overlay / Dialog, the backdrop and the box every Kind shares. Built from the parts of shadcn's DialogContent
  * because its overlay takes no class, and the design's backdrop is color/scrim at 50% (ADR-0095), without blur. Small is
- * 440 px wide, Medium 560 (docs/DESIGN.md, "Tamanhos").
+ * 440 px wide, Medium 560, in the base scale; the interface role every dialog reads makes them 495 and 630 (#1310,
+ * docs/DESIGN.md, "Tamanhos").
  */
 export function DialogSurface({
   size = "small",

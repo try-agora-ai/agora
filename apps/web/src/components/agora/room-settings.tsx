@@ -224,8 +224,10 @@ export function RoomSettings(props: Props) {
       ref={panel}
       aria-label="Room details"
       onKeyDown={closeOnEscape}
-      // #419: the whole panel on `muted`, not only its fixed top.
-      className="flex h-svh w-100 max-w-full shrink-0 max-xl:absolute max-xl:inset-0 max-xl:z-30 max-xl:w-full flex-col overflow-y-auto border-l border-border bg-muted text-13 leading-normal"
+      data-scale="interface"
+      // #419: the whole panel on `muted`, not only its fixed top. #1310: 96 units of the interface role, 432 px: the
+      // 400 of #846 a type step up, short of stealing the conversation.
+      className="flex h-svh w-96 max-w-full shrink-0 max-xl:absolute max-xl:inset-0 max-xl:z-30 max-xl:w-full flex-col overflow-y-auto border-l border-border bg-muted text-13 leading-normal"
     >
       {/* Above the presence mark of the faces scrolled under it, which shadcn's Avatar raises to z-10. */}
       <div className="sticky top-0 z-30 bg-muted">
