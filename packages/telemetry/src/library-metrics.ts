@@ -36,7 +36,13 @@ export function recordGrantChange(change: "grant" | "revoke"): void {
 }
 
 /** What became of a file sent to the Library (#246): handed to the Connectors, or refused and why. */
-export type LibraryUploadOutcome = "accepted" | "forbidden" | "file_too_large" | "file_type_not_supported";
+export type LibraryUploadOutcome =
+  | "accepted"
+  | "forbidden"
+  | "file_too_large"
+  | "file_type_not_supported"
+  // ADR-0159 (#1350): past the plan's limit of files kept.
+  | "storage_limit_reached";
 
 /** A file sent to the Library (#246), counted by its outcome only: no workspace, name nor size (ADR-0014). */
 export function recordLibraryUpload(outcome: LibraryUploadOutcome): void {

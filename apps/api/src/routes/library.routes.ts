@@ -48,12 +48,12 @@ import {
   selectConnectionRoots,
   startConnection,
   startReconnection,
-  uploadLibraryFile,
+  uploadLibraryFileWithinPlan,
 } from "@agora/domain";
 import { recordConnectionReconnect, recordLibraryRemoval, recordLibraryUpload } from "@agora/telemetry";
 import type { Context } from "hono";
 import { factory } from "../http/factory.ts";
-import { fileBodyLimit, fileTooLarge, fileTypeNotSupported } from "../http/file-upload.ts";
+import { fileBodyLimit, fileTooLarge, fileTypeNotSupported, storageLimitReached } from "../http/file-upload.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
@@ -72,6 +72,7 @@ type LibraryError =
   | { code: "provider_unavailable" }
   | { code: "file_too_large" }
   | { code: "file_type_not_supported" }
+  | { code: "storage_limit_reached" }
   | { code: "file_not_found" }
   | { code: "source_in_use"; roomCount: number; collectionCount: number };
 
@@ -231,6 +232,8 @@ function libraryProblem(c: Context, deps: Deps, error: LibraryError) {
       return fileTooLarge(c, deps.libraryUpload.maxBytes);
     case "file_type_not_supported":
       return fileTypeNotSupported(c);
+    case "storage_limit_reached":
+      return storageLimitReached(c);
     default:
       return assertNever(error);
   }
@@ -251,7 +254,7 @@ export const libraryRoutes = (deps: Deps) =>
       validate("form", UploadLibraryFileForm),
       async (c) => {
         const { file } = c.req.valid("form");
-        const result = await uploadLibraryFile(deps, c.get("auth"), {
+        const result = await uploadLibraryFileWithinPlan(deps, c.get("auth"), {
           name: file.name,
           content: new Uint8Array(await file.arrayBuffer()),
         });

@@ -4,6 +4,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { AgentTool, AgentToolOutput } from "../../ports/agent-runtime.ts";
 import type { SearchHit } from "../../ports/library-index.ts";
+import { allowsKnowledgeIndexing } from "../billing/index.ts";
 import { type RoomLibraryHit, readRoomSearchScope, searchRoomLibrary } from "../library/index.ts";
 import { endAgentStep, startAgentStep } from "../rooms/index.ts";
 import type { LibrarySource, RetrievedSource } from "./citations.ts";
@@ -59,6 +60,13 @@ const PERMISSIONS_CHANGED = "The Room's permissions changed while you worked: no
  * are left out, and it is told so, fixed and with nothing of them, so it does not take their absence for an answer.
  */
 const RESULTS_UNAVAILABLE = "Some results are unavailable in this Room and were left out.";
+
+/**
+ * ADR-0159 (#1350): what the model reads, last, when the workspace stopped indexing at its plan's limit of indexed
+ * knowledge, so it does not take a document's absence for an answer. Fixed, and nothing of which documents.
+ */
+const INDEXING_STOPPED =
+  "This workspace reached its plan's limit of indexed knowledge: documents added or changed since are not in this search.";
 
 /** A short ref, as Dust gives its chunks: three letters or digits, few tokens for the model to copy. */
 const REF_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -123,7 +131,7 @@ function chunkTag(ref: string, kind: LibrarySource["sourceKind"], hit: RoomLibra
  * reach the model, which reads a fixed notice instead, and `dropped` counts it for the span and the metric.
  */
 export function searchTool(
-  deps: Pick<Deps, "db" | "logger" | "libraryIndex" | "redis" | "clock">,
+  deps: Pick<Deps, "db" | "logger" | "libraryIndex" | "redis" | "clock" | "billing">,
   auth: AuthContext,
   input: RunToolsInput,
   /** The Tools of the run's agent version, read with the scope as the operations read it. */
@@ -232,9 +240,12 @@ export function searchTool(
         );
       }
       const { dropped } = searched;
-      const notice = dropped > 0 ? [RESULTS_UNAVAILABLE] : [];
+      const notice = [
+        ...(dropped > 0 ? [RESULTS_UNAVAILABLE] : []),
+        ...((await allowsKnowledgeIndexing(deps, auth)) ? [] : [INDEXING_STOPPED]),
+      ];
       if (searched.hits.length === 0) {
-        const content = dropped > 0 ? RESULTS_UNAVAILABLE : "Nothing was found.";
+        const content = (dropped > 0 ? notice : ["Nothing was found.", ...notice]).join("\n\n");
         return logged({ content, resultCount: 0, search, dropped }, "empty");
       }
       const chunks = searched.hits.map((hit) => {

@@ -500,7 +500,8 @@ export async function postMessage(
 
 /**
  * #709: a file sent to the Room before the message that goes with it. `refused` carries what to do, as the API said it:
- * a file too large, of a type it does not take, with a name too long, or a Room the person cannot write in.
+ * a file too large, of a type it does not take, with a name too long, past the plan's storage limit (ADR-0159), or a
+ * Room the person cannot write in.
  */
 export async function uploadAttachment(
   client: ApiClient,
@@ -513,7 +514,7 @@ export async function uploadAttachment(
   } catch {
     return { ok: false, failure: "unreachable" };
   }
-  if (res.status === 400 || res.status === 413 || res.status === 415 || res.status === 403 || res.status === 409) {
+  if ([400, 402, 403, 409, 413, 415].includes(res.status)) {
     const problem = Problem.safeParse(await res.json().catch(() => undefined));
     const detail = problem.success ? (problem.data.detail ?? problem.data.title) : "This file was not sent.";
     // The API names the form's field first ("file: …"); the composer says it of the file.
@@ -1793,8 +1794,8 @@ export const fetchLibraryFiles = (client: ApiClient, signal?: AbortSignal) =>
   read(() => client.library.files.$get(undefined, { init: { signal } }), 200, LibraryFileListResponse);
 
 /**
- * Sends one file to the Library, telling how much of it went out as it goes (#298). A file too large (413) or of a type
- * it does not take (415) is a refusal.
+ * Sends one file to the Library, telling how much of it went out as it goes (#298). A file too large (413), of a type
+ * it does not take (415), or past the plan's storage limit (402, ADR-0159) is a refusal.
  */
 export const uploadLibraryFile = (
   client: ApiClient,
@@ -1806,19 +1807,20 @@ export const uploadLibraryFile = (
       client.library.files.$post({ form: { file } }, { fetch: (progressFetches.get(client) ?? xhrFetch)(onProgress) }),
     202,
     LibraryFileResponse,
-    [403, 413, 415, 503],
+    [402, 403, 413, 415, 503],
   );
 
 /**
  * #911: an Owner or maintainer sends one file straight to the Collection, which lists it. A reader (403), a Collection
- * not seen (404), a file too large (413) or of a type the Library does not take (415) is a refusal.
+ * not seen (404), a file too large (413), of a type the Library does not take (415) or past the plan's storage limit
+ * (402, ADR-0159) is a refusal.
  */
 export const uploadCollectionFile = (client: ApiClient, collectionId: string, file: File) =>
   decided(
     () => client.collections[":collectionId"].files.$post({ param: { collectionId }, form: { file } }),
     202,
     LibraryFileResponse,
-    [403, 404, 413, 415, 503],
+    [402, 403, 404, 413, 415, 503],
   );
 
 /** #298: what is under a node of the Connection's source, opened in the choice of what to sync. */

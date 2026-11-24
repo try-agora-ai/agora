@@ -65,6 +65,11 @@ test("two worktrees get API and web ports that differ from each other and from t
   assert.deepEqual([second.PORT, second.WEB_PORT, second.API_ORIGIN], ["3002", "5175", "http://localhost:3002"]);
 });
 
+// fails if: a worktree's Connectors ask another checkout's API whether a workspace may index more (ADR-0159)
+test("the Connectors ask the worktree's own API", () => {
+  assert.equal(plan({ name: "agora-wt-a" }).CONNECTORS_AGORA_API_URL, "http://localhost:3001");
+});
+
 // fails if: the login of a worktree sends the browser back to the web port of another checkout
 test("the login address follows the worktree's web port", () => {
   assert.equal(plan({ name: "agora-wt-a" }).BETTER_AUTH_URL, "http://localhost:5174/api/auth");

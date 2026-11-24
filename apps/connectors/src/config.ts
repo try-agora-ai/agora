@@ -42,6 +42,12 @@ const ConnectorsEnv = z
      */
     CONNECTORS_CREDENTIALS_URL: z.url({ protocol: /^https?$/ }).optional(),
     CONNECTORS_CREDENTIALS_TOKEN: token.optional(),
+    /**
+     * ADR-0159 (#1350): the API's internal address, asked before each document goes to the Core whether the
+     * workspace's plan lets it index more, with `CONNECTORS_API_TOKEN`. Without it, nothing is asked and every
+     * document goes.
+     */
+    CONNECTORS_AGORA_API_URL: z.url({ protocol: /^https?$/ }).optional(),
     /** Notion's API, and the version every call asks for: fixed here, changed on purpose (#251). */
     CONNECTORS_NOTION_API_URL: z.url({ protocol: /^https?$/ }).default("https://api.notion.com"),
     CONNECTORS_NOTION_VERSION: z
@@ -131,6 +137,10 @@ export function loadConfig(env: Env = process.env) {
     createDatabase: parsed.NODE_ENV === "development",
     port: parsed.CONNECTORS_PORT,
     apiToken: parsed.CONNECTORS_API_TOKEN,
+    agoraApi:
+      parsed.CONNECTORS_AGORA_API_URL === undefined
+        ? undefined
+        : { url: parsed.CONNECTORS_AGORA_API_URL, token: parsed.CONNECTORS_API_TOKEN },
     core: {
       url: parsed.CONNECTORS_CORE_URL,
       token: parsed.CONNECTORS_CORE_TOKEN,

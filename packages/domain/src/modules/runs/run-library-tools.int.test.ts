@@ -11,8 +11,10 @@ import {
 } from "../../testing/library.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { memberOfRoom, mentionOf, roomWithAgent } from "../../testing/runs.ts";
+import { setWorkspacePlan } from "../billing/index.ts";
 import { createCollection, grantAccess, revokeAccess } from "../library/index.ts";
 import { listRoomEvents, postMessage, readRoomLiveState } from "../rooms/index.ts";
+import { takeStorageSnapshots } from "../storage/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { generateRunReply } from "./generate-run-reply.ts";
 import { postRunReply } from "./post-run-reply.ts";
@@ -465,4 +467,44 @@ it("a Room run keeps its search after its requester is suspended", async () => {
   expect(runtime.toolsOffered).toEqual([["search_library", "wait_for_run"]]);
   const other = await ownerOfNewWorkspace(deps, { subject: "cy", email: "cy@test.dev", name: "Cy" });
   expect(await generate(deps, runtime, other.auth, run.runId)).toEqual({ ok: false, error: { code: "run_not_found" } });
+});
+
+const INDEXING_STOPPED =
+  "This workspace reached its plan's limit of indexed knowledge: documents added or changed since are not in this search.";
+
+/** What `search_library` gives back in a workspace whose snapshot measured 10,000 chunks, on the Trial or the internal plan. */
+async function searchAtTheLimit(plan: "trial" | "internal") {
+  const deps = makeTestDeps({ billing: { enforcement: "on", runReserveMillicredits: 5_000 } });
+  const { owner, roomId, runId } = await queuedRun(deps);
+  await collectionInRoom(deps, owner, roomId, launchPlan);
+  const pages = deps.libraryIndex.addDataSource(owner.workspaceId, { name: "Wiki", kind: "notion" });
+  for (let i = 0; i < 10_000; i++) {
+    deps.libraryIndex.addDocument(pages, { documentId: `wiki_${i}`, title: `Wiki ${i}`, text: "x" });
+  }
+  await takeStorageSnapshots(deps);
+  if (plan === "trial") await setWorkspacePlan(deps, owner, { plan, actor: "operator:gabriel" });
+  let output = "";
+  const runtime = new FakeAgentRuntime().willCallTool("search_library", { query: "when do we ship" }, (seen) => {
+    output = seen;
+    return "Friday.";
+  });
+  await generate(deps, runtime, owner, runId);
+  return output;
+}
+
+// fails if: the agent is not told that documents may be missing from its search once the workspace stopped indexing at
+// its plan's limit (ADR-0159, #1350)
+it("in a workspace at its plan's limit of indexed knowledge, the search tells the agent what is missing from it", async () => {
+  const output = await searchAtTheLimit("trial");
+
+  expect(output).toContain("We ship on Friday.");
+  expect(output.endsWith(`\n\n${INDEXING_STOPPED}`)).toBe(true);
+});
+
+// fails if: a workspace on the internal plan, which never stops indexing, is told documents are missing (#1350)
+it("on the internal plan the search says nothing of a limit", async () => {
+  const output = await searchAtTheLimit("internal");
+
+  expect(output).toContain("We ship on Friday.");
+  expect(output).not.toContain(INDEXING_STOPPED);
 });

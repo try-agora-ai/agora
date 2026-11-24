@@ -210,6 +210,12 @@ it.each([
     text: "notes.md wasn't uploaded: its type or its text isn't supported. Upload PDF, DOCX, PPTX, TXT, MD or CSV files.",
   },
   { status: 404, code: "not_found", text: "notes.md wasn't uploaded: this Collection is no longer available to you." },
+  // ADR-0159 (#1350): past the plan's storage limit.
+  {
+    status: 402,
+    code: "storage_limit_reached",
+    text: "notes.md wasn't uploaded: this workspace reached its plan's storage limit. Remove files or upgrade the plan.",
+  },
   {
     status: 503,
     code: "library_unavailable",

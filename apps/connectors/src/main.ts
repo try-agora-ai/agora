@@ -20,6 +20,7 @@ import { NativeConnection } from "@temporalio/worker";
 import { createHttpCoreClient } from "./adapters/http-core-client.ts";
 import { createHttpCredentialVault } from "./adapters/http-credential-vault.ts";
 import { createHttpDriveApi } from "./adapters/http-drive-api.ts";
+import { createHttpIndexingAllowance } from "./adapters/http-indexing-allowance.ts";
 import { createHttpNotionApi } from "./adapters/http-notion-api.ts";
 import { createS3BlobStore } from "./adapters/s3-blob-store.ts";
 import { createTemporalSyncLauncher } from "./adapters/temporal-sync-launcher.ts";
@@ -37,6 +38,8 @@ const TELEMETRY_SHUTDOWN_MS = 3_000;
 // blocks in well under its 60 s; a call waits out at most five 429s of up to 10 s each, and a longer wait, or a sixth,
 // is slept by the sync's workflow, durably, so no activity stays open for minutes.
 const VAULT_TIMEOUT_MS = 20_000;
+// ADR-0159 (#1350): the API reads a plan and a snapshot to answer; past this, the document goes without its answer.
+const INDEXING_ALLOWANCE_TIMEOUT_MS = 5_000;
 const NOTION_TIMEOUT_MS = 60_000;
 const NOTION_RATE_LIMIT_WAITS = 5;
 const NOTION_INLINE_WAIT_MS = 10_000;
@@ -87,6 +90,9 @@ const deps: Deps = {
   // #332: an indexing goes on in the trace of the activity that asked for it.
   core: createHttpCoreClient({ ...config.core, traceHeaders }),
   launcher: createTemporalUpsertLauncher(config.temporal),
+  indexing: createHttpIndexingAllowance(
+    config.agoraApi && { ...config.agoraApi, timeoutMs: INDEXING_ALLOWANCE_TIMEOUT_MS, logger },
+  ),
   vault: createHttpCredentialVault(config.credentials && { ...config.credentials, timeoutMs: VAULT_TIMEOUT_MS }),
   notion: (token, beforeEachCall) =>
     createHttpNotionApi({

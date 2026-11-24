@@ -10,12 +10,13 @@ import {
   ATTACHMENT_MAX_NAME_LENGTH,
   type Deps,
   openAttachment,
-  uploadAttachment,
+  uploadAttachmentWithinPlan,
 } from "@agora/domain";
 import { recordAttachmentUpload } from "@agora/telemetry";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
+import { STORAGE_LIMIT_REACHED } from "../http/file-upload.ts";
 import type { WorkspaceEnv } from "../http/middlewares/session.ts";
 import { type ProblemInput, problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
@@ -24,7 +25,7 @@ import { NOT_FOUND, ROOM_ARCHIVED } from "./rooms.problems.ts";
 // Room for the parts and the headers of the form around the file itself.
 const FORM_OVERHEAD_BYTES = 64 * 1024;
 
-type UploadErrorCode = Extract<Awaited<ReturnType<typeof uploadAttachment>>, { ok: false }>["error"]["code"];
+type UploadErrorCode = Extract<Awaited<ReturnType<typeof uploadAttachmentWithinPlan>>, { ok: false }>["error"]["code"];
 
 const TOO_LARGE = {
   status: 413,
@@ -52,6 +53,7 @@ const UPLOAD_PROBLEMS: Record<UploadErrorCode, ProblemInput<ContentfulStatusCode
     title: "File type not supported",
     detail: "file: Send an image, a PDF, a text, Markdown or CSV file, or a Word, PowerPoint or Excel document.",
   },
+  storage_limit_reached: STORAGE_LIMIT_REACHED,
 };
 
 /**
@@ -75,7 +77,7 @@ export const roomAttachmentRoutes = (deps: Deps) =>
       validate("form", UploadAttachmentForm),
       async (c) => {
         const { file } = c.req.valid("form");
-        const result = await uploadAttachment({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+        const result = await uploadAttachmentWithinPlan({ ...deps, logger: c.get("logger") }, c.get("auth"), {
           // The schema checked the prefix: what follows it is the bare id (ADR-0013).
           roomId: c.req.valid("param").roomId.slice("room_".length),
           name: file.name,

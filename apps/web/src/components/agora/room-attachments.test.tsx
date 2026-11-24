@@ -101,6 +101,30 @@ it("a file the API refuses says why, as the API said it", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent("Plan.md was not attached. Send a file of at most 10 MB.");
 });
 
+// fails if: a file past the plan's storage limit is not said in the composer with the API's words (ADR-0159, #1350)
+it("a file past the plan's storage limit says so in the composer", async () => {
+  renderRoom({
+    [`POST /api/rooms/${ROOM_ID}/attachments`]: {
+      status: 402,
+      body: {
+        type: "about:blank",
+        status: 402,
+        code: "storage_limit_reached",
+        title: "Storage limit reached",
+        detail:
+          "file: This workspace reached its plan's storage limit. Remove files or upgrade the plan to upload more.",
+      },
+    },
+  });
+  await screen.findByRole("textbox", { name: "Message" });
+
+  choose(new File(["x"], "Plan.md"));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Plan.md was not attached. This workspace reached its plan's storage limit. Remove files or upgrade the plan to upload more.",
+  );
+});
+
 const EVENTS = `/api/rooms/${ROOM_ID}/events`;
 const MESSAGES = `POST /api/rooms/${ROOM_ID}/messages`;
 const ATTACHMENTS = `POST /api/rooms/${ROOM_ID}/attachments`;

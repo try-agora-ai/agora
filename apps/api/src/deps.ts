@@ -109,6 +109,8 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     ...(config.callMedia && { callMedia: createLiveKitCallMedia(config.callMedia) }),
     // #1216 (ADR-0140): the call's voice bridge, which brings the agents into those calls.
     ...(config.callBridgeToken && { callBridgeToken: config.callBridgeToken }),
+    // ADR-0159 (#1350): the Connectors ask whether a workspace may index more, with the token the API sends them.
+    ...(config.connectors && { connectorsToken: config.connectors.token }),
     // #1243 (ADR-0144): the meeting gateway, which takes a call's agents to an external meeting; its replicas take the
     // meetings from a queue in the API's Valkey.
     ...(config.callMedia &&

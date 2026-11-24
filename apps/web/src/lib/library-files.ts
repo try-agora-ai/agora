@@ -49,7 +49,13 @@ export const uploadedByText = (by: { name: string | null } | null) =>
 
 /** Why a file failed, from its code (never a message). */
 export function failureTextOf(file: LibraryFileResponse): string {
-  return file.failureCode === "no_extractable_text"
-    ? "No text found. Scanned PDFs aren't supported."
-    : "It couldn't be indexed. Upload it again.";
+  switch (file.failureCode) {
+    case "no_extractable_text":
+      return "No text found. Scanned PDFs aren't supported.";
+    // ADR-0159 (#1350): left out of the search at the plan's limit of indexed knowledge; agents can't find it.
+    case "storage_limit_reached":
+      return "Not searchable: this workspace reached its plan's limit of indexed knowledge.";
+    default:
+      return "It couldn't be indexed. Upload it again.";
+  }
 }

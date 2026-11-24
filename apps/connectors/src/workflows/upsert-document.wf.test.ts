@@ -7,6 +7,7 @@ import type { CoreUpsertRequest } from "../ports/core-client.ts";
 import type { UpsertLauncher } from "../ports/upsert-launcher.ts";
 import { upsertWorkflowId } from "../queues.ts";
 import { CORE_TOKEN, removeTestBucket, testBucket, testDb, testDeps } from "../testing/deps.ts";
+import { FakeAgoraApi } from "../testing/fake-agora-api.ts";
 import { FakeCore } from "../testing/fake-core.ts";
 import { historyText, startTemporal, upsertWorkerFor } from "../testing/temporal.ts";
 import { enqueueUpsert, type FinishedUpsert, getDocumentUpsert, sendUpsert } from "../upserts/upserts.ts";
@@ -148,6 +149,38 @@ it("a Core still down after the last attempt fails the upsert as unavailable", a
     attempts: 3,
     failureCode: "core_unavailable",
   });
+});
+
+// fails if: a document of a workspace at its plan's limit of indexed knowledge reaches the Core, is tried again, or
+// ends without the reason the Library and the agent read; or another workspace's document stops with it (ADR-0159)
+it("a document of a workspace at its plan's limit is not sent to the Core and ends failed with the limit's reason", async () => {
+  const otherWorkspaceId = "0199e5c2-0000-7000-8000-0000000000a2";
+  const api = await new FakeAgoraApi().start();
+  try {
+    api.stop(workspaceId);
+    const ended: FinishedUpsert[] = [];
+    const deps = testDeps({ db, bucket, coreUrl: core.url, launcher, agoraApiUrl: api.url, ended });
+
+    const stopped = await upsertToEnd(deps, documentOf("Friday, as planned."));
+    const other = await upsertToEnd(deps, documentOf("Friday, as planned.", { workspaceId: otherWorkspaceId }));
+
+    expect(stopped.result).toEqual({ status: "failed", failureCode: "storage_limit_reached" });
+    expect(other.result).toEqual({ status: "indexed", textBytes: 24 });
+    expect(core.calls).toBe(1);
+    expect(core.kept.map((document) => document.workspace_id)).toEqual([toPublicId("workspace", otherWorkspaceId)]);
+    expect(await getDocumentUpsert(deps, { workspaceId, dataSourceId, documentId: "notion-page-1" })).toEqual({
+      status: "failed",
+      textBytes: null,
+      attempts: 1,
+      failureCode: "storage_limit_reached",
+    });
+    expect(ended.map((upsert) => [upsert.status, upsert.failureCode])).toEqual([
+      ["failed", "storage_limit_reached"],
+      ["indexed", undefined],
+    ]);
+  } finally {
+    await api.close();
+  }
 });
 
 // fails if: one workspace reads how another's document reached the Core

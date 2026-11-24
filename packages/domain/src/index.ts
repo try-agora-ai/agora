@@ -55,6 +55,7 @@ export {
 } from "./modules/agents/index.ts";
 export {
   adjustCredits,
+  allowsKnowledgeIndexing,
   type CallParticipant,
   CREDIT_GRANT_KINDS,
   type CreditGrantKind,
@@ -77,6 +78,9 @@ export {
   runUsageProfile,
   setWorkspacePlan,
   startPlanCheckout,
+  uploadAttachmentWithinPlan,
+  uploadCollectionFileWithinPlan,
+  uploadLibraryFileWithinPlan,
   usageCostBySource,
 } from "./modules/billing/index.ts";
 export {
@@ -235,8 +239,6 @@ export {
   startToolReconnection,
   type ToolView,
   toolAccountLabels,
-  uploadCollectionFile,
-  uploadLibraryFile,
   withAgentLibrary,
 } from "./modules/library/index.ts";
 export {

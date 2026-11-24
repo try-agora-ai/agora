@@ -423,6 +423,17 @@ export const countedWrite = sql`left join lateral (
 ) as w on true`;
 
 /**
+ * #1350: joins `w`, the newest write of the node `n` by version, whatever became of it: the order of `countedWrite`
+ * without the preference for what the Core accepted.
+ */
+const newestWrite = sql`left join lateral (
+  select u.status, u.failure_code from ${documentUpsert} as u
+  where ${writesOfNode(sql`u`)}
+  order by u.version desc nulls last, u.created_at desc, u.id desc
+  limit 1
+) as w on true`;
+
+/**
  * #337: the node `n` waits for a write still on its way to the Core with a higher version than any the Core accepted:
  * one that may yet change what it counts by. A lower one can only be refused as superseded.
  */
@@ -437,8 +448,10 @@ export const awaitsWrite = sql`exists (
 
 /**
  * #317: puts back on the work list of the sync `syncId` its nodes of `nodes` (Notion's or Google Drive's) read whose
- * counted write (`countedWrite`) failed for one of `failureCodes`, a reason that may resolve itself (the Core down):
- * nothing the Core accepted stands in its place, and nothing is on its way. How many went back.
+ * newest write, by version, failed for one of `failureCodes`, a reason that may resolve itself (the Core down, ADR-0159
+ * the plan's limit): nothing newer is on its way nor accepted. An older write the Core accepted does not hold it back
+ * (#1350): it is the text the update was to replace, and it stays in the search until the update lands. How many went
+ * back.
  */
 export async function requeueFailedWrites(
   tx: Tx,
@@ -455,7 +468,7 @@ export async function requeueFailedWrites(
     where workspace_id = ${key.workspaceId} and id in (
       select n.id from ${nodes} as n
       join ${connector} as c on c.workspace_id = n.workspace_id and c.id = n.connector_id
-      ${countedWrite}
+      ${newestWrite}
       where n.workspace_id = ${key.workspaceId} and n.connector_id = ${key.connectorId} and n.sync_id = ${key.syncId}
         and n.status = 'done' and w.status = 'failed' and w.failure_code in (${codes})
     )

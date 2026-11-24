@@ -235,6 +235,44 @@ it("the API's refusal names the file, and each file says how its text stands", a
   );
 });
 
+// fails if: a file left out of the search at the plan's limit reads as a failure to upload again, or an upload past
+// the storage limit is not said with what frees it (ADR-0159, #1350)
+it("a file past the plan's limit says it is not searchable, and an upload past it says how to free room", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-10-22T12:00:00.000Z"));
+  renderApp(
+    {
+      "/api/me": SIGNED_IN,
+      "/api/rooms": NO_ROOMS,
+      "/api/library/files": {
+        status: 200,
+        body: {
+          connectedBy: ANA,
+          connectedAt: "2026-10-03T12:00:00.000Z",
+          files: [file("roadmap.md", { status: "failed", textBytes: null, failureCode: "storage_limit_reached" })],
+        },
+      },
+      "POST /api/library/files": {
+        status: 402,
+        body: { type: "about:blank", title: "Storage limit reached", status: 402, code: "storage_limit_reached" },
+      },
+    },
+    "/library/connections/files",
+  );
+
+  const rows = await screen.findByRole("list", { name: "Files" });
+  expect(within(rows).getByRole("listitem")).toHaveTextContent(
+    "FailedNot searchable: this workspace reached its plan's limit of indexed knowledge.",
+  );
+
+  fireEvent.change(screen.getByLabelText("Choose files to upload"), {
+    target: { files: [fileOf("notes.md", 2_000)] },
+  });
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "notes.md wasn't uploaded: this workspace reached its plan's storage limit. Remove files or upgrade the plan.",
+  );
+});
+
 // fails if: holding files over the page does not say it, or dropped files skip the checks
 it("files held over the page turn the zone into Drop, and dropped files are checked as picked ones", async () => {
   const { api } = renderApp(

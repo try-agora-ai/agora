@@ -126,7 +126,9 @@ export function FilesPage({ client, failureText, onSignedOut, onBack, user, bann
               ? `${file.name} wasn't uploaded: its type or its text isn't supported. Upload ${TYPES_TEXT} files.`
               : result.code === "forbidden"
                 ? `${file.name} wasn't uploaded: only Owners upload files.`
-                : `${file.name} wasn't uploaded: the Library didn't answer. Try again in a few minutes.`;
+                : result.code === "storage_limit_reached"
+                  ? `${file.name} wasn't uploaded: this workspace reached its plan's storage limit. Remove files or upgrade the plan.`
+                  : `${file.name} wasn't uploaded: the Library didn't answer. Try again in a few minutes.`;
       setRefusals((shown) => [...shown, { id: crypto.randomUUID(), why }]);
     }
   }

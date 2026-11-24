@@ -20,7 +20,13 @@ export {
 } from "./model-usage.ts";
 export { changeWorkspacePlan, openBillingPortal, receivePaymentEvent, startPlanCheckout } from "./payments.ts";
 export { isPlanId, PLAN_CATALOG, PLANS } from "./plan-catalog.ts";
+export { allowsKnowledgeIndexing } from "./storage-limits.ts";
 export { startTrialIn, type TrialStarted } from "./trial.ts";
+export {
+  uploadAttachmentWithinPlan,
+  uploadCollectionFileWithinPlan,
+  uploadLibraryFileWithinPlan,
+} from "./uploads-within-plan.ts";
 export {
   admitRunIn,
   type BillingEnforcement,

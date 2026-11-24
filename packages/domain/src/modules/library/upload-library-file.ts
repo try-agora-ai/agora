@@ -8,7 +8,9 @@ import { ensureFilesConnection } from "./files-connection.ts";
 import { type LibraryFileView, withUploaders } from "./list-library-files.ts";
 
 type FileRefusal = { code: "file_too_large" } | { code: "file_type_not_supported" };
-type UploadError = { code: "forbidden" } | FileRefusal;
+/** ADR-0159 (#1350): the file would take the workspace past its plan's limit of files kept. */
+export type StorageRefusal = { code: "storage_limit_reached" };
+type UploadError = { code: "forbidden" } | FileRefusal | StorageRefusal;
 
 // The type of a file is told by its name: the browser's content type varies by system for the same file. Images, audio
 // and code are not among them (epic #2, D2).
@@ -60,13 +62,24 @@ export function acceptedKind(
 export async function uploadLibraryFile(
   deps: Pick<Deps, "db" | "clock" | "logger" | "libraryIndex" | "librarySources" | "libraryUpload">,
   auth: AuthContext,
-  input: { name: string; content: Uint8Array<ArrayBuffer> },
+  input: {
+    name: string;
+    content: Uint8Array<ArrayBuffer>;
+    /**
+     * ADR-0159 (#1350): whether the workspace's plan keeps `bytes` more of files; handed in by the billing module, which
+     * imports this module's tables and is not imported back.
+     */
+    allowsStorage?: (bytes: number) => Promise<boolean>;
+  },
 ): Promise<Result<LibraryFileView, UploadError>> {
   // A person who cannot send learns it before the file is looked at.
   if (!canManageLibrary(auth)) return err({ code: "forbidden" });
   const accepted = acceptedKind(deps, input);
   if (!accepted.ok) return accepted;
   const kind = accepted.value;
+  if (input.allowsStorage !== undefined && !(await input.allowsStorage(input.content.byteLength))) {
+    return err({ code: "storage_limit_reached" });
+  }
 
   const connection = await ensureFilesConnection(deps, auth);
   if (!connection.ok) return connection;

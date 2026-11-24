@@ -111,6 +111,19 @@ it("Notion is read at version 2026-03-11, about three calls a second, and the va
   );
 });
 
+// fails if: the API is asked without its address, or with another token than the one the API sends the Connectors
+// (ADR-0159, #1350)
+it("the API is asked about indexing only with its address, and with CONNECTORS_API_TOKEN", () => {
+  expect(loadConfig(required).agoraApi).toBeUndefined();
+  expect(loadConfig({ ...required, CONNECTORS_AGORA_API_URL: "http://localhost:3000" }).agoraApi).toEqual({
+    url: "http://localhost:3000",
+    token: "token-the-api-uses-on-the-connectors-0000",
+  });
+  expect(() => loadConfig({ ...required, CONNECTORS_AGORA_API_URL: "ftp://api" })).toThrow(
+    "Invalid environment: CONNECTORS_AGORA_API_URL is invalid",
+  );
+});
+
 // fails if: a synced connector's cycle or sweep runs at another pace than #252's defaults, or a sweep faster than the
 // cycle is taken
 it("a synced connector asks Notion what changed every 2 minutes and sweeps out what is gone every 10, both configurable", () => {

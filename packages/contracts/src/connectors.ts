@@ -296,6 +296,13 @@ const StorageUsageResponse = z.strictObject({
 });
 
 /** The requests and responses of the Connectors' internal HTTP API, by route. */
+/**
+ * ADR-0159 (#1350): the one call the Connectors make to the API, `GET /internal/connectors/workspaces/:workspace_id/
+ * indexing`, before a document goes to the Core: whether the workspace's plan lets it index more. Only the answer.
+ */
+const IndexingParam = z.strictObject({ workspace_id: CoreContract.WorkspaceId });
+const IndexingResponse = z.strictObject({ allowed: z.boolean() });
+
 export const ConnectorsContract = {
   FileKind,
   FileMetadata,
@@ -328,4 +335,6 @@ export const ConnectorsContract = {
   AttachmentContentResponse,
   StorageUsageRequest,
   StorageUsageResponse,
+  IndexingParam,
+  IndexingResponse,
 } as const;
