@@ -60,6 +60,8 @@ export const ProblemCode = z.enum([
   "draft_rewrite_unavailable",
   // #761: Metis could not answer now: no model of the workspace, or it failed or did not answer in time.
   "agent_assist_unavailable",
+  // #1338: the workspace is out of credits with the billing switch on: an assist of an editor is refused.
+  "out_of_credits",
   // #1043: a Room has one call at a time; and calls need a meeting bot configured.
   "call_in_progress",
   "calls_unavailable",

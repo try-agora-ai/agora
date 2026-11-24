@@ -3,7 +3,7 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
-import { usageEvent } from "./usage-event.schema.ts";
+import { type UsageSource, usageDebit, usageEvent } from "./usage-event.schema.ts";
 
 export type UsageEventRow = typeof usageEvent.$inferSelect;
 
@@ -83,4 +83,35 @@ export async function selectRunUsageProfile(
     )
     .groupBy(usageEvent.model)
     .orderBy(asc(usageEvent.model));
+}
+
+/**
+ * #1338: by source, the events since `since`, their cost, and the millicredits of their debits (applied or in shadow)
+ * less their refunds, matched by the event's key in the same workspace.
+ */
+export async function selectUsageBySource(
+  db: Db,
+  scope: WorkspaceScope,
+  since: Date,
+): Promise<Array<{ source: UsageSource; events: number; costMicroUsd: number; millicredits: number }>> {
+  const signed = sql`case when ${usageDebit.kind} = 'refund' then -${usageDebit.amountMillicredits} else ${usageDebit.amountMillicredits} end`;
+  const credits = db
+    .select({ usageKey: usageDebit.usageKey, millicredits: sql<number>`sum(${signed})`.as("millicredits") })
+    .from(usageDebit)
+    .where(inWorkspace(usageDebit.workspaceId, scope))
+    .groupBy(usageDebit.usageKey)
+    .as("credits");
+  return db
+    .select({
+      source: usageEvent.source,
+      events: sql<number>`count(*)::integer`,
+      // bigint sums come back as text through pg; a workspace's spend fits a double exactly.
+      costMicroUsd: sql<number>`coalesce(sum(${usageEvent.costMicroUsd}), 0)::double precision`,
+      millicredits: sql<number>`coalesce(sum(${credits.millicredits}), 0)::double precision`,
+    })
+    .from(usageEvent)
+    .leftJoin(credits, eq(credits.usageKey, usageEvent.idempotencyKey))
+    .where(and(inWorkspace(usageEvent.workspaceId, scope), gte(usageEvent.occurredAt, since)))
+    .groupBy(usageEvent.source)
+    .orderBy(asc(usageEvent.source));
 }

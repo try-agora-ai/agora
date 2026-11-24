@@ -18,7 +18,14 @@ import { workspace, workspaceMember } from "../identity/index.ts";
 import { room } from "../rooms/index.ts";
 
 /**
- * #1321 (ADR-0148): one use that costs, as it happened: today each call to the model of a Run. Only inserted: a trigger
+ * #1338: what used. `run`, a call to the model of a Run (ADR-0148); the others, a call to the model outside a Run: the
+ * Room memory's maintenance, a turn judge, a call's notes, the Output Checker, an assist of an editor.
+ */
+export type UsageSource = "run" | "memory" | "turn_judge" | "call_notes" | "output_checker" | "assist";
+
+/**
+ * #1321 (ADR-0148): one use that costs, as it happened: each call to the model of a Run and, #1338, each one outside a
+ * Run. Only inserted: a trigger
  * refuses any update or delete, as on `audit_entry`; a correction is another row of the credit ledger (ADR-0146), never
  * this one changed. Ids, counts and prices only: never a word of the conversation (ADR-0014).
  *
@@ -30,12 +37,16 @@ export const usageEvent = pgTable(
   {
     id: uuid("id").primaryKey(),
     workspaceId: uuid("workspace_id").notNull(),
-    /** What used: `run`, a call to the model of a Run. The uses outside a Run come with their own slice (#1317). */
-    source: text("source").notNull(),
-    runId: uuid("run_id").notNull(),
-    agentId: uuid("agent_id").notNull(),
-    roomId: uuid("room_id").notNull(),
-    requestedBy: uuid("requested_by").notNull(),
+    /** What used (`UsageSource`). */
+    source: text("source").$type<UsageSource>().notNull(),
+    /**
+     * #1338: the four are set on a use of a Run (`usage_event_run_shape_check`); outside one, what the use has: the
+     * Output Checker its Run, the memory its Room, an assist the person who asked.
+     */
+    runId: uuid("run_id"),
+    agentId: uuid("agent_id"),
+    roomId: uuid("room_id"),
+    requestedBy: uuid("requested_by"),
     model: text("model").notNull(),
     /** The tokens the provider charged at the input price, the cached ones not included. */
     inputTokens: bigint("input_tokens", { mode: "number" }).notNull(),
@@ -61,15 +72,16 @@ export const usageEvent = pgTable(
      */
     usageKnown: boolean("usage_known").notNull(),
     /**
-     * `run_<id>:attempt:<attempt>:call:<n>`: the same call written twice, by a retried write or by two readers of a dead
+     * `run_<id>:attempt:<attempt>:call:<n>`, or #1338 `<source>:<subject>:attempt:<attempt>:call:<n>` outside a Run:
+     * the same call written twice, by a retried write or by two readers of a dead
      * worker's heartbeat, is one row. The database guarantees it.
      */
     idempotencyKey: text("idempotency_key").notNull(),
     /** Set from deps.clock, as the rest of the domain. */
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
-    /** #1321: the position of the call in its attempt, from 1. */
-    callIndex: integer("call_index").notNull(),
+    /** #1321: the position of the call in its attempt, from 1; #1338, set on every call to a model. */
+    callIndex: integer("call_index"),
   },
   (table) => [
     uniqueIndex("usage_event_workspace_id_idempotency_key_key").on(table.workspaceId, table.idempotencyKey),
@@ -90,7 +102,14 @@ export const usageEvent = pgTable(
       columns: [table.workspaceId, table.requestedBy],
       foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
     }),
-    check("usage_event_source_check", sql`${table.source} in ('run')`),
+    check(
+      "usage_event_source_check",
+      sql`${table.source} in ('run', 'memory', 'turn_judge', 'call_notes', 'output_checker', 'assist')`,
+    ),
+    check(
+      "usage_event_run_shape_check",
+      sql`${table.source} <> 'run' or (${table.runId} is not null and ${table.agentId} is not null and ${table.roomId} is not null and ${table.requestedBy} is not null and ${table.callIndex} is not null)`,
+    ),
     check("usage_event_billing_path_check", sql`${table.billingPath} in ('api', 'subscription')`),
     check(
       "usage_event_counts_check",
@@ -127,7 +146,8 @@ export const usageDebit = pgTable(
     kind: text("kind").$type<"debit" | "refund">().notNull(),
     /** The usage event's key (ADR-0148), also the key of the ledger's movement when applied. */
     usageKey: text("usage_key").notNull(),
-    runId: uuid("run_id").notNull(),
+    /** #1338: empty for a use outside a Run. */
+    runId: uuid("run_id"),
     /** The credits the use costs, in millicredits, rounded up once (ADR-0146); zero for a call by the subscription. */
     amountMillicredits: bigint("amount_millicredits", { mode: "number" }).notNull(),
     applied: boolean("applied").notNull(),

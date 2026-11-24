@@ -1,8 +1,10 @@
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
+import { uuidv7 } from "../../platform/ids.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { findAgentDescriptions, findAgentSummaries } from "../agents/index.ts";
+import { judgeWithCredits, recordModelUsage } from "../billing/index.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { decideTurn } from "../participation/index.ts";
 import {
@@ -19,7 +21,7 @@ import { type CallAgentRecord, findCall, listCallAgents, setCallAgentGate } from
 
 type TurnDeps = Pick<
   Deps,
-  "db" | "redis" | "clock" | "logger" | "runLauncher" | "messageAttachments" | "calls" | "turnJudge"
+  "db" | "redis" | "clock" | "logger" | "runLauncher" | "messageAttachments" | "calls" | "turnJudge" | "billing"
 >;
 
 /**
@@ -50,7 +52,15 @@ const JUDGE_TIMEOUT_MS = 3_000;
  */
 export async function takeCallTurn(
   deps: TurnDeps,
-  input: { workspaceId: string; callId: string; seq: number | null; mayStart: boolean; people?: string[] },
+  input: {
+    workspaceId: string;
+    callId: string;
+    seq: number | null;
+    mayStart: boolean;
+    people?: string[];
+    /** #1338: the Temporal attempt of the step, the key of the judge's usage event; a fresh id without one. */
+    attempt?: string;
+  },
 ): Promise<CallTurn> {
   const scope: WorkspaceScope = { workspaceId: input.workspaceId };
   const listen: CallTurn = { kind: "listen", questionPending: false };
@@ -94,8 +104,10 @@ export async function takeCallTurn(
   );
   const states = Object.fromEntries(agents.map((one) => [one.agentId, one.gate]));
   const facts = await findRoomTurnFacts(deps.db, scope, found.roomId);
+  // #1338: out of credits, the judge pauses: an open line stays between the people until credits come in.
+  const judge = await judgeWithCredits(deps, scope, deps.turnJudge);
   const decision = await decideTurn(
-    deps.turnJudge,
+    judge,
     {
       workspaceId: scope.workspaceId,
       roomId: found.roomId,
@@ -120,6 +132,19 @@ export async function takeCallTurn(
   if (!decision.ok) {
     deps.logger.warn("call turn refused", { callId: toPublicId("call", found.id), code: decision.error.code });
     return listen;
+  }
+  const { usage, model } = decision.value;
+  if (usage !== undefined && model !== undefined) {
+    await recordModelUsage(deps, scope, {
+      source: "turn_judge",
+      subject: toPublicId("call", found.id),
+      attempt: input.attempt ?? uuidv7(deps.clock.now()),
+      call: 1,
+      model,
+      usage,
+      roomId: found.roomId,
+      requestedBy: auth.userId,
+    });
   }
 
   // One agent speaks at a time in a call: called by name first, then the one already talking, then the first brought.

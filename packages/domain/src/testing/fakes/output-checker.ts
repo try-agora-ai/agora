@@ -15,6 +15,7 @@ type Step =
 
 /** The classifier faked: answers as scripted, keeps what it received, and fails loudly on an unscripted call. */
 export class FakeOutputChecker implements OutputChecker {
+  readonly model = "fake-output-checker";
   /** What each call received. */
   readonly calls: OutputCheckInput[] = [];
   private readonly steps: Step[] = [];

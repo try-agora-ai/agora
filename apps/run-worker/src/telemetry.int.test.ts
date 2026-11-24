@@ -1021,7 +1021,7 @@ it("the Output Checker's verdict leaves a span, a log line and a count, never th
   const worker = await startWorker({
     CORE_URL: core.url,
     CORE_RUN_WORKER_TOKEN: CORE_TOKEN,
-    OUTPUT_CHECKER_MODEL: "gpt-6-luna-mini",
+    OUTPUT_CHECKER_MODEL: "gpt-6-luna",
   });
 
   expect(await mention(`@Atlas ${message}`)).toBe(201);
@@ -1057,7 +1057,7 @@ it("the Output Checker's verdict leaves a span, a log line and a count, never th
   // because they were kept out of it.
   const checked = openai.requests.at(-1);
   expect(checked?.authorization).toBe("Bearer test-key");
-  expect(checked?.body).toMatchObject({ model: "gpt-6-luna-mini" });
+  expect(checked?.body).toMatchObject({ model: "gpt-6-luna" });
   expect(JSON.stringify(checked?.body)).toContain(reply);
   expect(JSON.stringify(checked?.body)).toContain("zzcanary-chunk-text");
   expect(

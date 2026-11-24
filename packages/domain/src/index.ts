@@ -71,9 +71,11 @@ export {
   PLAN_CATALOG,
   PLANS,
   receivePaymentEvent,
+  recordAssistUsage,
   runUsageProfile,
   setWorkspacePlan,
   startPlanCheckout,
+  usageCostBySource,
 } from "./modules/billing/index.ts";
 export {
   type CallListing,
@@ -267,6 +269,7 @@ export {
   assistAgent,
   assistSkill,
   declineCreationProposal,
+  rewriteDraftWithCredits,
   writeAgentAssist,
 } from "./modules/metis/index.ts";
 export {

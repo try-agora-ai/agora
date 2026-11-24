@@ -3,6 +3,7 @@ import {
   type MeetingNotesWriter,
   MeetingNotesWriterError,
 } from "../../ports/meeting-notes-writer.ts";
+import { assertPriced, usageOfResponse } from "./openai-usage.ts";
 
 // #1043: the notes of a call on an OpenAI model, over HTTP on the Responses API with a strict structured output: no
 // SDK, so no dependency. Nothing is kept at OpenAI (`store: false`), and an error carries no content (ADR-0014).
@@ -90,6 +91,7 @@ export function createOpenAiMeetingNotesWriter(options: {
   baseUrl?: string | undefined;
   model: string;
 }): MeetingNotesWriter {
+  assertPriced(options.model);
   const url = `${options.baseUrl ?? OPENAI}/responses`;
   return {
     model: options.model,
@@ -115,12 +117,17 @@ export function createOpenAiMeetingNotesWriter(options: {
         await response.body?.cancel();
         throw new MeetingNotesWriterError(response.status);
       }
-      const text = outputText(await response.json().catch(() => null));
-      if (text === null) throw new MeetingNotesWriterError(null);
+      const body: unknown = await response.json().catch(() => null);
+      const text = outputText(body);
+      // #1338: the provider charged the call whatever its answer: a refused one still carries its usage.
+      const usage = usageOfResponse(body, options.model);
+      const refused = () => Object.assign(new MeetingNotesWriterError(null), { usage });
+      if (text === null) throw refused();
       try {
-        return toNotes(JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, "")));
+        const notes = toNotes(JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, "")));
+        return { ...notes, ...(usage && { usage }) };
       } catch {
-        throw new MeetingNotesWriterError(null);
+        throw refused();
       }
     },
   };

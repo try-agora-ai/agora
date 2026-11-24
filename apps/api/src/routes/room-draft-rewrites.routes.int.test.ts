@@ -7,6 +7,7 @@ import {
   RoomListResponse,
   WorkspaceResponse,
 } from "@agora/contracts";
+import { setWorkspacePlan } from "@agora/domain";
 import { joinWorkspace, makeTestDeps, signIn } from "@agora/domain/testing";
 import { recordMetricsInMemory } from "@agora/telemetry/testing/metrics";
 import { expect, it } from "vitest";
@@ -179,4 +180,52 @@ it("a body past the longest draft is refused as too large, and the longest draft
   expect(longest.status).toBe(200);
   expect([refused.code, refused.detail]).toEqual(["payload_too_large", "text: Shorten the message to rewrite it."]);
   expect(deps.draftRewriter.requests).toHaveLength(1);
+});
+
+// fails if: a workspace out of credits with the billing switch on still has a draft rewritten, or is told something else
+it("out of credits with the switch on, a rewrite is refused with out_of_credits and the model is not asked", async () => {
+  const deps = makeTestDeps({ billing: { enforcement: "on", runReserveMillicredits: 5_000 } });
+  const app = createApp(deps);
+  const { session, roomId, workspaceId } = await generalOf(app, deps, ada, "Acme");
+  await setWorkspacePlan(
+    deps,
+    { workspaceId: workspaceId.slice("workspace_".length) },
+    {
+      plan: "enterprise",
+      actor: "operator:test",
+    },
+  );
+
+  const refused = await expectJson(
+    await rewrite(app, session, roomId, { text: "we ship friday", style: "fix" }),
+    402,
+    Problem,
+  );
+
+  expect(refused.code).toBe("out_of_credits");
+  expect(deps.draftModel.calls).toEqual([]);
+});
+
+// fails if: a Room the person cannot see answers out_of_credits, which tells it exists, rather than 404 (#1338)
+it("out of credits, a Room of another workspace still answers 404", async () => {
+  const deps = makeTestDeps({ billing: { enforcement: "on", runReserveMillicredits: 5_000 } });
+  const app = createApp(deps);
+  const { session, workspaceId } = await generalOf(app, deps, ada, "Acme");
+  const other = await generalOf(app, deps, linus, "Globex");
+  await setWorkspacePlan(
+    deps,
+    { workspaceId: workspaceId.slice("workspace_".length) },
+    {
+      plan: "enterprise",
+      actor: "operator:test",
+    },
+  );
+
+  const refused = await expectJson(
+    await rewrite(app, session, other.roomId, { text: "we ship friday", style: "fix" }),
+    404,
+    Problem,
+  );
+
+  expect(refused.code).toBe("not_found");
 });

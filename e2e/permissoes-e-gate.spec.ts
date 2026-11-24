@@ -52,7 +52,7 @@ test.beforeAll(async () => {
   telemetry = await startOtlpReceiver();
   worker = await startRunWorker(modelUrl, {
     // The Output Checker on, in shadow, on the same provider as the agents (#302, ADR-0057).
-    OUTPUT_CHECKER_MODEL: "gpt-4.1-mini",
+    OUTPUT_CHECKER_MODEL: "gpt-4.1",
     OTEL_EXPORTER_OTLP_ENDPOINT: telemetry.endpoint,
     OTEL_SERVICE_NAME: "agora-run-worker",
     OTEL_BSP_SCHEDULE_DELAY: "200",

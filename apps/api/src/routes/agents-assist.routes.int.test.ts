@@ -7,7 +7,7 @@ import {
   ToolResponse,
   WorkspaceResponse,
 } from "@agora/contracts";
-import { createMcpToolServer } from "@agora/domain";
+import { createMcpToolServer, setWorkspacePlan } from "@agora/domain";
 import { joinWorkspace, makeTestDeps, signIn, startFakeLinearMcpServer } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
@@ -271,4 +271,24 @@ it("the asks of the agent's and the Skill's editors count together: the 11th of 
   expect((await expectJson(refused.clone(), 429, Problem)).code).toBe("rate_limited");
   expect(Number(refused.headers.get("retry-after"))).toBeGreaterThan(0);
   expect(deps.metisModel.calls).toHaveLength(10);
+});
+
+// fails if: a workspace out of credits with the billing switch on still has Metis answer, or is told something else
+it("out of credits with the switch on, Metis is refused with out_of_credits and the model is not asked", async () => {
+  const deps = makeTestDeps({ billing: { enforcement: "on", runReserveMillicredits: 5_000 } });
+  const app = createApp(deps);
+  const { session, workspaceId } = await ownerOf(app, deps);
+  await setWorkspacePlan(
+    deps,
+    { workspaceId: workspaceId.slice("workspace_".length) },
+    {
+      plan: "enterprise",
+      actor: "operator:test",
+    },
+  );
+
+  const refused = await expectJson(await postJson(app, session, "/agents/assist", asking), 402, Problem);
+
+  expect(refused.code).toBe("out_of_credits");
+  expect(deps.agentAssistant.requests).toEqual([]);
 });

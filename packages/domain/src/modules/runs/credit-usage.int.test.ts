@@ -7,6 +7,7 @@ import { editAgent } from "../agents/index.ts";
 import {
   debitRunCall,
   findCreditBalance,
+  recordModelUsage,
   recordRunCallUsage,
   settleRunCredits,
   setWorkspacePlan,
@@ -179,4 +180,39 @@ it("Usage names to a Manager only the agents they see, and to the Owner all of t
   const granted = await grantAccess(deps, owner, { collectionId: people.value.id, userId: manager.userId });
   if (!granted.ok) throw new Error(granted.error.code);
   expect(await names(manager)).toEqual(["Atlas"]);
+});
+
+// fails if: a use outside a Run without an agent or a person (#1338: the Room memory) is left out of the total and its
+// source, or shows as an agent or a person with no id
+it("a use of the Room memory counts in the total and its source, never as an agent or a person", async () => {
+  const { deps, at } = depsAt("2026-03-10T15:00:00.000Z");
+  const { owner, roomId } = await workspaceWithRun(deps, ada);
+  at("2026-03-10T15:00:00.000Z");
+
+  await recordModelUsage(deps, owner, {
+    source: "memory",
+    subject: `room_${roomId}`,
+    attempt: "wf-1:act-1:1",
+    call: 1,
+    model: "gpt-6-luna",
+    roomId,
+    usage: {
+      inputTokens: 1000,
+      outputTokens: 100,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      totalTokens: 1100,
+      costUsd: 0.001,
+      billingPath: "api",
+      priceVersion: "2026-11-24",
+    },
+  });
+
+  const usage = await creditUsage(deps, owner);
+  expect({ total: usage.total, sources: usage.sources, agents: usage.agents, people: usage.people }).toEqual({
+    total: { count: 1, millicredits: 300 },
+    sources: [{ source: "memory", count: 1, millicredits: 300 }],
+    agents: [],
+    people: [],
+  });
 });

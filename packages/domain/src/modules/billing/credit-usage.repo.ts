@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, lt, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNotNull, lt, type SQL, sql } from "drizzle-orm";
 import { alias, type PgColumn } from "drizzle-orm/pg-core";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
@@ -28,6 +28,7 @@ function eventsOf<Columns extends Record<string, SQL.Aliased | SQL | PgColumn>>(
   scope: WorkspaceScope,
   period: CreditPeriod,
   columns: Columns,
+  only?: SQL,
 ) {
   return db
     .select({ ...columns, ...creditSum })
@@ -53,6 +54,7 @@ function eventsOf<Columns extends Record<string, SQL.Aliased | SQL | PgColumn>>(
         inWorkspace(usageEvent.workspaceId, scope),
         gte(usageEvent.occurredAt, period.from),
         lt(usageEvent.occurredAt, period.to),
+        only,
       ),
     );
 }
@@ -74,11 +76,13 @@ export async function sumCreditUsage(
     eventsOf(db, scope, period, { costMicroUsd: cost }),
     // By position: the time zone is a parameter, and two placeholders would not be the same expression to Postgres.
     eventsOf(db, scope, period, { day }).groupBy(sql`1`).orderBy(sql`1`),
-    eventsOf(db, scope, period, { agentId: usageEvent.agentId })
+    // #1338: a use outside a Run may have no agent (the memory, an assist) or no person (the memory): it counts in the
+    // total, the days and its source, not among the agents or the people.
+    eventsOf(db, scope, period, { agentId: sql<string>`${usageEvent.agentId}` }, isNotNull(usageEvent.agentId))
       .groupBy(usageEvent.agentId)
       .orderBy(desc(creditSum.millicredits), desc(creditSum.count), usageEvent.agentId)
       .limit(top),
-    eventsOf(db, scope, period, { userId: usageEvent.requestedBy })
+    eventsOf(db, scope, period, { userId: sql<string>`${usageEvent.requestedBy}` }, isNotNull(usageEvent.requestedBy))
       .groupBy(usageEvent.requestedBy)
       .orderBy(desc(creditSum.millicredits), desc(creditSum.count), usageEvent.requestedBy)
       .limit(top),

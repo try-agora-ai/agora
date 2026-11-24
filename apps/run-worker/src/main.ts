@@ -39,6 +39,7 @@ import {
   primeFailedRunCounts,
   recordCreditEntries,
   recordPlanTransition,
+  recordUsageEvent,
   shutdownTelemetry,
   traceFields,
   traceHeaders,
@@ -90,7 +91,11 @@ const deps = {
   clock: systemClock,
   logger,
   // ADR-0151: the switch of credits, for the admission of a Routine's Run and the check before each call.
-  billing: config.billingEnforcement,
+  billing: {
+    ...config.billingEnforcement,
+    // #1338: the counter of usage events by source, for the calls to the model outside a Run.
+    onUsageEvent: (source: Parameters<typeof recordUsageEvent>[0]) => recordUsageEvent(source, true),
+  },
   agentRuntime: createAgentRuntime(config),
   memoryMaintenanceModel: config.memoryMaintenanceModel,
   // #250: the agent's search in the Room's Collections; #332: in the run's trace, with its id.

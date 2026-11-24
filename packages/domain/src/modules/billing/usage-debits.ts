@@ -4,6 +4,7 @@ import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
+import type { BillingPath } from "../../ports/agent-runtime.ts";
 import { findCreditEntries, listCreditGrants, readCreditBalance, readWorkspacePlan } from "./billing.repo.ts";
 import {
   availableCreditsIn,
@@ -14,7 +15,7 @@ import {
   reserveCreditsIn,
 } from "./credit-ledger.ts";
 import { insertUsageDebit, selectRunUsageDebits } from "./usage-debit.repo.ts";
-import type { UsageDebitReason } from "./usage-event.schema.ts";
+import type { UsageDebitReason, UsageSource } from "./usage-event.schema.ts";
 import { type RunCallUsage, runCallKey } from "./usage-events.ts";
 
 // ADR-0151: each usage event of a Run with known usage becomes a debit in credits, once, keyed as the event is; with
@@ -22,8 +23,17 @@ import { type RunCallUsage, runCallKey } from "./usage-events.ts";
 // `on`, a Run is admitted only with a reservation, stops before a call when the credits are gone, and gives back its
 // reservation at its end; a Run that failed because of the provider gets its debits back.
 
-/** #1332 (ADR-0151): the switch, and what a Run holds from its admission to its end. */
-export type BillingEnforcement = { enforcement: "off" | "on"; runReserveMillicredits: number };
+/**
+ * #1332 (ADR-0151): the switch, and what a Run holds from its admission to its end. #1338: the multiplier of text uses
+ * in force for the calls to the model outside a Run, 3 when left out (ADR-0145), and what counts each usage event
+ * recorded by its source (the counter lives in the app, as the domain imports no telemetry).
+ */
+export type BillingEnforcement = {
+  enforcement: "off" | "on";
+  runReserveMillicredits: number;
+  multiplier?: number | undefined;
+  onUsageEvent?: ((source: UsageSource) => void) | undefined;
+};
 
 type DebitDeps = Pick<Deps, "db" | "clock" | "logger" | "billing">;
 
@@ -65,7 +75,33 @@ export async function debitRunCall(
   input: RunCallUsage,
 ): Promise<{ available: number | null }> {
   const { usage } = input;
-  const usageKey = runCallKey(input.runId, input.attempt, input.call);
+  return debitUsage(deps, scope, {
+    usageKey: runCallKey(input.runId, input.attempt, input.call),
+    runId: input.runId,
+    multiplier: input.multiplier,
+    usage: usage.known
+      ? { known: true, costMicroUsd: usage.costMicroUsd, billingPath: usage.billingPath }
+      : { known: false },
+    log: { runId: toPublicId("run", input.runId), call: input.call },
+  });
+}
+
+/**
+ * ADR-0151, #1338: the debit of one usage event, by its key, by the same rule for a call of a Run and for one outside a
+ * Run. `log`, the ids the log line names the use by (ADR-0014: ids only).
+ */
+export async function debitUsage(
+  deps: DebitDeps,
+  scope: WorkspaceScope,
+  input: {
+    usageKey: string;
+    runId: string | null;
+    multiplier: number;
+    usage: { known: true; costMicroUsd: number; billingPath: BillingPath | undefined } | { known: false };
+    log: Record<string, string | number>;
+  },
+): Promise<{ available: number | null }> {
+  const { usage, usageKey } = input;
   const billable = usage.known && usage.billingPath !== "subscription";
   const amount = billable ? creditsOf(usage.costMicroUsd, input.multiplier) : 0;
   const now = deps.clock.now();
@@ -102,13 +138,23 @@ export async function debitRunCall(
   });
   // ADR-0014: ids and amounts only. The source of the counter of debits by outcome.
   deps.logger.info("usage debit recorded", {
-    runId: toPublicId("run", input.runId),
-    call: input.call,
+    ...input.log,
     applied: stored.applied,
     reason: stored.reason,
     amountMillicredits: stored.amountMillicredits,
   });
   return { available };
+}
+
+/**
+ * #1338: whether the workspace may still spend on a call to the model outside a Run: always in shadow (the switch off,
+ * the `internal` plan); otherwise only with spendable credits left. Out of them, the memory, the judges and the notes
+ * pause, and an assist is refused.
+ */
+export async function hasModelCredits(deps: Pick<Deps, "db" | "billing">, scope: WorkspaceScope): Promise<boolean> {
+  if ((await shadowReason(deps, deps.db, scope)) !== null) return true;
+  const balance = await readCreditBalance(deps.db, scope);
+  return (balance?.availableMillicredits ?? 0) > 0;
 }
 
 /**

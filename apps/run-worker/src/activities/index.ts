@@ -402,6 +402,8 @@ export function createActivities(deps: ActivityDeps, settings: RunSettings) {
           ...posted,
           timeoutMs: outputCheck.timeoutMs,
           lastAttempt: context.info.attempt >= OUTPUT_CHECK_ATTEMPTS,
+          // #1338: the check's attempt keys its usage event.
+          attempt: attemptOf(context),
         });
         if (!result.ok) throw ApplicationFailure.nonRetryable("The run was not found", result.error.code);
         return result.value;

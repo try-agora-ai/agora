@@ -27,8 +27,11 @@ export type FakeOpenAiAnswer =
    * that cites what the agent's search found, whose refs the server draws.
    */
   | { kind: "citing_reply"; text: string; usage: { input: number; output: number } }
-  /** #302: a whole response, not streamed, whose text is `text`: a structured output is the JSON of its object. */
-  | { kind: "json"; text: string }
+  /**
+   * #302: a whole response, not streamed, whose text is `text`: a structured output is the JSON of its object. #1338:
+   * `usage` as in `reply`; left out, 100 tokens in and 10 out.
+   */
+  | { kind: "json"; text: string; usage?: { input: number; output: number; cached?: number; reasoning?: number } }
   /** #302: a whole response in which the model refuses, with no text. */
   | { kind: "refusal" }
   /** #302: never answers; the caller has to abort. */
@@ -56,6 +59,19 @@ export type FakeOpenAiAnswer =
       why: Record<string, unknown>;
       usage: { input: number; output: number };
     };
+
+/** The `usage` of a whole response, as OpenAI counts it: the cached tokens inside the input, the reasoning in the output. */
+function responseUsage(usage: { input: number; output: number; cached?: number; reasoning?: number } | undefined) {
+  if (usage === undefined) return { input_tokens: 100, output_tokens: 10, total_tokens: 110 };
+  const cached = usage.cached ?? 0;
+  return {
+    input_tokens: usage.input + cached,
+    input_tokens_details: { cached_tokens: cached },
+    output_tokens: usage.output,
+    output_tokens_details: { reasoning_tokens: usage.reasoning ?? 0 },
+    total_tokens: usage.input + cached + usage.output,
+  };
+}
 
 type ReceivedRequest = { path: string; authorization: string | undefined; body: unknown };
 
@@ -169,7 +185,7 @@ export class FakeOpenAiResponses {
           object: "response",
           status: "completed",
           output: [{ id: "msg_fake", type: "message", role: "assistant", status: "completed", content: [content] }],
-          usage: { input_tokens: 100, output_tokens: 10, total_tokens: 110 },
+          usage: responseUsage(answer.kind === "json" ? answer.usage : undefined),
         }),
       );
       return;

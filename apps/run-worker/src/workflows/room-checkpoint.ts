@@ -34,15 +34,24 @@ export async function roomCheckpoint(input: CheckpointRequest): Promise<void> {
         await sleep(Math.min(work.delayMs, 60_000));
       } else {
         let cursor = work.maintenanceThroughSeq;
+        // #1338: out of credits, a step stops before its next call to the model; the next inspection waits for them.
+        // No `patched()`: a history from before this answer never holds `out_of_credits`, so it replays unchanged.
+        let paused = false;
         do {
           const throughSeq = Math.min(cursor + 500, work.throughSeq);
           const maintained = await maintainRoomMemory({ ...input, throughSeq });
           if (maintained.status === "room_not_found" || maintained.status === "room_archived") return;
+          if (maintained.status === "out_of_credits") {
+            paused = true;
+            break;
+          }
           if (maintained.status === "memory_off") break;
           cursor = throughSeq;
         } while (cursor < work.throughSeq);
-        const published = await publishRoomCheckpoint({ ...input, throughSeq: work.throughSeq });
-        if (published.status !== "published") return;
+        if (!paused) {
+          const published = await publishRoomCheckpoint({ ...input, throughSeq: work.throughSeq });
+          if (published.status !== "published" && published.status !== "out_of_credits") return;
+        }
       }
     } catch (error) {
       if (isCancellation(error) || !(error instanceof ActivityFailure)) throw error;

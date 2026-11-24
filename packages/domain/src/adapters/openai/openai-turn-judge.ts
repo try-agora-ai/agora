@@ -1,5 +1,6 @@
 import { type TurnJudge, TurnJudgeError, type TurnJudgement, type TurnJudgeReason } from "../../ports/turn-judge.ts";
 import { contentOf, field, parse } from "./openai-structured-output.ts";
+import { assertPriced, usageOfResponse } from "./openai-usage.ts";
 
 // #1328: the TurnJudge on an OpenAI model, over HTTP on the Responses API with a strict structured output: no SDK, so no
 // dependency. One judge for the chat and for the call (ADR-0117, revised).
@@ -75,6 +76,7 @@ const JUDGEMENT_FORMAT = {
 
 /** The TurnJudge on OpenAI's `model`. */
 export function createOpenAiTurnJudge(options: OpenAiTurnJudgeOptions): TurnJudge {
+  assertPriced(options.model);
   const url = `${options.baseUrl ?? OPENAI}/responses`;
   return {
     model: options.model,
@@ -111,10 +113,20 @@ export function createOpenAiTurnJudge(options: OpenAiTurnJudgeOptions): TurnJudg
       } catch {
         throw new TurnJudgeError("The judge's call failed without an HTTP status");
       }
-      return judgementOf(
-        body,
-        input.agents.map((agent) => agent.name),
-      );
+      // #1338: the provider charged the call whatever its answer: a refused one still carries its usage.
+      const usage = usageOfResponse(body, options.model);
+      try {
+        return {
+          ...judgementOf(
+            body,
+            input.agents.map((agent) => agent.name),
+          ),
+          ...(usage && { usage }),
+        };
+      } catch (error) {
+        if (error instanceof TurnJudgeError) error.usage = usage;
+        throw error;
+      }
     },
   };
 }

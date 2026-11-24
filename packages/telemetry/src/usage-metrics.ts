@@ -1,8 +1,14 @@
 import { metrics } from "@opentelemetry/api";
 import { ATTR_AGORA_USAGE_KNOWN, ATTR_AGORA_USAGE_SOURCE, METRIC_BILLING_USAGE_EVENTS } from "./names.ts";
 
-/** #1321 (ADR-0148): one usage event recorded, by what used and whether its usage is known. */
-export function recordUsageEvent(source: "run", usageKnown: boolean): void {
+/**
+ * #1321 (ADR-0148): one usage event recorded, by what used and whether its usage is known; #1338, the calls to the model
+ * outside a Run too.
+ */
+export function recordUsageEvent(
+  source: "run" | "memory" | "turn_judge" | "call_notes" | "output_checker" | "assist",
+  usageKnown: boolean,
+): void {
   metrics
     .getMeter("@agora/telemetry")
     .createCounter(METRIC_BILLING_USAGE_EVENTS, { unit: "{event}" })

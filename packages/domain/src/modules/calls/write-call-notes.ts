@@ -1,11 +1,18 @@
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
+import { uuidv7 } from "../../platform/ids.ts";
 import { errorFields } from "../../platform/logger.ts";
+import type { AgentUsage } from "../../ports/agent-runtime.ts";
+import { MeetingNotesWriterError } from "../../ports/meeting-notes-writer.ts";
+import { hasModelCredits, recordModelUsage } from "../billing/index.ts";
 import { findPeopleNames } from "../identity/index.ts";
 import { listActiveMemberIds, listCallUtterances } from "../rooms/index.ts";
 import { starterOf } from "./call-view.ts";
 import { findCall, findCallNotes, saveCallNotes } from "./calls.repo.ts";
+
+/** #1338: how long the call's workflow waits before it asks again for notes paused out of credits. */
+const NOTES_CREDIT_RETRY_MS = 15 * 60_000;
 
 /** The most lines sent to the notes writer: the end of a very long call matters most, and the rest still has its page. */
 const MOST_LINES = 1500;
@@ -16,9 +23,14 @@ const MOST_LINES = 1500;
  * configured, has none; a writer that fails leaves the call without notes, and the agent's summary in the Room stands.
  */
 export async function writeCallNotes(
-  deps: Pick<Deps, "db" | "logger" | "calls">,
-  input: { workspaceId: string; callId: string },
-): Promise<{ status: "written" | "already" | "skipped" }> {
+  deps: Pick<Deps, "db" | "clock" | "logger" | "calls" | "billing">,
+  input: {
+    workspaceId: string;
+    callId: string;
+    /** #1338: the Temporal attempt of the step, the key of the notes' usage event; a fresh id without one. */
+    attempt?: string;
+  },
+): Promise<{ status: "written" | "already" | "skipped" } | { status: "out_of_credits"; retryInMs: number }> {
   const scope: WorkspaceScope = { workspaceId: input.workspaceId };
   const writer = deps.calls?.notesWriter;
   const found = await findCall(deps.db, scope, input.callId);
@@ -32,8 +44,27 @@ export async function writeCallNotes(
   const names = await findPeopleNames(deps.db, auth, memberIds);
   const speakers = utterances.map((line) => line.payload.speaker.name);
   const ids = { callId: toPublicId("call", found.id) };
+  // #1338: out of credits with the switch on, the notes wait: the call's workflow asks again later.
+  if (!(await hasModelCredits(deps, scope))) {
+    deps.logger.info("call notes paused", { ...ids, reason: "out_of_credits" });
+    return { status: "out_of_credits", retryInMs: NOTES_CREDIT_RETRY_MS };
+  }
+  const record = async (usage: AgentUsage | undefined) => {
+    if (usage === undefined) return;
+    await recordModelUsage(deps, scope, {
+      source: "call_notes",
+      subject: ids.callId,
+      attempt: input.attempt ?? uuidv7(deps.clock.now()),
+      call: 1,
+      model: writer.model,
+      usage,
+      roomId: found.roomId,
+      requestedBy: auth.userId,
+    });
+  };
+  let written: Awaited<ReturnType<typeof writer.write>>;
   try {
-    const notes = await writer.write(
+    written = await writer.write(
       {
         lines: utterances
           .slice(-MOST_LINES)
@@ -42,6 +73,15 @@ export async function writeCallNotes(
       },
       { signal: AbortSignal.timeout(90_000) },
     );
+  } catch (error) {
+    // #1338: a refused answer was still charged: its usage is recorded all the same.
+    if (error instanceof MeetingNotesWriterError) await record(error.usage);
+    deps.logger.warn("call notes not written", { ...ids, ...errorFields(error) });
+    return { status: "skipped" };
+  }
+  const { usage, ...notes } = written;
+  await record(usage);
+  try {
     const saved = await saveCallNotes(deps.db, scope, found.id, notes);
     deps.logger.info("call notes written", {
       ...ids,
