@@ -79,3 +79,22 @@ test("the rules alone never answer where the key wants silence", async () => {
     [],
   );
 });
+
+// fails if: a case of a Room in "only when called" (#1354) is played as a natural Room
+test("plays a case in its Room's mode", async () => {
+  const judge = { model: "eager", judge: async () => ({ agents: ["Atlas"], reason: "to_the_group" }) };
+  const base = {
+    id: "x",
+    category: "to_group",
+    channel: "text",
+    people: ["Ana", "Bruno"],
+    agents: ["Atlas"],
+    history: [],
+    line: ["Ana", "does anyone know the launch date?"],
+  };
+  const [natural, calledOnly] = await playCases(
+    [base, { ...base, id: "y", mode: "called_only" }],
+    unifiedDecider(judge),
+  );
+  assert.deepEqual([natural?.score.fp, calledOnly?.score.fp], [1, 0]);
+});

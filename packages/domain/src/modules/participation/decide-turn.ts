@@ -1,7 +1,7 @@
 import { err, ok, type Result } from "../../platform/result.ts";
 import type { AgentUsage } from "../../ports/agent-runtime.ts";
 import { type TurnJudge, TurnJudgeError, type TurnJudgement, type TurnJudgeReason } from "../../ports/turn-judge.ts";
-import { asksToBeQuiet, callsByName, isAcknowledgement, isQuestion, namesJoined } from "./addressing.ts";
+import { asksToBeQuiet, callsByName, isAcknowledgement, isQuestion, namesJoined, saysName } from "./addressing.ts";
 import { type AgentGateState, EMPTY_GATE_STATE } from "./gate-state.ts";
 import { type Line, refuseSnapshot, type SnapshotRefusal } from "./snapshot.ts";
 
@@ -91,7 +91,14 @@ const CALLED: ReadonlySet<TurnReason> = new Set(["addressed", "one_to_one"]);
 /** How many of the last lines the judge reads; older ones are the Room memory's job. */
 const JUDGE_LINES = 10;
 
-type Pending = { kind: "judge"; mustAnswer: boolean; candidates: Agent[]; reasonIfChosen?: TurnReason };
+type Pending = {
+  kind: "judge";
+  mustAnswer: boolean;
+  candidates: Agent[];
+  reasonIfChosen?: TurnReason;
+  /** #1354: "only when called", the candidates' names said: a candidate answers only if the line is to it. */
+  calledOnly?: true;
+};
 
 /** The rules' outcome: the agents that answer and why, or a line only the judge can decide. */
 type RulesOutcome =
@@ -135,7 +142,13 @@ function decideTurnByRules(input: TurnInput): Result<RulesOutcome, SnapshotRefus
   if (named.length === 0 && others.some((name) => callsByName(line.text, name))) {
     return final([], "addressed_to_someone_else");
   }
-  if (input.mode === "called_only") return final([], "called_only");
+  if (input.mode === "called_only") {
+    // #1354 (founder's decision, 2026-11-24): the name said and the judge reading the line as to that agent is a call,
+    // with no new rule of words: captions drop the pause after a name ("atlas faz um resumo").
+    const said = thanks ? [] : input.agents.filter((agent) => saysName(line.text, agent.name));
+    if (said.length === 0) return final([], "called_only");
+    return ok({ kind: "judge", mustAnswer: false, candidates: said, reasonIfChosen: "addressed", calledOnly: true });
+  }
   const free = input.agents.filter((agent) => !silencedNow(agent));
   if (free.length === 0) return final([], "silenced");
 
@@ -183,6 +196,7 @@ export async function decideTurn(
 
   // Without a judge (none configured), a line the rules leave open stays between the people.
   if (judge === undefined) {
+    if (outcome.calledOnly) return ok({ ...settle(input, [], "called_only", "called_only"), via: "rules" });
     const chosen = outcome.mustAnswer ? outcome.candidates.slice(0, 1) : [];
     const reason = chosen.length > 0 ? (outcome.reasonIfChosen ?? "to_an_agent") : "between_people";
     return ok({ ...settle(input, chosen, reason, chosen.length > 0 ? "floor_taken" : reason), via: "rules" });
@@ -210,6 +224,15 @@ export async function decideTurn(
   if (judged === "failed") {
     const failed = { ...settle(input, [], "judge_failed", "judge_failed"), ...via };
     return ok(refusedUsage === undefined ? failed : { ...failed, usage: refusedUsage });
+  }
+  if (outcome.calledOnly) {
+    // Only "to an agent" is a call; a line about the agent, or in its subject, keeps everyone out (#1354).
+    const called =
+      judged.reason === "to_an_agent"
+        ? judged.agents.flatMap((name) => outcome.candidates.filter((agent) => agent.name === name))
+        : [];
+    const decision = settle(input, called, "addressed", "called_only");
+    return ok({ ...decision, ...via, ...(judged.usage && { usage: judged.usage }) });
   }
   let chosen = judged.agents.flatMap((name) => outcome.candidates.filter((agent) => agent.name === name));
   // A judge that names no one where an agent must answer: the one of the candidates first brought.

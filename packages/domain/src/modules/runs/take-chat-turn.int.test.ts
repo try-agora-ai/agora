@@ -255,6 +255,18 @@ it("in a Room switched to 'called_only', still queues the run of an agent called
   expect(scene.judge.calls).toEqual([]);
 });
 
+// fails if: in "only when called", a request by name with no pause the judge says is to the agent gets no run (#1354)
+it("in a Room switched to 'called_only', queues the run of an agent named without a pause, as the judge reads it", async () => {
+  const scene = await chatWithTwoAgents(new FakeTurnJudge().willJudge({ agents: ["Nova"], reason: "to_an_agent" }));
+  await changeRoomTurnTaking(scene.deps, scene.owner, { roomId: scene.roomId, turnTaking: "called_only" });
+  const seq = await scene.say("Nova me manda o resumo da campanha", scene.person);
+  const launchedBefore = scene.deps.runLauncher.launched.length;
+
+  expect(await scene.turn(seq)).toEqual({ status: "decided", runs: 1 });
+  expect(scene.deps.runLauncher.launched.slice(launchedBefore).map(({ agentId }) => agentId)).toEqual([scene.nova]);
+  expect(scene.judge.calls).toHaveLength(1);
+});
+
 // #1338: the chat's judge is a usage event of the workspace, once per call, never with what was said.
 const CANARY = "canary-2b8e-churn";
 
