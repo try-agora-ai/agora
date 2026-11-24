@@ -690,7 +690,7 @@ docker run -d --name "$id-otlp-worker" --network "$id" --network-alias otlp-work
     req.on("end", () => {
       const body = Buffer.concat(chunks);
       if (req.url === "/v1/traces" && body.includes("RunWorkflow:agentRunWorkflow")) console.log("workflow span");
-      if (req.url === "/v1/traces" && body.includes("chat gpt-4.1-nano")) console.log("model span");
+      if (req.url === "/v1/traces" && body.includes("chat gpt-6-luna")) console.log("model span");
       res.writeHead(200).end();
     });
   }).listen(4318);' >/dev/null
@@ -720,7 +720,7 @@ insert into room (id, workspace_id, name, created_by, created_at, last_seq) valu
 insert into agent (id, workspace_id, name, current_version_id, created_by, created_at, status)
   values ('${ids[3]}', '${ids[1]}', 'Atlas', '${ids[4]}', '${ids[0]}', now(), 'active');
 insert into agent_version (id, workspace_id, agent_id, number, name, description, instructions, model, created_by, created_at)
-  values ('${ids[4]}', '${ids[1]}', '${ids[3]}', 1, 'Atlas', '', 'Answer with one word.', 'gpt-4.1-nano', '${ids[0]}', now());
+  values ('${ids[4]}', '${ids[1]}', '${ids[3]}', 1, 'Atlas', '', 'Answer with one word.', 'gpt-6-luna', '${ids[0]}', now());
 insert into room_agent (id, workspace_id, room_id, agent_id, added_by, created_at, status)
   values (gen_random_uuid(), '${ids[1]}', '${ids[2]}', '${ids[3]}', '${ids[0]}', now(), 'active');
 insert into room_event (id, workspace_id, room_id, seq, event_id, type, author_type, author_id, payload, created_at)
