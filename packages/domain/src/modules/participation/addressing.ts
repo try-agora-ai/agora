@@ -93,6 +93,29 @@ export function isQuestion(text: string): boolean {
   return QUESTION_STARTS.some((opening) => start === opening || start.startsWith(`${opening} `));
 }
 
+const GREETING_STARTS = [
+  "oi",
+  "ola",
+  "ei",
+  "e ai",
+  "salve",
+  "bom dia",
+  "boa tarde",
+  "boa noite",
+  "hey",
+  "hi",
+  "hello",
+  "good morning",
+  "good afternoon",
+  "good evening",
+];
+
+/** #1307: whether the line opens with a greeting; the caller has already ruled out one addressed to someone. */
+export function isGreeting(text: string): boolean {
+  const start = words(text).slice(0, 2).join(" ");
+  return GREETING_STARTS.some((opening) => start === opening || start.startsWith(`${opening} `));
+}
+
 /** Whether the line asks to be quiet, in Portuguese or English. */
 export function asksToBeQuiet(text: string): boolean {
   const plain = words(text).join(" ");
