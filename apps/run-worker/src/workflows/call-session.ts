@@ -63,11 +63,17 @@ async function session(start: CallSessionStart, carried: number[]): Promise<void
   /** The runs whose reply the bridge finished saying. */
   const said = new Set<string>();
   let ended = false;
-  /** Who the media server last had in the call; a tick has no line of its own and uses it too. */
-  let people: string[] | undefined;
+  /**
+   * #1307: who the media server had in the call with each line not yet taken, by seq; a line told without it (the media
+   * server did not answer) has none, and its turn counts who spoke. The first telling of a line wins: one told again
+   * carries a later reading, not that moment's.
+   */
+  const presence = new Map<number, string[] | undefined>();
+  /** Who was in the call with the newest line taken: a tick has no line of its own. */
+  let lastPeople: string[] | undefined;
   setHandler(lineSignal, (seq, inCall) => {
     pending.push(seq);
-    if (inCall !== undefined) people = inCall;
+    if (!taken.has(seq) && !presence.has(seq)) presence.set(seq, inCall);
   });
   setHandler(speechEndedSignal, (runId) => {
     said.add(runId);
@@ -89,12 +95,16 @@ async function session(start: CallSessionStart, carried: number[]): Promise<void
     for (const seq of fresh) taken.add(seq);
     if (fresh.length === 0 && arrived) continue;
     const batch = fresh.sort((a, b) => a - b).slice(-MAX_BATCH);
+    const peopleOf = new Map(fresh.map((seq) => [seq, presence.get(seq)]));
+    for (const seq of fresh) presence.delete(seq);
+    if (batch.length > 0) lastPeople = peopleOf.get(batch[batch.length - 1] ?? -1);
     const turn = await step(async () => {
       let last: Awaited<ReturnType<typeof takeCallTurn>> | undefined;
-      const inCall = people === undefined ? {} : { people };
-      if (batch.length === 0) return takeCallTurn({ ...start, ...inCall, seq: null, mayStart: true });
+      const withPeople = (people: string[] | undefined) => (people === undefined ? {} : { people });
+      if (batch.length === 0) return takeCallTurn({ ...start, ...withPeople(lastPeople), seq: null, mayStart: true });
       for (const [index, seq] of batch.entries()) {
-        last = await takeCallTurn({ ...start, ...inCall, seq, mayStart: index === batch.length - 1 });
+        const mayStart = index === batch.length - 1;
+        last = await takeCallTurn({ ...start, ...withPeople(peopleOf.get(seq)), seq, mayStart });
       }
       return last;
     });

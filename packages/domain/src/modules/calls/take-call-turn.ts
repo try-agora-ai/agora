@@ -61,7 +61,9 @@ export async function takeCallTurn(
   const questionWaitMs = services.questionWaitMs ?? QUESTION_WAIT_MS;
   const startedAt = deps.clock.now().getTime();
 
-  const upTo = input.seq ?? (await findLastSeq(deps.db, auth, found.roomId));
+  // A tick reads up to the question no one answered, so the messages written after it cannot push it out of the window.
+  const asked = agents.flatMap((one) => (one.gate.pendingQuestion === null ? [] : [one.gate.pendingQuestion.seq]));
+  const upTo = input.seq ?? (asked.length > 0 ? Math.min(...asked) : await findLastSeq(deps.db, auth, found.roomId));
   const messages = await listMessagesUpTo(deps.db, auth, { roomId: found.roomId, upTo, after: 0, limit: RECENT_LINES });
   const lines = await toLines(deps, auth, found.roomId, messages.reverse());
   const triggerLine = input.seq === null ? undefined : lines.find((line) => line.seq === input.seq);
@@ -109,12 +111,10 @@ export async function takeCallTurn(
   // A line the rules left open is the same for every agent: the judge reads it once, and only while it may be answered.
   const open = decided.filter((one) => one.decision.action === "ask_judge");
   if (open.length > 0 && input.mayStart && services.judge !== undefined) {
-    // On a tick, the line to judge is the question no one answered, found by its seq: a message written after it is
-    // not what the agent would answer.
-    const asked = Math.min(...open.map((one) => one.questionSeq ?? Number.POSITIVE_INFINITY));
+    // On a tick the lines end at the question no one answered (read up to its seq above), which is what is judged.
     const chosen = await judgeLine(deps, services.judge, {
       agents: agents.map(nameOf),
-      lines: triggerLine === undefined ? recent.filter((line) => line.seq <= asked) : [...recent, triggerLine],
+      lines: triggerLine === undefined ? recent : [...recent, triggerLine],
     });
     const capped = services.proactivity === "raise_hand";
     for (const one of open) {

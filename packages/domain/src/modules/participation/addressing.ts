@@ -134,9 +134,23 @@ const TO_THE_GROUP = new Set([
   "gente",
 ]);
 
-/** #1307: whether the line is a question plainly put to everyone present, not one a "you" may aim at one person. */
+/** Words that may open a question before its subject: "does anyone…", "can someone…". */
+const AUXILIARIES = new Set(["does", "do", "is", "are", "can", "could", "will", "would", "has", "have", "did"]);
+
+/**
+ * #1307: whether the line is a question plainly put to everyone present, not one a "you" may aim at one person. The
+ * group word must be its subject ("anyone know…", "does anyone…", "alguém sabe…") or call on the group at its end
+ * ("…, guys?"); one elsewhere is an object ("did you tell anyone…") and leaves the question to the judge.
+ */
 export function isGroupQuestion(text: string): boolean {
-  return isQuestion(text) && words(text).some((word) => TO_THE_GROUP.has(word));
+  if (!isQuestion(text)) return false;
+  const all = words(text);
+  const [first = "", second = ""] = all;
+  return (
+    TO_THE_GROUP.has(first) ||
+    (AUXILIARIES.has(first) && TO_THE_GROUP.has(second)) ||
+    TO_THE_GROUP.has(all.at(-1) ?? "")
+  );
 }
 
 /** Whether the line asks to be quiet, in Portuguese or English. */

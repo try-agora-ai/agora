@@ -243,6 +243,25 @@ it("judges the question no one answered, not a message written after it", async 
   expect(judge.calls.map((call) => call.lines.at(-1)?.text)).toEqual(["Did you send the invoice?"]);
 });
 
+// fails if: a question no one answered falls out of what the tick reads when many messages were written after it
+it("still answers a question to the group after 20 messages were written in the Room", async () => {
+  const scene = await callWithTwoAgents(ada, new FakeCallTurnJudge());
+  await withBea(scene);
+
+  await scene.turn(await scene.say("Does anyone know when the contract renews?"));
+  for (let index = 0; index < 20; index += 1) {
+    const written = await postMessage(scene.deps, scene.owner, {
+      roomId: scene.roomId,
+      eventId: randomUUID(),
+      text: `note ${index}`,
+    });
+    if (!written.ok) throw new Error(written.error.code);
+  }
+  scene.advance(2_000);
+
+  expect(await scene.tick()).toMatchObject({ kind: "speak" });
+});
+
 // fails if: a person who left the call still counts, so the one person left talks to agents that wait for a judge
 it("counts only the people the media server has in the call", async () => {
   const scene = await callWithTwoAgents(ada, new FakeCallTurnJudge());
