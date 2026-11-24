@@ -4,13 +4,20 @@ import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentSummaries } from "../agents/index.ts";
-import { runRefusalNow } from "../billing/index.ts";
+import { routinesPausedForSpend, runRefusalNow } from "../billing/index.ts";
 import { findActiveRole } from "../identity/index.ts";
 import { canEditRoutine } from "../policy/index.ts";
 import { postMessageAndRequestRuns } from "../runs/index.ts";
 import { saveSchedule } from "./create-routine.ts";
 import { type RoutineNotFound, requireRoutine } from "./manage-routine.ts";
-import { failuresOf, MAX_CONSECUTIVE_FAILURES, OUT_OF_CREDITS, PLAN_HELD, recentFirings } from "./routine-view.ts";
+import {
+  failuresOf,
+  MAX_CONSECUTIVE_FAILURES,
+  OUT_OF_CREDITS,
+  PLAN_HELD,
+  recentFirings,
+  SPEND_PAUSED,
+} from "./routine-view.ts";
 import {
   dangerouslyFindRoutineByTokenHash,
   type FiringRecord,
@@ -110,6 +117,11 @@ async function send(
   const creator: AuthContext = { workspaceId: scope.workspaceId, userId: routine.createdBy, role };
   const agent = (await findAgentSummaries(deps.db, creator, [routine.agentId])).get(routine.agentId);
   if (!agent || agent.archived) return record({ status: "refused", reason: "agent_archived" });
+  // #1370 (ADR-0165): a workspace that spent fast fires no Routine on its own (by schedule or webhook) until an Owner
+  // resumes it; "Run now" is a person asking, and still sends.
+  if (input.trigger !== "manual" && (await routinesPausedForSpend(deps, scope))) {
+    return record({ status: "refused", reason: SPEND_PAUSED });
+  }
   // ADR-0151: a scheduled firing of a workspace out of credits (#1349: or whose plan is held) is skipped, recorded,
   // with nothing posted in the Room.
   const refusal = input.trigger === "schedule" ? await runRefusalNow(deps, scope) : null;

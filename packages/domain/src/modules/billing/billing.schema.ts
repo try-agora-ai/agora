@@ -408,3 +408,34 @@ export const agentCreditCap = pgTable(
     ),
   ],
 );
+
+/**
+ * #1370 (ADR-0165): the workspace spent more than its share of the cycle's pool in an hour, and its Routines' automatic
+ * firings stopped until an Owner released them. The partial unique index keeps one pause open per workspace, so the
+ * detector pauses (and warns) once, also when two sweeps see the same hour at the same time.
+ */
+export const spendPause = pgTable(
+  "spend_pause",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id),
+    spentMillicredits: millicredits("spent_millicredits").notNull(),
+    poolMillicredits: millicredits("pool_millicredits").notNull(),
+    releasedAt: timestamp("released_at", { withTimezone: true }),
+    releasedBy: uuid("released_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("spend_pause_workspace_id_open_key").on(table.workspaceId).where(sql`${table.releasedAt} is null`),
+    index("spend_pause_workspace_id_released_at_idx").on(table.workspaceId, table.releasedAt),
+    foreignKey({
+      name: "spend_pause_released_by_fk",
+      columns: [table.workspaceId, table.releasedBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    check("spend_pause_released_check", sql`(${table.releasedAt} is null) = (${table.releasedBy} is null)`),
+    check("spend_pause_amounts_check", sql`${table.spentMillicredits} >= 0 and ${table.poolMillicredits} > 0`),
+  ],
+);

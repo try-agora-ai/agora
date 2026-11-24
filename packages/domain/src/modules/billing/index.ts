@@ -22,6 +22,13 @@ export {
 } from "./model-usage.ts";
 export { changeWorkspacePlan, openBillingPortal, receivePaymentEvent, startPlanCheckout } from "./payments.ts";
 export { isPlanId, PLAN_CATALOG, PLANS } from "./plan-catalog.ts";
+export {
+  findSpendPause,
+  pauseFastSpenders,
+  releaseSpendPause,
+  routinesPausedForSpend,
+  type SpendPauseView,
+} from "./spend-velocity.ts";
 export { allowsKnowledgeIndexing } from "./storage-limits.ts";
 export {
   findAutoTopUp,
