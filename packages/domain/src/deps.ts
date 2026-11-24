@@ -19,6 +19,7 @@ import type { MeetingGateway } from "./ports/meeting-gateway.ts";
 import type { MeetingNotesWriter } from "./ports/meeting-notes-writer.ts";
 import type { MessageAttachments } from "./ports/message-attachments.ts";
 import type { ModelProvider } from "./ports/model-provider.ts";
+import type { PaymentProvider } from "./ports/payment-provider.ts";
 import type { RoutineScheduler } from "./ports/routine-scheduler.ts";
 import type { RunLauncher } from "./ports/run-launcher.ts";
 import type { ToolOperations } from "./ports/tool-operations.ts";
@@ -123,6 +124,11 @@ export type Deps = {
    * 404.
    */
   meetingGatewayToken?: string;
+  /**
+   * ADR-0150, on the API only: the payment provider (Stripe) that charges for the paid plans; absent, the checkout
+   * and the payment webhooks answer 404.
+   */
+  payments?: PaymentProvider;
 };
 
 /** #1043: what the calls need beyond the rest of the dependencies. */

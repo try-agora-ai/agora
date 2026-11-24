@@ -198,3 +198,27 @@ export const workspacePlanChange = pgTable(
     ),
   ],
 );
+
+/**
+ * ADR-0150: the payment provider's customer of each workspace, created the first time its Owner opens a checkout. One
+ * per workspace and one workspace per customer: a paid invoice reaches the workspace through this row only.
+ */
+export const billingCustomer = pgTable(
+  "billing_customer",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id),
+    /** The provider that keeps the customer; `stripe` only, for now. */
+    provider: text("provider").notNull(),
+    /** The provider's id of the customer (`cus_…`). */
+    customerId: text("customer_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("billing_customer_workspace_id_key").on(table.workspaceId),
+    uniqueIndex("billing_customer_provider_customer_id_key").on(table.provider, table.customerId),
+    check("billing_customer_provider_check", sql`${table.provider} in ('stripe')`),
+  ],
+);
