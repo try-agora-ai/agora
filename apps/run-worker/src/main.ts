@@ -24,6 +24,7 @@ import {
   expireDueCredits,
   failAbandonedRuns,
   generateDueCollectionDigests,
+  holdOverduePlans,
   queuedMeetingGateway,
   RUN_FAILURES,
   relaunchQueuedRuns,
@@ -37,6 +38,7 @@ import {
   exportLog,
   primeFailedRunCounts,
   recordCreditEntries,
+  recordPlanTransition,
   shutdownTelemetry,
   traceFields,
   traceHeaders,
@@ -225,6 +227,9 @@ const stopDigests = every(60_000, "collection memory digest schedule failed", as
 let creditsCheckedOn: string | undefined;
 const stopCreditSweep = every(60 * 60_000, "credit sweep failed", async () => {
   recordCreditEntries((await expireDueCredits(deps)).entries);
+  // ADR-0152: a plan past due for longer than its grace is held.
+  const held = await holdOverduePlans(deps, { graceMs: config.billingGraceMs });
+  for (const change of held.statusChanges) recordPlanTransition("system", change.to);
   const today = deps.clock.now().toISOString().slice(0, 10);
   if (creditsCheckedOn === today) return;
   await checkCreditBalances(deps);

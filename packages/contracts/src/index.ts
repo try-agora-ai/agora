@@ -32,7 +32,14 @@ export {
   PushUnsubscribeBody,
   WaitingOnYouResponse,
 } from "./attention.ts";
-export { CheckoutReturnQuery, PlanCheckoutBody, PlanCheckoutResponse } from "./billing.ts";
+export {
+  BillingPortalResponse,
+  CheckoutReturnQuery,
+  PlanChangeBody,
+  PlanChangeResponse,
+  PlanCheckoutBody,
+  PlanCheckoutResponse,
+} from "./billing.ts";
 export {
   BridgeCallParam,
   BridgeCallsResponse,

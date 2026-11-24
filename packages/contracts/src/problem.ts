@@ -173,6 +173,10 @@ export const ProblemCode = z.enum([
   "routine_paused",
   // ADR-0123: the agent is not available in the Room (not in it, archived), or the Room takes no Routine (personal, archived).
   "routine_target_unavailable",
+  // ADR-0152: the workspace has no subscription at the payment provider to manage or change; a checkout starts one.
+  "subscription_required",
+  // ADR-0152: a payment provider's event of a cycle the workspace has not opened yet; the provider tells it again.
+  "payment_event_too_early",
 ]);
 export type ProblemCode = z.infer<typeof ProblemCode>;
 
