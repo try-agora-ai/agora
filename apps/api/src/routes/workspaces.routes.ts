@@ -6,6 +6,7 @@ import {
   type WorkspaceResponse,
 } from "@agora/contracts";
 import { createWorkspaceWithOnboarding, type Deps, getWorkspace, type WorkspaceView } from "@agora/domain";
+import { recordCreditEntries, recordPlanTransition } from "@agora/telemetry";
 import { factory } from "../http/factory.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
@@ -58,6 +59,9 @@ export const workspaceRoutes = (deps: Deps) =>
             return assertNever(result.error);
         }
       }
+      // #1352 (ADR-0157): the workspace's Trial, in the counters of plan transitions and ledger entries.
+      recordCreditEntries(result.value.trial.entries);
+      if (result.value.trial.statusChange) recordPlanTransition("system", result.value.trial.statusChange.to);
       return c.json(toWorkspaceDto(result.value), 201);
     })
     .get("/:workspaceId", validate("param", WorkspaceParam), requireWorkspace, async (c) => {

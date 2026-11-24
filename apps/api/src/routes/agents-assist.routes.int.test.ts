@@ -7,7 +7,7 @@ import {
   ToolResponse,
   WorkspaceResponse,
 } from "@agora/contracts";
-import { createMcpToolServer, setWorkspacePlan } from "@agora/domain";
+import { adjustCredits, createMcpToolServer, setWorkspacePlan } from "@agora/domain";
 import { joinWorkspace, makeTestDeps, signIn, startFakeLinearMcpServer } from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
@@ -48,6 +48,22 @@ async function ownerOf(app: App, deps: ReturnType<typeof makeTestDeps>) {
     WorkspaceResponse,
   );
   return { session, workspaceId: workspace.id };
+}
+
+/**
+ * The workspace out of credits: on a plan of its own with no grant (`enterprise`), and the Trial's promotional credits
+ * it was created with (#1352, ADR-0157) spent.
+ */
+async function outOfCredits(deps: ReturnType<typeof makeTestDeps>, workspaceId: string) {
+  const scope = { workspaceId: workspaceId.slice("workspace_".length) };
+  await setWorkspacePlan(deps, scope, { plan: "enterprise", actor: "operator:test" });
+  const spent = await adjustCredits(deps, scope, {
+    idempotencyKey: "trial-spent",
+    amountMillicredits: -2_000_000,
+    actor: "operator:test",
+    reason: "the trial spent",
+  });
+  if (!spent.ok) throw new Error(spent.error.code);
 }
 
 // fails if: the draft's Tools, Skills and Collections do not reach Metis by their ids, or a suggestion does not come back
@@ -278,14 +294,7 @@ it("out of credits with the switch on, Metis is refused with out_of_credits and 
   const deps = makeTestDeps({ billing: { enforcement: "on", runReserveMillicredits: 5_000 } });
   const app = createApp(deps);
   const { session, workspaceId } = await ownerOf(app, deps);
-  await setWorkspacePlan(
-    deps,
-    { workspaceId: workspaceId.slice("workspace_".length) },
-    {
-      plan: "enterprise",
-      actor: "operator:test",
-    },
-  );
+  await outOfCredits(deps, workspaceId);
 
   const refused = await expectJson(await postJson(app, session, "/agents/assist", asking), 402, Problem);
 

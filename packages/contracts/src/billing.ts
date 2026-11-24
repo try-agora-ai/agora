@@ -55,6 +55,8 @@ export const BillingOverviewResponse = z.strictObject({
     /** The cycle's pool: what the plan's grants of the cycle gave, and how much of it was spent or is held. */
     cycleGrantedMillicredits: Millicredits.nonnegative(),
     cycleUsedMillicredits: Millicredits,
+    /** #1352 (ADR-0157): whether the credits cover a new Run, by the admission's rule; always true in shadow. */
+    coversNewRun: z.boolean(),
   }),
   /** The grants not expired yet, in the order credits are spent. */
   grants: z.array(

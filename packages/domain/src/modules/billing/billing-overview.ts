@@ -7,6 +7,7 @@ import { findStoredTotals } from "../storage/index.ts";
 import { findBillingCustomer, type GrantView, listCreditGrants, readCreditBalance } from "./billing.repo.ts";
 import { selectPlanGrantIds } from "./billing-overview.repo.ts";
 import { PLAN_CATALOG } from "./plan-catalog.ts";
+import { coversNewRun } from "./usage-debits.ts";
 import { findWorkspacePlan, type WorkspacePlanView } from "./workspace-plan.ts";
 
 /** The plans the payment provider sells by checkout (ADR-0150), smallest first. */
@@ -23,6 +24,8 @@ export type BillingOverview = Omit<WorkspacePlanView, "planChangedAt"> & {
      */
     cycleGrantedMillicredits: number;
     cycleUsedMillicredits: number;
+    /** ADR-0157: whether the credits cover a new Run, by the admission's rule (ADR-0151); always true in shadow. */
+    coversNewRun: boolean;
   };
   grants: Array<Pick<GrantView, "kind" | "amountMillicredits" | "remainingMillicredits" | "expiresAt">>;
   storage: {
@@ -46,7 +49,7 @@ export type BillingOverview = Omit<WorkspacePlanView, "planChangedAt"> & {
  * others find nothing, as for a page that does not exist.
  */
 export async function getBillingOverview(
-  deps: Pick<Deps, "db" | "clock" | "payments">,
+  deps: Pick<Deps, "db" | "clock" | "payments" | "billing">,
   auth: AuthContext,
 ): Promise<Result<BillingOverview, { code: "not_found" }>> {
   if (!canSeeBilling(auth)) return err({ code: "not_found" });
@@ -60,10 +63,11 @@ export async function getBillingOverview(
     }),
     { isolationLevel: "repeatable read", accessMode: "read only" },
   );
-  const [plan, stored, customer] = await Promise.all([
+  const [plan, stored, customer, covers] = await Promise.all([
     findWorkspacePlan(deps, auth),
     findStoredTotals(deps, auth),
     deps.payments === undefined ? null : findBillingCustomer(deps.db, auth, "stripe"),
+    coversNewRun(deps, auth),
   ]);
   // ADR-0152: whether the Owner subscribes or switches is the provider's subscription, never the local plan: a customer
   // is kept from a checkout left halfway, and the operator may set a paid plan without one. Outside any transaction.
@@ -92,6 +96,7 @@ export async function getBillingOverview(
       reservedMillicredits: ledger.balance?.reservedMillicredits ?? 0,
       cycleGrantedMillicredits: granted,
       cycleUsedMillicredits: granted - remaining,
+      coversNewRun: covers,
     },
     grants: ledger.grants.map(({ kind, amountMillicredits, remainingMillicredits, expiresAt }) => ({
       kind,

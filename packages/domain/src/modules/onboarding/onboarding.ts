@@ -3,6 +3,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { countActiveAgents } from "../agents/index.ts";
+import { startTrialIn, type TrialStarted } from "../billing/index.ts";
 import { hasTeammates, type Viewer } from "../identity/index.ts";
 import { createWorkspaceWithDefaultRoom, hasActiveTool, hasKnowledgeConnection } from "../library/index.ts";
 import { canSetUpWorkspace } from "../policy/index.ts";
@@ -26,20 +27,28 @@ type OnboardingNotFound = { code: "onboarding_not_found" };
 /**
  * Launch pack (ADR-0121): the workspace, with General, Company and the row of its first-run setup, in one transaction.
  * Only the web's creation starts it; the sample and demo workspaces have none, and show no steps. #1074 (ADR-0127): it
- * is also the creation that sign-up by invitation gates.
+ * is also the creation that sign-up by invitation gates. #1352 (ADR-0157): it also starts the workspace's Trial, with
+ * its promotional credits; `trial` is what the caller counts.
  */
 export async function createWorkspaceWithOnboarding(
   deps: Pick<Deps, "db" | "clock" | "logger" | "signUp">,
   viewer: { user: Pick<Viewer["user"], "id"> },
   input: { name: string },
 ) {
-  return createWorkspaceWithDefaultRoom(
+  let trial: TrialStarted | undefined;
+  const created = await createWorkspaceWithDefaultRoom(
     deps,
     viewer,
     input,
-    (tx, auth) => insertOnboarding(tx, auth, deps.clock.now()),
+    async (tx, auth) => {
+      await insertOnboarding(tx, auth, deps.clock.now());
+      trial = await startTrialIn(tx, deps, auth);
+    },
     deps.signUp,
   );
+  if (!created.ok) return created;
+  if (trial === undefined) throw new Error("the workspace was created without its trial");
+  return ok({ ...created.value, trial });
 }
 
 /**

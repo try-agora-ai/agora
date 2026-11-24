@@ -37,6 +37,7 @@ it("a workspace without a plan reads as the internal plan, with no credits and n
         reservedMillicredits: 0,
         cycleGrantedMillicredits: 0,
         cycleUsedMillicredits: 0,
+        coversNewRun: true,
       },
       grants: [],
       storage: { storedFileBytes: 0, storedFileBytesLimit: null, indexedChunks: 0, indexedChunksLimit: null },
@@ -86,6 +87,7 @@ it("an Owner on a plan sees the cycle, the balance, the grants in force and the 
         reservedMillicredits: 0,
         cycleGrantedMillicredits: 10_000_000,
         cycleUsedMillicredits: 0,
+        coversNewRun: true,
       },
       grants: [
         {
@@ -128,6 +130,7 @@ it("the credits spent from the plan's grant show as used of the cycle, and a top
     reservedMillicredits: 0,
     cycleGrantedMillicredits: 10_000_000,
     cycleUsedMillicredits: 2_500_000,
+    coversNewRun: true,
   });
   expect(overview.ok && overview.value.grants.map((grant) => [grant.kind, grant.remainingMillicredits])).toEqual([
     ["plan_monthly", 7_500_000],
@@ -162,6 +165,7 @@ it("a promotion granted apart stays out of the cycle's pool, with a cycle or wit
     reservedMillicredits: 0,
     cycleGrantedMillicredits: 0,
     cycleUsedMillicredits: 0,
+    coversNewRun: true,
   });
 });
 
@@ -214,5 +218,45 @@ it("only the Owner reads billing, and each workspace only its own", async () => 
     "internal",
     0,
     [],
+  ]);
+});
+
+// fails if: Billing tells the Owner a new Run would start when the admission would refuse it: credits below the Run's
+// reservation, or a grant past its expiry the sweep has not reached; or says so in shadow (#1352, ADR-0157)
+it("whether the credits cover a new Run follows the admission: the reservation, the expiry and the switch", async () => {
+  let now = NOW;
+  const on = makeTestDeps({
+    clock: { now: () => now },
+    billing: { enforcement: "on", runReserveMillicredits: 5_000 },
+  });
+  const { auth } = await ownerOfNewWorkspace(on, ada);
+  await setWorkspacePlan(on, auth, { plan: "trial", ...byOperator });
+  const covers = async (deps = on) => {
+    const read = await getBillingOverview(deps, auth);
+    if (!read.ok) throw new Error(read.error.code);
+    return read.value.credits.coversNewRun;
+  };
+  const spend = (amount: number, key: string) =>
+    adjustCredits(on, auth, {
+      idempotencyKey: key,
+      amountMillicredits: -amount,
+      actor: "operator:test",
+      reason: "spent",
+    });
+
+  expect(await covers()).toBe(true);
+  await spend(1_995_000, "a");
+  expect(await covers()).toBe(true);
+  await spend(1, "b");
+  expect(await covers()).toBe(false);
+  expect(await covers(makeTestDeps({ clock: { now: () => now } }))).toBe(true);
+
+  const fresh = await ownerOfNewWorkspace(on, linus, "Globex");
+  await setWorkspacePlan(on, fresh.auth, { plan: "trial", ...byOperator });
+  now = new Date("2027-02-09T09:00:00.000Z");
+  const read = await getBillingOverview(on, fresh.auth);
+  expect(read.ok && [read.value.credits.availableMillicredits, read.value.credits.coversNewRun]).toEqual([
+    2_000_000,
+    false,
   ]);
 });

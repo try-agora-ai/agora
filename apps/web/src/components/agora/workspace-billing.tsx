@@ -167,11 +167,23 @@ function BillingContent({
   );
 }
 
+/**
+ * #1352 (ADR-0157): a Trial is over when its credits no longer cover a new Run, by what is left or by its 30 days;
+ * new Runs stop then (ADR-0151), and the way on is a plan. The server decides it by the admission's rule.
+ */
+const trialOver = (overview: Overview) => overview.status === "trial" && !overview.credits.coversNewRun;
+
 /** What the plan's status asks of the Owner, if anything. */
 function statusNotice(overview: Overview): string | null {
   const since = overview.pastDueSince === null ? null : formatDate(new Date(overview.pastDueSince));
   const ends = overview.cycle === null ? null : formatDate(new Date(overview.cycle.endsAt));
   switch (overview.status) {
+    case "trial":
+      if (trialOver(overview))
+        return "The trial is over, so agents can't start new runs. Subscribe to a plan to continue.";
+      // In shadow a Trial past its days still starts Runs: nothing to warn of then.
+      if (overview.cycle === null || new Date(overview.cycle.endsAt).getTime() <= Date.now()) return null;
+      return `The trial ends on ${ends}. Subscribe to a plan to keep agents working after it.`;
     case "past_due":
       return `A payment failed${since ? ` on ${since}` : ""}. Update the card in the billing portal before the grace period ends.`;
     case "held":
@@ -185,7 +197,7 @@ function statusNotice(overview: Overview): string | null {
 
 function PlanSummary({ overview }: { overview: Overview }) {
   const notice = statusNotice(overview);
-  const alarming = overview.status === "past_due" || overview.status === "held";
+  const alarming = overview.status === "past_due" || overview.status === "held" || trialOver(overview);
   return (
     <section aria-label="Plan" className="flex flex-col gap-3 rounded-xl border border-border p-4">
       <div className="flex flex-wrap items-center gap-2">

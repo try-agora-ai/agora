@@ -252,7 +252,7 @@ it("the operator starts a cycle on a new plan, keeps it on the same one, and lif
     grant: {
       plan: "trial",
       kind: "promotional",
-      idempotencyKey: "plan_cycle:trial:2027-01-10T00:00:00.000Z",
+      idempotencyKey: "trial_promotional",
       millicredits: 2_000_000,
       expiresAt: "2027-02-09T00:00:00.000Z",
     },
@@ -274,4 +274,42 @@ it("the operator setting the plan a paid change moved to within the cycle grants
     tooEarly: false,
     grant: null,
   });
+});
+
+// fails if: a new workspace does not start on the Trial with its promotional credits for 30 days, under the one key a
+// workspace's trial grant has (issue #1352, ADR-0157)
+it("a trial started on a workspace without a plan puts it on the Trial with its promotional credits", () => {
+  expect(decide(null, { kind: "trial_started", at: JAN10 })).toEqual({
+    next: {
+      plan: "trial",
+      status: "trial",
+      cycleStartedAt: "2027-01-10T00:00:00.000Z",
+      cycleEndsAt: "2027-02-09T00:00:00.000Z",
+      pastDueSince: null,
+      planChangedAt: null,
+    },
+    tooEarly: false,
+    grant: {
+      plan: "trial",
+      kind: "promotional",
+      idempotencyKey: "trial_promotional",
+      millicredits: 2_000_000,
+      expiresAt: "2027-02-09T00:00:00.000Z",
+    },
+  });
+});
+
+// fails if: starting a trial moves a workspace that already has a plan, or grants it the trial's credits (issue #1352)
+it.each<PlanState>([starterJan, pastDue, { ...starterJan, plan: "trial", status: "trial" }])(
+  "a trial started on a workspace with a plan changes and grants nothing",
+  (state) => {
+    expect(decide(state, { kind: "trial_started", at: JAN26 })).toEqual({ next: null, tooEarly: false, grant: null });
+  },
+);
+
+// fails if: the operator setting the Trial again in a later cycle grants a workspace a second trial (issue #1352)
+it("the operator's Trial grants under the workspace's one trial key, whatever the cycle", () => {
+  expect(decide(null, { kind: "operator_set", plan: "trial", at: MAR10 }).grant?.idempotencyKey).toBe(
+    "trial_promotional",
+  );
 });
