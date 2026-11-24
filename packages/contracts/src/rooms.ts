@@ -269,6 +269,7 @@ export const RoomEventType = z.enum([
   "call.transcription_paused",
   // #1278: a call ended with no line spoken in it: the system says there was nothing to summarize, in place of a summary.
   "call.nothing_to_summarize",
+  "call.out_of_credits",
 ]);
 
 /** #905: expression only; never feedback to an agent or a command. */
@@ -970,6 +971,19 @@ const CallNothingToSummarize = z.strictObject({
   createdAt: z.iso.datetime(),
 });
 
+/**
+ * #1339: the call's workspace ran out of credits with billing enforced: the system says so in the Room, and the agents
+ * leave the call 5 minutes later. The people go on talking. Once per call.
+ */
+const CallOutOfCredits = z.strictObject({
+  seq: z.number().int().positive(),
+  eventId: EventId,
+  type: z.literal("call.out_of_credits"),
+  author: z.strictObject({ type: z.literal("system") }),
+  payload: z.strictObject({ callId: CallId }),
+  createdAt: z.iso.datetime(),
+});
+
 /** One event of the log of the Room. Its schema only grows: old events are never rewritten. */
 export const RoomEvent = z.discriminatedUnion("type", [
   MessagePosted,
@@ -1025,6 +1039,7 @@ export const RoomEvent = z.discriminatedUnion("type", [
   CallEnded,
   CallTranscriptionPaused,
   CallNothingToSummarize,
+  CallOutOfCredits,
 ]);
 export type RoomEvent = z.infer<typeof RoomEvent>;
 

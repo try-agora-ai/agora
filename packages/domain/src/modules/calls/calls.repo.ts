@@ -1,5 +1,5 @@
 import { CallPlatform } from "@agora/contracts";
-import { and, asc, desc, eq, inArray, isNotNull, lt, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -336,4 +336,39 @@ export async function dangerouslyListActiveMeetingCalls(db: Db, startedBefore: D
     .from(call)
     .where(and(eq(call.state, "active"), ne(call.platform, "livekit"), lt(call.createdAt, startedBefore)))
     .orderBy(asc(call.createdAt), asc(call.id));
+}
+
+/** #1339 (ADR-0153): when the call's workspace was seen out of credits, or null. */
+export async function findCallCreditsOutAt(db: Db | Tx, scope: WorkspaceScope, callId: string): Promise<Date | null> {
+  const [row] = await db
+    .select({ creditsOutAt: call.creditsOutAt })
+    .from(call)
+    .where(and(inWorkspace(call.workspaceId, scope), eq(call.id, callId)))
+    .limit(1);
+  return row?.creditsOutAt ?? null;
+}
+
+/** #1339: marks an active call out of credits since `at`, once; true when this write marked it. */
+export async function markCallCreditsOut(tx: Tx, scope: WorkspaceScope, callId: string, at: Date): Promise<boolean> {
+  const marked = await tx
+    .update(call)
+    .set({ creditsOutAt: at })
+    .where(
+      and(
+        inWorkspace(call.workspaceId, scope),
+        eq(call.id, callId),
+        eq(call.state, "active"),
+        isNull(call.creditsOutAt),
+      ),
+    )
+    .returning({ id: call.id });
+  return marked.length > 0;
+}
+
+/** #1339: credits came back: the call keeps its agents again. */
+export async function clearCallCreditsOut(db: Db, scope: WorkspaceScope, callId: string): Promise<void> {
+  await db
+    .update(call)
+    .set({ creditsOutAt: null })
+    .where(and(inWorkspace(call.workspaceId, scope), eq(call.id, callId), isNotNull(call.creditsOutAt)));
 }

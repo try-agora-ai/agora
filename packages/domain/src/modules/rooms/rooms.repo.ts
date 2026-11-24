@@ -1647,11 +1647,16 @@ export function toRoomEvent(row: EventRow): RoomEvent {
     row.type === "call.utterance" ||
     row.type === "call.ended" ||
     row.type === "call.transcription_paused" ||
-    row.type === "call.nothing_to_summarize"
+    row.type === "call.nothing_to_summarize" ||
+    row.type === "call.out_of_credits"
   ) {
     const callId = field("callId");
     if (typeof callId !== "string") throw new Error(`A ${row.type} event has no call`);
-    if (row.type === "call.transcription_paused" || row.type === "call.nothing_to_summarize")
+    if (
+      row.type === "call.transcription_paused" ||
+      row.type === "call.nothing_to_summarize" ||
+      row.type === "call.out_of_credits"
+    )
       return { ...base, type: row.type, payload: { callId } };
     if (row.type === "call.ended") {
       const reason = CallEndReason.safeParse(field("reason"));

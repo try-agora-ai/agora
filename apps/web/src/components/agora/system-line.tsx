@@ -165,6 +165,9 @@ function lineOf(
     // #1278: the call ended with no line, so no agent was asked for its summary.
     case "call.nothing_to_summarize":
       return { icon: PhoneOff, text: "Nothing to summarize: no one spoke in this call" };
+    // #1339: out of credits with billing enforced; the people go on talking, the agents leave.
+    case "call.out_of_credits":
+      return { icon: PhoneOff, text: "This workspace is out of credits: the agents leave this call in 5 minutes" };
   }
   const person = event.payload.name;
   switch (event.type) {

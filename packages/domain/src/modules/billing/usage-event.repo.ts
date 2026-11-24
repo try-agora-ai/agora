@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
@@ -6,6 +6,7 @@ import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import { usageEvent } from "./usage-event.schema.ts";
 
 export type UsageEventRow = typeof usageEvent.$inferSelect;
+type CallMinuteColumn = "callId" | "userId" | "quantityMs" | "windowStart";
 
 /**
  * Inserts the event unless one with its idempotency key is already in the workspace; true when this call inserted it.
@@ -14,7 +15,8 @@ export type UsageEventRow = typeof usageEvent.$inferSelect;
 export async function insertUsageEvent(
   db: Db,
   scope: WorkspaceScope,
-  row: Omit<UsageEventRow, "workspaceId">,
+  // #1339: the minute's columns stay empty for a use that is no call's minute.
+  row: Omit<UsageEventRow, "workspaceId" | CallMinuteColumn> & Partial<Pick<UsageEventRow, CallMinuteColumn>>,
 ): Promise<boolean> {
   const inserted = await db
     .insert(usageEvent)
@@ -76,4 +78,51 @@ export async function selectRunUsageProfile(
     )
     .groupBy(usageEvent.model)
     .orderBy(asc(usageEvent.model));
+}
+
+/**
+ * #1339: the latest known minute recorded for one participant's use of a call before `before`, or null. A participant is
+ * a person (`userId`), an agent (`agentId`), or the call itself (both null).
+ */
+export async function selectLatestCallWindowBefore(
+  db: Db,
+  scope: WorkspaceScope,
+  input: { callId: string; source: string; userId: string | null; agentId: string | null; before: Date },
+): Promise<Date | null> {
+  const [row] = await db
+    .select({ windowStart: usageEvent.windowStart })
+    .from(usageEvent)
+    .where(
+      and(
+        inWorkspace(usageEvent.workspaceId, scope),
+        eq(usageEvent.callId, input.callId),
+        eq(usageEvent.source, input.source),
+        input.userId === null ? isNull(usageEvent.userId) : eq(usageEvent.userId, input.userId),
+        input.agentId === null ? isNull(usageEvent.agentId) : eq(usageEvent.agentId, input.agentId),
+        eq(usageEvent.usageKnown, true),
+        lt(usageEvent.windowStart, input.before),
+      ),
+    )
+    .orderBy(desc(usageEvent.windowStart))
+    .limit(1);
+  return row?.windowStart ?? null;
+}
+
+/** #1339: whether the call has any minute recorded. */
+export async function selectCallHasUsage(db: Db, scope: WorkspaceScope, callId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: usageEvent.id })
+    .from(usageEvent)
+    .where(and(inWorkspace(usageEvent.workspaceId, scope), eq(usageEvent.callId, callId)))
+    .limit(1);
+  return row !== undefined;
+}
+
+/** #1339: the minutes of one call, by minute, source and participant. */
+export async function selectCallUsageEvents(db: Db, scope: WorkspaceScope, callId: string): Promise<UsageEventRow[]> {
+  return db
+    .select()
+    .from(usageEvent)
+    .where(and(inWorkspace(usageEvent.workspaceId, scope), eq(usageEvent.callId, callId)))
+    .orderBy(asc(usageEvent.windowStart), asc(usageEvent.source), asc(usageEvent.idempotencyKey));
 }

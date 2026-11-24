@@ -1,4 +1,13 @@
 export { CREDIT_GRANT_KINDS, type CreditGrantKind } from "./billing.schema.ts";
+export {
+  CALL_USAGE_SOURCES,
+  type CallParticipant,
+  type CallUsageSource,
+  callHasUsage,
+  hasCreditsForCall,
+  listCallUsageEvents,
+  recordCallWindowUsage,
+} from "./call-usage.ts";
 export { checkCreditBalances, expireDueCredits, findCreditBalance } from "./credit-balance.ts";
 export { adjustCredits, grantCredits } from "./credit-ledger.ts";
 export { changeWorkspacePlan, openBillingPortal, receivePaymentEvent, startPlanCheckout } from "./payments.ts";

@@ -30,12 +30,19 @@ export const usageEvent = pgTable(
   {
     id: uuid("id").primaryKey(),
     workspaceId: uuid("workspace_id").notNull(),
-    /** What used: `run`, a call to the model of a Run. The uses outside a Run come with their own slice (#1317). */
+    /**
+     * What used: `run`, a call to the model of a Run; #1339, a minute of a call: `call_transcription` (a person's
+     * speech transcribed), `call_voice` (an agent's reply said by the pipeline), `call_session` (an agent's
+     * speech-to-speech session open) and `meeting` (the gateway in an external meeting).
+     */
     source: text("source").notNull(),
-    runId: uuid("run_id").notNull(),
-    agentId: uuid("agent_id").notNull(),
-    roomId: uuid("room_id").notNull(),
-    requestedBy: uuid("requested_by").notNull(),
+    /** #1339: the Run of a `run` use; empty for the others (`usage_event_run_shape_check`). */
+    runId: uuid("run_id"),
+    /** The agent that used: the Run's, or (#1339) the agent whose voice or session it was. */
+    agentId: uuid("agent_id"),
+    roomId: uuid("room_id"),
+    /** Who asked: the Run's requester, or (#1339) who started the call. */
+    requestedBy: uuid("requested_by"),
     model: text("model").notNull(),
     /** The tokens the provider charged at the input price, the cached ones not included. */
     inputTokens: bigint("input_tokens", { mode: "number" }).notNull(),
@@ -68,8 +75,22 @@ export const usageEvent = pgTable(
     /** Set from deps.clock, as the rest of the domain. */
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
-    /** #1321: the position of the call in its attempt, from 1. */
-    callIndex: integer("call_index").notNull(),
+    /** #1321: the position of the call in its attempt, from 1; empty for a use that is no call to the model. */
+    callIndex: integer("call_index"),
+    /**
+     * #1339: the call (`call` of the calls module) whose minute this is. No foreign key, as `run_id`: the calls module
+     * writes here, and billing reads none of its tables.
+     */
+    callId: uuid("call_id"),
+    /**
+     * #1339: the person whose speech was transcribed; empty for an agent's use, the meeting, and the external meeting's
+     * track (everyone there at once). No foreign key: a person who left the workspace keeps the minutes they used.
+     */
+    userId: uuid("user_id"),
+    /** #1339: how many milliseconds of the minute were used: audio heard or said, or a session or a meeting open. */
+    quantityMs: bigint("quantity_ms", { mode: "number" }),
+    /** #1339: the start of the minute (UTC) the use was measured in. */
+    windowStart: timestamp("window_start", { withTimezone: true }),
   },
   (table) => [
     uniqueIndex("usage_event_workspace_id_idempotency_key_key").on(table.workspaceId, table.idempotencyKey),
@@ -90,7 +111,19 @@ export const usageEvent = pgTable(
       columns: [table.workspaceId, table.requestedBy],
       foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
     }),
-    check("usage_event_source_check", sql`${table.source} in ('run')`),
+    check(
+      "usage_event_source_check",
+      sql`${table.source} in ('run', 'call_transcription', 'call_voice', 'call_session', 'meeting')`,
+    ),
+    check(
+      "usage_event_run_shape_check",
+      sql`${table.source} <> 'run' or (${table.runId} is not null and ${table.agentId} is not null and ${table.roomId} is not null and ${table.requestedBy} is not null and ${table.callIndex} is not null)`,
+    ),
+    check(
+      "usage_event_call_shape_check",
+      sql`(${table.source} in ('call_transcription', 'call_voice', 'call_session', 'meeting')) = (${table.callId} is not null and ${table.windowStart} is not null and ${table.quantityMs} is not null and ${table.quantityMs} >= 0)`,
+    ),
+    index("usage_event_workspace_id_call_id_idx").on(table.workspaceId, table.callId),
     check("usage_event_billing_path_check", sql`${table.billingPath} in ('api', 'subscription')`),
     check(
       "usage_event_counts_check",
@@ -127,7 +160,8 @@ export const usageDebit = pgTable(
     kind: text("kind").$type<"debit" | "refund">().notNull(),
     /** The usage event's key (ADR-0148), also the key of the ledger's movement when applied. */
     usageKey: text("usage_key").notNull(),
-    runId: uuid("run_id").notNull(),
+    /** The Run of the use; empty for a use outside a Run (#1339: a call's minute). */
+    runId: uuid("run_id"),
     /** The credits the use costs, in millicredits, rounded up once (ADR-0146); zero for a call by the subscription. */
     amountMillicredits: bigint("amount_millicredits", { mode: "number" }).notNull(),
     applied: boolean("applied").notNull(),

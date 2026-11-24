@@ -22,8 +22,15 @@ import { type RunCallUsage, runCallKey } from "./usage-events.ts";
 // `on`, a Run is admitted only with a reservation, stops before a call when the credits are gone, and gives back its
 // reservation at its end; a Run that failed because of the provider gets its debits back.
 
-/** #1332 (ADR-0151): the switch, and what a Run holds from its admission to its end. */
-export type BillingEnforcement = { enforcement: "off" | "on"; runReserveMillicredits: number };
+/**
+ * #1332 (ADR-0151): the switch, and what a Run holds from its admission to its end. #1339: the multipliers of a call's
+ * minutes (ADR-0145), when the service bills them; 3 when absent.
+ */
+export type BillingEnforcement = {
+  enforcement: "off" | "on";
+  runReserveMillicredits: number;
+  multipliers?: { voice: number; meeting: number } | undefined;
+};
 
 type DebitDeps = Pick<Deps, "db" | "clock" | "logger" | "billing">;
 
@@ -43,7 +50,7 @@ export function creditsOf(costMicroUsd: number, multiplier: number): number {
 const reservationKey = (runId: string) => `run_${runId}:reserve`;
 
 /** Why the workspace's uses do not move its ledger now, or `null` when they do: the switch on, a plan of its own. */
-async function shadowReason(
+export async function shadowReason(
   deps: Pick<Deps, "billing">,
   db: Db | Tx,
   scope: WorkspaceScope,
@@ -65,20 +72,42 @@ export async function debitRunCall(
   input: RunCallUsage,
 ): Promise<{ available: number | null }> {
   const { usage } = input;
-  const usageKey = runCallKey(input.runId, input.attempt, input.call);
   const billable = usage.known && usage.billingPath !== "subscription";
-  const amount = billable ? creditsOf(usage.costMicroUsd, input.multiplier) : 0;
+  return debitUse(deps, scope, {
+    usageKey: runCallKey(input.runId, input.attempt, input.call),
+    runId: input.runId,
+    amountMillicredits: billable ? creditsOf(usage.costMicroUsd, input.multiplier) : 0,
+    free: !usage.known ? "unknown_usage" : usage.billingPath === "subscription" ? "subscription" : null,
+    log: { runId: toPublicId("run", input.runId), call: input.call },
+  });
+}
+
+/**
+ * ADR-0151, #1339: debits one use, once, by its usage event's key: in shadow (the switch off, the `internal` plan) it is
+ * written with its credits and moves nothing; `free` names why a use costs nothing (its usage unknown, the
+ * subscription). The decision and the ledger's movement commit together.
+ */
+export async function debitUse(
+  deps: DebitDeps,
+  scope: WorkspaceScope,
+  input: {
+    usageKey: string;
+    runId: string | null;
+    amountMillicredits: number;
+    free: "unknown_usage" | "subscription" | null;
+    /** Ids and counts for the log line, never content (ADR-0014). */
+    log: Record<string, string | number>;
+  },
+): Promise<{ available: number | null }> {
+  const { usageKey } = input;
+  const amount = input.free === null ? input.amountMillicredits : 0;
   const now = deps.clock.now();
   // The decision and the ledger's movement commit together: a debit row says `applied` only with its entries written.
-  // A call written again (after the switch changed, or by a reader of a dead worker's heartbeat) keeps the decision of
+  // A use written again (after the switch changed, or by a reader of a dead worker's heartbeat) keeps the decision of
   // its first write, so its refund finds what was really taken.
   const { stored, available } = await deps.db.transaction(async (tx) => {
-    let reason: UsageDebitReason | null = !usage.known
-      ? "unknown_usage"
-      : usage.billingPath === "subscription"
-        ? "subscription"
-        : await shadowReason(deps, tx, scope);
-    // A plan set while the Run worked, before any grant: there is nothing to take the credits from.
+    let reason: UsageDebitReason | null = input.free ?? (await shadowReason(deps, tx, scope));
+    // A plan set while the use went on, before any grant: there is nothing to take the credits from.
     if (reason === null && amount > 0 && (await listCreditGrants(tx, scope)).length === 0) reason = "no_grant";
     const row = await insertUsageDebit(tx, scope, {
       id: uuidv7(now),
@@ -102,8 +131,7 @@ export async function debitRunCall(
   });
   // ADR-0014: ids and amounts only. The source of the counter of debits by outcome.
   deps.logger.info("usage debit recorded", {
-    runId: toPublicId("run", input.runId),
-    call: input.call,
+    ...input.log,
     applied: stored.applied,
     reason: stored.reason,
     amountMillicredits: stored.amountMillicredits,

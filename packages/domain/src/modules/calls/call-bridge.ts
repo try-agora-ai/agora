@@ -11,6 +11,7 @@ import { canBeHeardInCall, canBeHeardInExternalCall } from "../policy/index.ts";
 import { appendEvent, findEventByEventId, findEventBySeq, findMembership } from "../rooms/index.ts";
 import { readRunReplyText } from "../runs/index.ts";
 import { callRoomName } from "./call-room.ts";
+import { agentsMustLeave } from "./call-usage.ts";
 import { starterOf } from "./call-view.ts";
 import {
   type CallRecord,
@@ -39,6 +40,7 @@ import { toSpokenText } from "./spoken-text.ts";
 const AGENT_TOKEN_TTL_SECONDS = 300;
 
 type BridgeDeps = Pick<Deps, "db" | "logger" | "callMedia">;
+type JoinDeps = BridgeDeps & Pick<Deps, "redis" | "clock" | "billing">;
 type UtteranceDeps = Pick<
   Deps,
   "db" | "redis" | "clock" | "logger" | "callMedia" | "calls" | "meetingGateway" | "runLauncher"
@@ -67,7 +69,7 @@ async function activeBridgedCall(deps: Pick<Deps, "db">, callId: string) {
  * `agent_…` with its name (`kind = agent`). Not found for a call that ended, or no call.
  */
 export async function joinCallAsBridge(
-  deps: BridgeDeps,
+  deps: JoinDeps,
   callId: string,
 ): Promise<
   Result<{ url: string; room: string; agents: Array<{ agentId: string; name: string; token: string }> }, CallNotFound>
@@ -76,7 +78,11 @@ export async function joinCallAsBridge(
   if (media === undefined) return err({ code: "call_not_found" });
   const found = await activeBridgedCall(deps, callId);
   if (found === null) return err({ code: "call_not_found" });
-  const callAgents = await listCallAgents(deps.db, found.auth, callId);
+  // #1339 (ADR-0153): out of credits with billing enforced, past the grace (or a new call), no agent goes in, and with
+  // none the bridge hears no one: the transcription stops too.
+  const callAgents = (await agentsMustLeave(deps, found.auth, found.call))
+    ? []
+    : await listCallAgents(deps.db, found.auth, callId);
   const names = await findAgentSummaries(
     deps.db,
     found.auth,
