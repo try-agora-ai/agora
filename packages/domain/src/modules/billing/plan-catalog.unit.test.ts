@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { PLAN_CATALOG, PLANS, type PlanId, planFactsOf } from "./plan-catalog.ts";
 
@@ -82,6 +83,7 @@ it("the policy's facts join the plan's limits with what the snapshot measured", 
   });
 });
 
+const REPO = fileURLToPath(new URL("../../../../../", import.meta.url));
 const ROOTS = ["apps", "packages"];
 const SKIP = /(\.test\.tsx?|\.d\.ts)$|\/(testing|node_modules|dist|generated)\//;
 const CATALOG = "packages/domain/src/modules/billing/plan-catalog.ts";
@@ -114,7 +116,6 @@ const written = (n: number) => {
 // fails if: a plan's limit or price is written outside the catalog, where changing the catalog would not change it
 // (issue #1325). Numbers below 2,000 (dollars, GB counts) are everywhere and are left to review.
 it("no plan number is written outside the catalog", () => {
-  const repo = join(import.meta.dirname, "../../../../..");
   const numbers = new Set<number>();
   for (const plan of PLANS) {
     const terms = PLAN_CATALOG[plan];
@@ -130,8 +131,8 @@ it("no plan number is written outside the catalog", () => {
     }
   }
   const leaks: string[] = [];
-  for (const file of ROOTS.flatMap((root) => sourceFiles(join(repo, root)))) {
-    const path = relative(repo, file);
+  for (const file of ROOTS.flatMap((root) => sourceFiles(join(REPO, root)))) {
+    const path = relative(REPO, file);
     if (path === CATALOG) continue;
     readFileSync(file, "utf8")
       .split("\n")

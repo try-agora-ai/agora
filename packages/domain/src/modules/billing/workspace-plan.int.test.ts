@@ -1,7 +1,6 @@
 import { toPublicId } from "@agora/contracts";
 import { expect, it } from "vitest";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
-import { mustExist } from "../../platform/must-exist.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { canIndexKnowledge, canStoreFile, canUseModel } from "../policy/index.ts";
@@ -20,6 +19,12 @@ type TestDeps = ReturnType<typeof makeTestDeps>;
 const START = new Date("2027-01-10T09:00:00.000Z");
 const GB = 1_000_000_000;
 
+/** The test's workspace exists: a `null` or `undefined` read is a broken test, not a case. */
+function present<T>(value: T | null | undefined): T {
+  if (value === null || value === undefined) throw new Error("the test's workspace exists");
+  return value;
+}
+
 function movableDeps() {
   let now = START;
   const deps = makeTestDeps({ clock: { now: () => now } });
@@ -33,7 +38,7 @@ async function workspace(deps: TestDeps, person = ada, name = "Acme"): Promise<W
 const byGabriel = { actor: "operator:gabriel" };
 
 async function balanceOf(deps: TestDeps, scope: WorkspaceScope) {
-  const balance = mustExist(await findCreditBalance(deps, scope));
+  const balance = present(await findCreditBalance(deps, scope));
   return {
     available: balance.availableMillicredits,
     grants: balance.grants.map((g) => [g.kind, g.amountMillicredits, g.expiresAt?.toISOString(), g.grantedBy]),
@@ -67,7 +72,7 @@ it("setting a plan grants the cycle's credits once and records who changed it", 
     available: 10_000_000,
     grants: [["plan_monthly", 10_000_000, "2027-02-10T09:00:00.000Z", "operator:gabriel"]],
   });
-  expect(mustExist(await findWorkspacePlan(deps, acme)).changes).toEqual([
+  expect(present(await findWorkspacePlan(deps, acme)).changes).toEqual([
     {
       previousPlan: null,
       plan: "starter",
@@ -103,7 +108,7 @@ it("the same plan set twice at once changes and grants once", async () => {
 
   expect(results.map((r) => r.ok && r.value.changed).sort()).toEqual([false, true]);
   expect((await balanceOf(deps, acme)).available).toBe(40_000_000);
-  expect(mustExist(await findWorkspacePlan(deps, acme)).changes).toHaveLength(1);
+  expect(present(await findWorkspacePlan(deps, acme)).changes).toHaveLength(1);
 });
 
 // fails if: the policy reads a plan that is not the one just set (issue #1325: a change counts at once)
@@ -112,7 +117,7 @@ it("a plan change counts at once for the policy's decisions", async () => {
   const acme = await workspace(deps);
 
   await setWorkspacePlan(deps, acme, { plan: "trial", ...byGabriel });
-  const trial = mustExist(await findPlanFacts(deps, acme));
+  const trial = present(await findPlanFacts(deps, acme));
   expect(canUseModel(trial, "gpt-6.2-astra")).toBe(false);
   expect(canUseModel(trial, "gpt-6-luna")).toBe(true);
   expect(await balanceOf(deps, acme)).toEqual({
@@ -122,8 +127,8 @@ it("a plan change counts at once for the policy's decisions", async () => {
 
   moveTo(new Date("2027-01-10T09:05:00.000Z"));
   await setWorkspacePlan(deps, acme, { plan: "growth", ...byGabriel });
-  expect(canUseModel(mustExist(await findPlanFacts(deps, acme)), "gpt-6.2-astra")).toBe(true);
-  expect(mustExist(await findWorkspacePlan(deps, acme)).changes.map((c) => [c.previousPlan, c.plan])).toEqual([
+  expect(canUseModel(present(await findPlanFacts(deps, acme)), "gpt-6.2-astra")).toBe(true);
+  expect(present(await findWorkspacePlan(deps, acme)).changes.map((c) => [c.previousPlan, c.plan])).toEqual([
     [null, "trial"],
     ["trial", "growth"],
   ]);
@@ -141,7 +146,7 @@ it("a workspace without a plan behaves as before plans existed", async () => {
     cycleEndsAt: null,
     changes: [],
   });
-  const facts = mustExist(await findPlanFacts(deps, acme));
+  const facts = present(await findPlanFacts(deps, acme));
   expect(facts).toEqual({
     allowedModels: null,
     storedFileBytesLimit: null,
@@ -163,13 +168,13 @@ it("two workspaces on different plans keep to their own", async () => {
   await setWorkspacePlan(deps, acme, { plan: "trial", ...byGabriel });
   await setWorkspacePlan(deps, globex, { plan: "scale", ...byGabriel });
 
-  expect(mustExist(await findPlanFacts(deps, acme))).toMatchObject({ indexedChunksLimit: 10_000 });
-  expect(mustExist(await findPlanFacts(deps, globex))).toMatchObject({ indexedChunksLimit: 2_000_000 });
-  expect(canUseModel(mustExist(await findPlanFacts(deps, globex)), "gpt-6.2-astra")).toBe(true);
+  expect(present(await findPlanFacts(deps, acme))).toMatchObject({ indexedChunksLimit: 10_000 });
+  expect(present(await findPlanFacts(deps, globex))).toMatchObject({ indexedChunksLimit: 2_000_000 });
+  expect(canUseModel(present(await findPlanFacts(deps, globex)), "gpt-6.2-astra")).toBe(true);
   expect((await balanceOf(deps, acme)).available).toBe(2_000_000);
   expect((await balanceOf(deps, globex)).available).toBe(125_000_000);
-  expect(mustExist(await findWorkspacePlan(deps, acme)).changes.map((c) => c.plan)).toEqual(["trial"]);
-  expect(mustExist(await findWorkspacePlan(deps, globex)).changes.map((c) => c.plan)).toEqual(["scale"]);
+  expect(present(await findWorkspacePlan(deps, acme)).changes.map((c) => c.plan)).toEqual(["trial"]);
+  expect(present(await findWorkspacePlan(deps, globex)).changes.map((c) => c.plan)).toEqual(["scale"]);
 });
 
 // fails if: the decisions on files and knowledge do not count what the latest snapshot measured (issue #1325)
@@ -192,7 +197,7 @@ it("the file and knowledge decisions count the latest storage snapshot", async (
   await takeStorageSnapshots(deps);
   await setWorkspacePlan(deps, auth, { plan: "trial", ...byGabriel });
 
-  const facts = mustExist(await findPlanFacts(deps, auth));
+  const facts = present(await findPlanFacts(deps, auth));
   expect(facts).toMatchObject({ storedFileBytes: 17, indexedChunks: 1 });
   expect(canStoreFile(facts, GB - 17)).toBe(true);
   expect(canStoreFile(facts, GB - 16)).toBe(false);
