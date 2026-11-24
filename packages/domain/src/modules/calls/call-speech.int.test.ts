@@ -6,6 +6,7 @@ import { fakeCallMedia, recordingCallSessions } from "../../testing/calls.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeCallTurnJudge } from "../../testing/fakes/call-turn-judge.ts";
 import { memberOfRoom, roomWithAgents } from "../../testing/runs.ts";
+import { type BillingEnforcement, setWorkspacePlan, usageCostBySource } from "../billing/index.ts";
 import { postMessage } from "../rooms/index.ts";
 import { postRunReply, startRunWorking } from "../runs/index.ts";
 import { endBridgeSpeech, receiveBridgeUtterance, takeBridgeSpeech } from "./call-bridge.ts";
@@ -24,7 +25,7 @@ import { takeCallTurn } from "./take-call-turn.ts";
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const bea = { subject: "google-bea", email: "bea@globex.test", name: "Bea" };
 
-async function callWithTwoAgents(account = ada, judge?: FakeCallTurnJudge) {
+async function callWithTwoAgents(account = ada, judge?: FakeCallTurnJudge, billing?: BillingEnforcement) {
   const recorded = recordingCallSessions();
   let now = Date.parse("2026-11-23T12:00:00.000Z");
   const media = fakeCallMedia();
@@ -32,6 +33,7 @@ async function callWithTwoAgents(account = ada, judge?: FakeCallTurnJudge) {
     clock: { now: () => new Date(now) },
     callMedia: media,
     calls: { sessions: recorded.sessions, questionWaitMs: 2_000, ...(judge && { judge }) },
+    ...(billing && { billing }),
   });
   const { owner, roomId, agentIds } = await roomWithAgents(deps, account, ["Atlas", "Nova"]);
   const started = await startCall(deps, owner, { roomId, agentIds, eventId: randomUUID() });
@@ -59,7 +61,7 @@ async function callWithTwoAgents(account = ada, judge?: FakeCallTurnJudge) {
   // The workflow hands each turn who the API last told it was in the call, with the line.
   const peopleTold = (seq?: number) =>
     recorded.told.findLast((one) => one.kind === "line" && (seq === undefined || one.seq === seq))?.people;
-  const turn = (seq: number) => {
+  const turn = (seq: number, attempt?: string) => {
     const people = peopleTold(seq);
     return takeCallTurn(deps, {
       workspaceId: owner.workspaceId,
@@ -67,6 +69,7 @@ async function callWithTwoAgents(account = ada, judge?: FakeCallTurnJudge) {
       seq,
       mayStart: true,
       ...(people && { people }),
+      ...(attempt && { attempt }),
     });
   };
   const tick = () => {
@@ -320,7 +323,7 @@ it("never lets an agent's reply set another agent off", async () => {
 // fails if: a reply is handed twice, handed with its markup, taken by two waits, or reaches another call
 it("hands a reply to the voice bridge once, as it is spoken, and only to its own call", async () => {
   const scene = await callWithTwoAgents();
-  const other = await callWithTwoAgents(bea);
+  const other = await callWithTwoAgents({ subject: "google-cy", email: "cy@initech.test", name: "Cy" });
   const asked = await reply(
     scene,
     await scene.turn(await scene.say("Nova, when is the launch?")),
@@ -394,4 +397,47 @@ it("keeps every reply handed before the bridge takes them, and gives them in the
     return taken.ok ? (taken.value?.runId ?? null) : "not found";
   };
   expect([await take(), await take(), await take()]).toEqual([first.runId, second.runId, null]);
+});
+
+// #1338: the judge's call is a usage event of the workspace, priced, once per call, never with what was said.
+const CANARY = "canary-7f3e-quarterly";
+
+// fails if: a judged line writes no usage event, the same step written again writes a second one, the event or a log
+// line carries what was said, or another workspace sees it
+it("records one usage event per call of the judge, once for the same step, without what was said", async () => {
+  const judge = new FakeCallTurnJudge().willJudge({ agent: null }).willJudge({ agent: null });
+  const scene = await callWithTwoAgents(ada, judge);
+  const person = await withBea(scene);
+  const other = await callWithTwoAgents({ subject: "google-cy", email: "cy@initech.test", name: "Cy" });
+
+  const seq = await scene.say(`we should move the ${CANARY} review`, person);
+  await scene.turn(seq, "wf-1:act-7:1");
+  await scene.turn(seq, "wf-1:act-7:1");
+
+  expect(judge.calls).toHaveLength(2);
+  expect(await usageCostBySource(scene.deps, scene.owner, { since: new Date(0) })).toEqual([
+    { source: "turn_judge", events: 1, costMicroUsd: 110, millicredits: 33 },
+  ]);
+  expect(await usageCostBySource(other.deps, other.owner, { since: new Date(0) })).toEqual([]);
+  expect(JSON.stringify(scene.deps.logger.lines)).not.toContain(CANARY);
+});
+
+// fails if: a workspace out of credits with the switch on still pays the judge, or a named agent is kept from its Run
+it("out of credits with the switch on, the judge pauses: open lines stay between people, a named agent is decided", async () => {
+  const on = { enforcement: "on" as const, runReserveMillicredits: 5_000 };
+  const judge = new FakeCallTurnJudge();
+  const scene = await callWithTwoAgents(ada, judge, on);
+  await setWorkspacePlan(scene.deps, scene.owner, { plan: "enterprise", actor: "operator:test" });
+  const person = await withBea(scene);
+
+  const open = await scene.turn(await scene.say("let's get the launch date pinned down", person));
+  await scene.turn(await scene.say("Atlas, what is the launch date?"));
+
+  expect(judge.calls).toHaveLength(0);
+  expect(open).toEqual({ kind: "listen", questionPending: false });
+  expect(scene.deps.logger.lines.filter((line) => line.reason === "out_of_credits")).toHaveLength(2);
+  // The named agent goes to its Run, whose admission is the one that answers for the credits (ADR-0151).
+  expect(
+    scene.deps.logger.lines.filter((line) => line.msg === "call turn decided" && line.action === "speak"),
+  ).toHaveLength(1);
 });

@@ -1,9 +1,11 @@
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
+import { uuidv7 } from "../../platform/ids.ts";
 import { errorFields } from "../../platform/logger.ts";
 import type { CallTurnJudge } from "../../ports/call-turn-judge.ts";
 import { findAgentSummaries } from "../agents/index.ts";
+import { hasModelCredits, recordModelUsage } from "../billing/index.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { applyGateEffects, type CallTurnDecision, decideCallTurn } from "../participation/index.ts";
 import { findLastSeq, listCallUtterances, listMessagesUpTo, type RoomMessage } from "../rooms/index.ts";
@@ -11,7 +13,10 @@ import { queueRuns } from "../runs/index.ts";
 import { starterOf } from "./call-view.ts";
 import { type CallAgentRecord, findCall, listCallAgents, setCallAgentGate } from "./calls.repo.ts";
 
-type TurnDeps = Pick<Deps, "db" | "redis" | "clock" | "logger" | "runLauncher" | "messageAttachments" | "calls">;
+type TurnDeps = Pick<
+  Deps,
+  "db" | "redis" | "clock" | "logger" | "runLauncher" | "messageAttachments" | "calls" | "billing"
+>;
 
 /**
  * What the call's workflow does after a line: speak the reply of this run, or wait for the next line. While a question
@@ -46,7 +51,15 @@ type Decided = { agent: CallAgentRecord; decision: CallTurnDecision; verdict: Ve
  */
 export async function takeCallTurn(
   deps: TurnDeps,
-  input: { workspaceId: string; callId: string; seq: number | null; mayStart: boolean; people?: string[] },
+  input: {
+    workspaceId: string;
+    callId: string;
+    seq: number | null;
+    mayStart: boolean;
+    people?: string[];
+    /** #1338: the Temporal attempt of the step, the key of the judge's usage event; a fresh id without one. */
+    attempt?: string;
+  },
 ): Promise<CallTurn> {
   const scope: WorkspaceScope = { workspaceId: input.workspaceId };
   const listen: CallTurn = { kind: "listen", questionPending: false };
@@ -112,13 +125,25 @@ export async function takeCallTurn(
   const open = decided.filter((one) => one.decision.action === "ask_judge");
   if (open.length > 0 && input.mayStart && services.judge !== undefined) {
     // On a tick the lines end at the question no one answered (read up to its seq above), which is what is judged.
-    const chosen = await judgeLine(deps, services.judge, {
-      agents: agents.map(nameOf),
-      lines: triggerLine === undefined ? recent : [...recent, triggerLine],
-    });
+    // #1338: a workspace out of credits pauses the judge: the open line stays between the people, a named agent still
+    // goes to its Run's admission, and the next line asks again, once credits came in.
+    const chosen = (await hasModelCredits(deps, scope))
+      ? await judgeLine(deps, services.judge, {
+          agents: agents.map(nameOf),
+          lines: triggerLine === undefined ? recent : [...recent, triggerLine],
+          usage: {
+            scope,
+            subject: toPublicId("call", found.id),
+            attempt: input.attempt ?? uuidv7(deps.clock.now()),
+            roomId: found.roomId,
+            requestedBy: auth.userId,
+          },
+        })
+      : "out_of_credits";
     const capped = services.proactivity === "raise_hand";
     for (const one of open) {
       if (chosen === "failed") one.verdict = { action: "silent", reason: "judge_failed", via: "judge" };
+      else if (chosen === "out_of_credits") one.verdict = { action: "silent", reason: "out_of_credits", via: "rules" };
       else if (chosen === null) one.verdict = { action: "silent", reason: "between_people", via: "judge" };
       else if (nameOf(one.agent) !== chosen) one.verdict = { action: "silent", reason: "floor_taken", via: "judge" };
       else {
@@ -191,22 +216,39 @@ function listenAfter(agents: CallAgentRecord[], now: number, questionWaitMs: num
 async function judgeLine(
   deps: TurnDeps,
   judge: CallTurnJudge,
-  input: { agents: string[]; lines: GateLine[] },
+  input: {
+    agents: string[];
+    lines: GateLine[];
+    /** #1338: what the judge's usage event is keyed and attributed by. */
+    usage: { scope: WorkspaceScope; subject: string; attempt: string; roomId: string; requestedBy: string };
+  },
 ): Promise<string | null | "failed"> {
+  let judged: Awaited<ReturnType<CallTurnJudge["judge"]>>;
   try {
-    const judged = await judge.judge(
+    judged = await judge.judge(
       {
         agents: input.agents,
         lines: input.lines.slice(-JUDGE_LINES).map((line) => ({ speaker: line.speaker.name, text: line.text })),
       },
       { signal: AbortSignal.timeout(JUDGE_TIMEOUT_MS) },
     );
-    return judged.agent;
   } catch (error) {
     // Once and closed: a retry would answer later than the conversation. The error carries no content (ADR-0014).
     deps.logger.warn("call judge failed", errorFields(error));
     return "failed";
   }
+  // #1338: outside the catch, so a usage event that could not be written fails the step instead of passing unbilled.
+  if (judged.usage !== undefined) {
+    const { scope, ...about } = input.usage;
+    await recordModelUsage(deps, scope, {
+      source: "turn_judge",
+      call: 1,
+      model: judge.model,
+      usage: judged.usage,
+      ...about,
+    });
+  }
+  return judged.agent;
 }
 
 /** The agent that spoke last in the call: the people are already talking with it. */
