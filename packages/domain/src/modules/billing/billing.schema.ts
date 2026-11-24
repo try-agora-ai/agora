@@ -151,6 +151,11 @@ export const workspacePlan = pgTable(
     status: text("status").$type<PlanStatus>().notNull(),
     cycleStartedAt: timestamp("cycle_started_at", { withTimezone: true }).notNull(),
     cycleEndsAt: timestamp("cycle_ends_at", { withTimezone: true }).notNull(),
+    /**
+     * ADR-0152: when the first failed payment made the plan past due, the start of its grace; `null` unless the plan
+     * is `past_due` or `held`.
+     */
+    pastDueSince: timestamp("past_due_since", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
   },
@@ -162,6 +167,10 @@ export const workspacePlan = pgTable(
     ),
     check("workspace_plan_status_check", sql`${table.status} in ('trial', 'active', 'past_due', 'held', 'canceled')`),
     check("workspace_plan_cycle_check", sql`${table.cycleEndsAt} > ${table.cycleStartedAt}`),
+    check(
+      "workspace_plan_past_due_since_check",
+      sql`(${table.pastDueSince} is null) = (${table.status} not in ('past_due', 'held'))`,
+    ),
   ],
 );
 

@@ -51,6 +51,7 @@ function paid({ payments }: Setup, customerId: string, invoiceId: string) {
     invoiceId,
     customerId,
     paid: true,
+    reason: "cycle",
     plan: "starter",
     periodStart: new Date("2027-01-10T08:59:00.000Z"),
     periodEnd: new Date("2027-02-10T08:59:00.000Z"),
