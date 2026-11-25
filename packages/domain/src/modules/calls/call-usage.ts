@@ -4,17 +4,21 @@ import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import { nameBasedUuid } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import {
+  billingEnforcedOn,
   type CallParticipant,
   type CallUsageSource,
   callHasUsage,
   hasCreditsForCall,
+  lastHeardInCall,
   recordCallWindowUsage,
 } from "../billing/index.ts";
-import { appendEvent } from "../rooms/index.ts";
+import { agentsAreIdleInCall } from "../policy/index.ts";
+import { appendEvent, findEventByEventId } from "../rooms/index.ts";
 import {
   type CallRecord,
   clearCallCreditsOut,
   dangerouslyFindCallById,
+  findCall,
   findCallCreditsOutAt,
   listCallAgents,
   markCallCreditsOut,
@@ -26,6 +30,12 @@ import {
 
 /** How long a call keeps its agents after its workspace ran out of credits. */
 const CALL_CREDITS_GRACE_MS = 5 * 60_000;
+
+/** #1370 (ADR-0165): how long a call inside a Room keeps its agents with no one heard, unless configured. */
+const CALL_IDLE_MS = 10 * 60_000;
+
+/** #1370: the one `call.agents_idle` of a call, by its id: found again by every later report and join. */
+const agentsIdleEventId = (callId: string) => nameBasedUuid(`call.agents_idle:${callId}`);
 
 /** Who reports: the bridge measures the people's and the agents' audio, the gateway its time in the meeting. */
 type Reporter = "bridge" | "gateway";
@@ -94,6 +104,7 @@ export async function agentsMustLeave(
   found: CallRecord,
 ): Promise<boolean> {
   if (found.state !== "active") return true;
+  if (await agentsForgotten(deps, scope, found)) return true;
   const outAt = await findCallCreditsOutAt(deps.db, scope, found.id);
   if (await hasCreditsForCall(deps, scope)) {
     if (outAt !== null) {
@@ -137,4 +148,54 @@ export async function agentsMustLeave(
     return marked !== null && now.getTime() - marked.getTime() >= CALL_CREDITS_GRACE_MS;
   }
   return isNew;
+}
+
+/**
+ * #1370 (ADR-0165): whether the call's agents were forgotten in it, with billing enforced: once no one was heard in a
+ * call inside the Room for 10 minutes (since the last minute spoken, or since the agents came in), the Room is told,
+ * once, and the agents stay out of this call from then on. Its minutes stop with them: with no agent, the bridge
+ * neither speaks nor listens.
+ */
+async function agentsForgotten(
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "billing">,
+  scope: WorkspaceScope,
+  found: CallRecord,
+): Promise<boolean> {
+  if (found.platform !== "livekit" || !(await billingEnforcedOn(deps, scope))) return false;
+  if ((await findEventByEventId(deps.db, scope, found.roomId, agentsIdleEventId(found.id))) !== undefined) return true;
+  // Only an agent that came in can be forgotten: one still joining (the bridge late to connect) has not heard anyone.
+  const entries = (await listCallAgents(deps.db, scope, found.id)).flatMap((one) =>
+    one.state === "in_call" && one.enteredAt !== null ? [one.enteredAt.getTime()] : [],
+  );
+  if (entries.length === 0) return false;
+  const heard = await lastHeardInCall(deps, scope, { callId: found.id });
+  const lastHeardAt = new Date(Math.max(...entries, heard?.getTime() ?? 0));
+  const now = deps.clock.now();
+  const idleMs = deps.billing?.callIdleMs ?? CALL_IDLE_MS;
+  if (!agentsAreIdleInCall({ platform: found.platform, lastHeardAt, now, idleMs })) return false;
+  const told = await appendEvent<{ code: "call_ended" }>(
+    deps,
+    scope,
+    {
+      roomId: found.roomId,
+      eventId: agentsIdleEventId(found.id),
+      type: "call.agents_idle",
+      author: { type: "system" },
+      payload: { callId: found.id, idleMinutes: Math.round(idleMs / 60_000) },
+    },
+    // Under the Room's lock: a call that ended meanwhile is told nothing after its `call.ended`.
+    {
+      authorize: async (tx) =>
+        (await findCall(tx, scope, found.id))?.state === "active"
+          ? ok(undefined)
+          : err({ code: "call_ended" as const }),
+    },
+  );
+  if (!told.ok && told.error.code === "call_ended") return true;
+  if (!told.ok) throw new Error(`A forgotten call was not told: ${told.error.code}`);
+  // ADR-0014: ids and the reason only. The source of the count of the agents' exits by reason: once per call, so a
+  // join and a report that both found the call idle count it once.
+  if (!told.value.resent)
+    deps.logger.info("call agents left", { callId: toPublicId("call", found.id), reason: "idle" });
+  return true;
 }

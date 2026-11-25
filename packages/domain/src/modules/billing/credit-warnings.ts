@@ -42,7 +42,7 @@ function thresholdReached(pool: CyclePool): CreditWarningThreshold | null {
 type CycleFacts = { cycleStartedAt: Date; cycleEndsAt: Date; pool: CyclePool };
 
 /** The workspace's cycle and its pool now, read in one snapshot; `null` without a plan of its own. */
-async function readCycle(db: Db, scope: WorkspaceScope, now: Date): Promise<CycleFacts | null> {
+export async function readCycle(db: Db, scope: WorkspaceScope, now: Date): Promise<CycleFacts | null> {
   return db.transaction(
     async (tx) => {
       const plan = await readWorkspacePlan(tx, scope);

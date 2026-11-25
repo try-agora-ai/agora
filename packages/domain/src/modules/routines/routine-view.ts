@@ -37,8 +37,11 @@ export const OUT_OF_CREDITS = "out_of_credits";
 /** #1349 (ADR-0152): why a scheduled firing was skipped: the workspace's plan was held. */
 export const PLAN_HELD = "plan_held";
 
+/** #1370 (ADR-0165): why an automatic firing was skipped: the workspace spent fast, and an Owner has not resumed it. */
+export const SPEND_PAUSED = "spend_paused";
+
 /** Skipped for billing, which the Routine cannot fix: not a failure toward its pause (ADR-0151). */
-const SKIPPED_FOR_BILLING: readonly (string | null)[] = [OUT_OF_CREDITS, PLAN_HELD];
+const SKIPPED_FOR_BILLING: readonly (string | null)[] = [OUT_OF_CREDITS, PLAN_HELD, SPEND_PAUSED];
 
 /** The failed firings in a row, from the newest: a firing that succeeded, or whose run is still going, ends the count. */
 function countConsecutiveFailures(newestFirst: FiringView[]): number {

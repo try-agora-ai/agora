@@ -42,7 +42,7 @@ async function callWithTwoAgents(account = ada, judge?: FakeTurnJudge, billing?:
   const callId = started.value.callId;
   // The voice bridge brought both in: the media server saw them enter.
   for (const one of await listCallAgents(deps.db, owner, callId)) {
-    await setCallAgentPresence(deps.db, owner, one.id, "in_call");
+    await setCallAgentPresence(deps.db, owner, one.id, "in_call", deps.clock.now());
   }
   const [atlas, nova] = agentIds;
   if (atlas === undefined || nova === undefined) throw new Error("no agents");

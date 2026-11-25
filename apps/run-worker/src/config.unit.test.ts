@@ -88,6 +88,7 @@ it("with only the required variables, a run uses the starting values of #18, #20
     relaunch: { afterMs: 5_000, checkEveryMs: 5_000 },
     approvalResend: { afterMs: 10_000, checkEveryMs: 10_000 },
     billingGraceMs: 604_800_000,
+    billingVelocityPoolPercent: 20,
     stripeSecretKey: null,
     meetingGatewaySweep: { quietForMs: 300_000, checkEveryMs: 60_000 },
     agentRequestCaps: { messageMaxAgents: 3, agentMaxQueuedRuns: 5 },
@@ -510,4 +511,11 @@ it("BILLING_WORKSPACE_MAX_WORKING_RUNS sets how many Runs of a workspace work at
     loadConfig({ ...required, BILLING_WORKSPACE_MAX_WORKING_RUNS: value }).billingEnforcement.workspaceMaxWorkingRuns;
   expect(limit("8")).toBe(8);
   expect(() => limit("0")).toThrow(ConfigError);
+});
+
+// fails if: the share of the pool that pauses the Routines is not read, or accepts 0 or more than the pool (#1370)
+it("BILLING_VELOCITY_POOL_PERCENT sets the share of the pool spent in an hour that pauses the Routines", () => {
+  expect(loadConfig({ ...required, BILLING_VELOCITY_POOL_PERCENT: "35" }).billingVelocityPoolPercent).toBe(35);
+  expect(() => loadConfig({ ...required, BILLING_VELOCITY_POOL_PERCENT: "0" })).toThrow();
+  expect(() => loadConfig({ ...required, BILLING_VELOCITY_POOL_PERCENT: "101" })).toThrow();
 });

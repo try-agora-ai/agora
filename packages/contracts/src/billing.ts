@@ -182,3 +182,19 @@ export const AgentCreditCapParam = z.strictObject({ agentId: AgentId });
 /** #1369: body of `PUT /billing/agent-caps/:agentId`, answered 204; an agent not of the workspace, or anyone but an Owner, gets 404. */
 export const AgentCreditCapBody = AgentCreditCap;
 export type AgentCreditCapBody = z.infer<typeof AgentCreditCapBody>;
+
+/**
+ * #1370 (ADR-0165): response of `GET /billing/spend-pause`: the workspace spent `spentCredits` of its cycle's
+ * `poolCredits` within an hour at `pausedAt`, and its Routines fire on their own no more until an Owner resumes them;
+ * `pause` is null when they are not paused. Only an Owner; anyone else gets 404.
+ */
+export const SpendPauseResponse = z.strictObject({
+  pause: z
+    .strictObject({
+      pausedAt: z.iso.datetime(),
+      spentCredits: z.number().int().nonnegative(),
+      poolCredits: z.number().int().positive(),
+    })
+    .nullable(),
+});
+export type SpendPauseResponse = z.infer<typeof SpendPauseResponse>;

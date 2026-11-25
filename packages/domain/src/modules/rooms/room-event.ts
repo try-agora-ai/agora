@@ -311,7 +311,8 @@ type CallEvent =
   // #1278: the call ended with no line, so the system says there is nothing to summarize.
   | { type: "call.nothing_to_summarize"; payload: { callId: string } }
   // #1339: the workspace ran out of credits during the call; its agents leave 5 minutes later.
-  | { type: "call.out_of_credits"; payload: { callId: string } };
+  | { type: "call.out_of_credits"; payload: { callId: string } }
+  | { type: "call.agents_idle"; payload: { callId: string; idleMinutes: number } };
 
 /**
  * #988 (ADR-0110): an item of the Room's memory confirmed (replacing `supersedesId`, when given), replaced, forgotten or

@@ -35,6 +35,8 @@ export type CallAgentRecord = {
   state: CallAgentState;
   gate: AgentGateState;
   createdAt: Date;
+  /** #1370: when the agent last came into the call; null before it did. */
+  enteredAt: Date | null;
 };
 
 const callColumns = {
@@ -57,6 +59,7 @@ const agentColumns = {
   state: callAgent.state,
   gate: callAgent.gate,
   createdAt: callAgent.createdAt,
+  enteredAt: callAgent.enteredAt,
 };
 
 const AGENT_STATES: readonly CallAgentState[] = ["joining", "waiting_room", "in_call", "left", "failed"];
@@ -213,10 +216,11 @@ export async function setCallAgentPresence(
   scope: WorkspaceScope,
   callAgentId: string,
   state: "in_call" | "left",
+  at: Date,
 ) {
   await db
     .update(callAgent)
-    .set({ state })
+    .set(state === "in_call" ? { state, enteredAt: at } : { state })
     .where(and(inWorkspace(callAgent.workspaceId, scope), eq(callAgent.id, callAgentId)));
 }
 

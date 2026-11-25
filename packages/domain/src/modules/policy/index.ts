@@ -22,6 +22,7 @@ export {
 export { canDecideApproval } from "./can-decide-approval.ts";
 export { canDismissRun } from "./can-dismiss-run.ts";
 export { canEditAgentKnowledge } from "./can-edit-agent-knowledge.ts";
+export { agentsAreIdleInCall, spendVelocityReached } from "./can-fire-routine.ts";
 export { canJoin, type JoinPerson } from "./can-join.ts";
 export { canJoinThemself } from "./can-join-themself.ts";
 export { canMaintainCollection } from "./can-maintain-collection.ts";

@@ -70,7 +70,8 @@ export function membersAfter(opened: OpenedMember[], events: RoomEvent[]): Membe
       event.type === "call.ended" ||
       event.type === "call.transcription_paused" ||
       event.type === "call.nothing_to_summarize" ||
-      event.type === "call.out_of_credits"
+      event.type === "call.out_of_credits" ||
+      event.type === "call.agents_idle"
     )
       continue;
     const { userId, name } = event.payload;

@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
-import { heldPlanWithCredits } from "../../testing/billing.ts";
+import { heldPlanWithCredits, spendCredits } from "../../testing/billing.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakePaymentProvider } from "../../testing/fakes/payment-provider.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { memberOfRoom, roomWithAgent } from "../../testing/runs.ts";
-import { setWorkspacePlan } from "../billing/index.ts";
+import { pauseFastSpenders, releaseSpendPause, setWorkspacePlan } from "../billing/index.ts";
 import { listRoomEvents, removeRoomAgent } from "../rooms/index.ts";
 import { changeRunState } from "../runs/index.ts";
 import { createRoutine } from "./create-routine.ts";
@@ -342,4 +342,53 @@ it("with the switch on, a scheduled firing of a held plan is skipped as plan_hel
   ]);
   const [listed] = await listRoutines(deps, owner);
   expect([listed?.status, listed?.consecutiveFailures]).toEqual(["active", 0]);
+});
+
+// fails if: a workspace paused for spending fast still fires a Routine by its schedule or its webhook, holds back "Run
+// now", counts the skipped firings toward pausing the Routine, or stays paused after an Owner resumes it (#1370,
+// ADR-0165)
+it("spent fast: schedule and webhook firings are skipped as spend_paused until an Owner resumes; Run now still sends", async () => {
+  let at = Date.parse("2026-01-01T00:00:00.000Z");
+  const now = () => {
+    at += 1_000;
+    return new Date(at);
+  };
+  const deps = makeTestDeps({ clock: { now }, billing: { enforcement: "on", runReserveMillicredits: 5_000 } });
+  const { owner, roomId, agentId, routine } = await routineIn(deps);
+  const hooked = await createRoutine(deps, owner, {
+    name: "On deploy",
+    agentId,
+    roomId,
+    instructions: "Check the deploy.",
+    trigger: { type: "webhook" },
+  });
+  if (!hooked.ok || !hooked.value.webhookToken) throw new Error("a webhook Routine got no token");
+  await setWorkspacePlan(deps, owner, { plan: "starter", actor: "operator:test" });
+  await spendCredits(deps, owner, 2_000_000);
+  expect(await pauseFastSpenders(deps, { poolPercent: 20 })).toEqual({ paused: 1 });
+
+  for (const key of ["wf-1", "wf-2", "wf-3", "wf-4"]) {
+    await fireRoutine(deps, owner, { routineId: routine.id, trigger: "schedule", dedupeKey: key });
+  }
+  await callRoutineWebhook(deps, { token: hooked.value.webhookToken, idempotencyKey: "k1" });
+  await runRoutineNow(deps, owner, { routineId: routine.id, eventId: randomUUID() });
+
+  const reasons = async (routineId: string) => {
+    const firings = await listRoutineFirings(deps, owner, routineId);
+    return firings.ok && firings.value.map((firing) => [firing.status, firing.reason]);
+  };
+  expect(await reasons(routine.id)).toEqual([
+    ["requested", null],
+    ["refused", "spend_paused"],
+    ["refused", "spend_paused"],
+    ["refused", "spend_paused"],
+    ["refused", "spend_paused"],
+  ]);
+  expect(await reasons(hooked.value.routine.id)).toEqual([["refused", "spend_paused"]]);
+  const [listed] = await listRoutines(deps, owner);
+  expect([listed?.status, listed?.consecutiveFailures]).toEqual(["active", 0]);
+
+  await releaseSpendPause(deps, owner);
+  await fireRoutine(deps, owner, { routineId: routine.id, trigger: "schedule", dedupeKey: "wf-5" });
+  expect(((await reasons(routine.id)) || [])[0]).toEqual(["requested", null]);
 });

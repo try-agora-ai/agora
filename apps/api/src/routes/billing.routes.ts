@@ -13,6 +13,7 @@ import {
   type PlanChangeResponse,
   PlanCheckoutBody,
   type PlanCheckoutResponse,
+  type SpendPauseResponse,
   TopUpCheckoutBody,
   type TopUpCheckoutResponse,
   toPublicId,
@@ -22,9 +23,11 @@ import {
   type Deps,
   findAutoTopUp,
   findCreditWarning,
+  findSpendPause,
   getBillingOverview,
   listAgentCreditCaps,
   openBillingPortal,
+  releaseSpendPause,
   removeAutoTopUp,
   setAgentCreditCap,
   setAutoTopUp,
@@ -162,6 +165,31 @@ export const billingRoutes = (deps: Deps) =>
         return c.body(null, 204);
       },
     )
+    // #1370 (ADR-0165): whether the Routines are paused because the workspace spent fast, for an Owner
+    // (`canSeeBilling`); anyone else gets 404.
+    .get("/spend-pause", async (c) => {
+      const result = await findSpendPause(deps, c.get("auth"));
+      if (!result.ok) return problem(c, { status: 404, code: "not_found", title: "Not found" });
+      const pause = result.value;
+      const body: SpendPauseResponse = {
+        pause:
+          pause === null
+            ? null
+            : {
+                pausedAt: pause.pausedAt.toISOString(),
+                spentCredits: pause.spentCredits,
+                poolCredits: pause.poolCredits,
+              },
+      };
+      return c.json(body, 200);
+    })
+    // #1370 (ADR-0165): an Owner resumes the Routines with one click (`canManageBilling`), answered 204 also when
+    // nothing was paused; anyone else gets 404.
+    .post("/spend-pause/release", async (c) => {
+      const result = await releaseSpendPause(deps, c.get("auth"));
+      if (!result.ok) return problem(c, { status: 404, code: "not_found", title: "Not found" });
+      return c.body(null, 204);
+    })
     .post("/checkout", validate("json", PlanCheckoutBody), async (c) => {
       const started = await startPlanCheckout(deps, c.get("auth"), {
         plan: c.req.valid("json").plan,

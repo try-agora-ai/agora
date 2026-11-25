@@ -1,3 +1,4 @@
+export { spendCredits } from "./billing.ts";
 export {
   callWithLines,
   FAKE_CALL_MEDIA_SIGNATURE,

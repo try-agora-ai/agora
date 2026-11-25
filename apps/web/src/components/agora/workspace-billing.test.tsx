@@ -69,8 +69,13 @@ const INTERNAL: BillingOverviewResponse = {
 const ok = (body: unknown) => ({ status: 200, body });
 
 function renderBilling(routes: Parameters<typeof fakeApiFetch>[0], checkoutOutcome: string | null = null) {
-  // #1369: a plan of its own also reads the agents' caps; a test about them scripts its own.
-  const api = fakeApiFetch({ "/api/billing/agent-caps": ok({ agents: [] }), ...routes });
+  // #1369: a plan of its own also reads the agents' caps, and (#1370) whether its Routines are paused; a test about
+  // them scripts its own.
+  const api = fakeApiFetch({
+    "/api/billing/agent-caps": ok({ agents: [] }),
+    "/api/billing/spend-pause": ok({ pause: null }),
+    ...routes,
+  });
   const visited: string[] = [];
   render(
     <WorkspaceBilling
@@ -356,4 +361,25 @@ it.each([
   } else {
     expect(within(credits).getByRole("status")).toHaveTextContent(line);
   }
+});
+
+// fails if: an Owner is not told that the Routines are paused for spending fast, or the one click does not resume them
+// and take the band away (#1370, ADR-0165)
+it("Routines paused for spending fast show a band, and Resume Routines releases them", async () => {
+  const { api } = renderBilling({
+    "/api/billing": ok(ACTIVE),
+    "/api/billing/spend-pause": ok({
+      pause: { pausedAt: "2027-01-20T11:30:00.000Z", spentCredits: 2_500, poolCredits: 10_000 },
+    }),
+    "POST /api/billing/spend-pause/release": { status: 204, body: null },
+  });
+
+  const band = await screen.findByRole("region", { name: "Routines paused" });
+  expect(band).toHaveTextContent(
+    "Routines are paused: this workspace spent 2,500 of its 10,000 credits in an hour. Routines don't fire on their own until you resume them; messages, calls and Run now still work.",
+  );
+  fireEvent.click(within(band).getByRole("button", { name: "Resume Routines" }));
+
+  await vi.waitFor(() => expect(screen.queryByRole("region", { name: "Routines paused" })).toBeNull());
+  expect(api.requests.filter((call) => call.startsWith("POST"))).toEqual(["POST /api/billing/spend-pause/release"]);
 });

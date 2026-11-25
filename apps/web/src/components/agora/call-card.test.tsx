@@ -284,3 +284,21 @@ it("a call out of credits shows the system's line that its agents leave", async 
     ),
   ).toBeTruthy();
 });
+
+// fails if: the Room does not say why the agents left a call no one spoke in (#1370, ADR-0165)
+it("a call no one spoke in for 10 minutes shows the system's line that its agents left", async () => {
+  openRoom([
+    started(1, CALL_1),
+    {
+      seq: 2,
+      eventId: eventId(2),
+      type: "call.agents_idle",
+      author: { type: "system" },
+      payload: { callId: CALL_1, idleMinutes: 10 },
+      createdAt: at,
+    },
+  ]);
+
+  const conversation = await screen.findByRole("log", { name: "Conversation" });
+  expect(await within(conversation).findByText("No one spoke for 10 minutes: agents left this call")).toBeTruthy();
+});

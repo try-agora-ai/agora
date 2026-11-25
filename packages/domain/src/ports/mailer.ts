@@ -7,6 +7,7 @@
 // #1074: "signup_invite", the operator's invite to create a workspace.
 // #1232: "feedback", what a person tells the Agora team from the profile menu.
 // #1351: "credit_warning", the share of the cycle's credits a workspace used (ADR-0160).
+// #1370: "spend_pause", the Routines paused because credits were spent fast (ADR-0165).
 type EmailKind =
   | "sign_in_link"
   | "invite"
@@ -14,7 +15,8 @@ type EmailKind =
   | "call_invite_refused"
   | "signup_invite"
   | "feedback"
-  | "credit_warning";
+  | "credit_warning"
+  | "spend_pause";
 
 export type Email = {
   kind: EmailKind;

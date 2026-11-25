@@ -72,6 +72,11 @@ export const callAgent = pgTable(
     state: text("state").notNull(),
     gate: jsonb("gate").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    /**
+     * #1370 (ADR-0165): when the agent last came into the call (the media server said it joined); null before. A call
+     * left forgotten counts its silence from here.
+     */
+    enteredAt: timestamp("entered_at", { withTimezone: true }),
   },
   (table) => [
     foreignKey({
