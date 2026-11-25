@@ -98,7 +98,7 @@ export function ComposerFiles({ files, onRemove }: Props) {
                 <span
                   data-slot="file-icon"
                   data-file-type={type}
-                  className={cn("flex size-7 items-center justify-center rounded-md", tile)}
+                  className={cn("flex size-7 items-center justify-center rounded-sm", tile)}
                 >
                   <Icon aria-hidden className="size-4" />
                 </span>
