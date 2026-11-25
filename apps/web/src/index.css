@@ -63,6 +63,12 @@
   /* #728: an agent's mention in a message, in a tint of its own, apart from a person's (accent). */
   --color-agent-mention: var(--agent-mention);
   --color-agent-mention-foreground: var(--agent-mention-foreground);
+  --color-file-document: var(--file-document);
+  --color-file-spreadsheet: var(--file-spreadsheet);
+  --color-file-presentation: var(--file-presentation);
+  --color-file-pdf: var(--file-pdf);
+  --color-file-code: var(--file-code);
+  --color-file-icon-foreground: var(--file-icon-foreground);
   /* #176, Conversation / Working line, Placement=Pinned (Figma 380:23138): black at 6 %, 2 px down, 8 px blur. */
   --shadow-pinned: 0 2px 8px rgb(0 0 0 / 0.06);
   /* #481: the shadow of every dialog (Overlay / Dialog), black at 8 %, 6 px down, 24 px blur. */
@@ -155,6 +161,12 @@
   --agent-tint: #edf2ff;
   --agent-mention: #e4efe7;
   --agent-mention-foreground: #1d6a3e;
+  --file-document: #2f6bf0;
+  --file-spreadsheet: #1f8a4c;
+  --file-presentation: #7c4ddb;
+  --file-pdf: #d0541b;
+  --file-code: #0d8577;
+  --file-icon-foreground: #ffffff;
   --action-hover: #1d4bd1;
   --brand-foreground: #f3eee4;
   --brand-scrim: #202522;
@@ -200,6 +212,12 @@
   --agent-tint: #303e5b;
   --agent-mention: #314638;
   --agent-mention-foreground: #9adbb3;
+  --file-document: #5b8cff;
+  --file-spreadsheet: #2f9e5d;
+  --file-presentation: #9673e6;
+  --file-pdf: #e06a32;
+  --file-code: #14998a;
+  --file-icon-foreground: #ffffff;
   --action-hover: #acc1ff;
   --brand-foreground: #f3eee4;
   --brand-scrim: #202522;

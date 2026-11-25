@@ -54,6 +54,8 @@ A menção no texto de uma mensagem tem a cor de quem é mencionado (#728): `acc
 
 A mensagem da própria pessoa usa o token `message-own` (`bg-message-own`), como a bolha do protótipo (#481); a dos outros, `muted`.
 
+O cartão de um arquivo no composer (#1380) mostra o tipo por um ícone colorido: `file-document` (texto, Markdown, Word), `file-spreadsheet` (CSV, Excel), `file-presentation` (PowerPoint), `file-pdf` (laranja, porque vermelho é erro) e `file-code`, com o desenho em `file-icon-foreground`, branco nos dois modos e a pelo menos 3:1 sobre cada cor. Imagem sem miniatura e tipo desconhecido usam `muted` com `muted-foreground`.
+
 Os papéis das marcas da barra, aprovados no PR #3 do protótipo, são `sidebar-muted-foreground` (No access), `sidebar-approval` (Approval needed), `sidebar-mention` (Mentioned) e `sidebar-working` (Agent working). O componente `RoomMarkIcon` usa um único ícone de 16 px; o ponto interno mede 8 px.
 
 ### Escala tipográfica

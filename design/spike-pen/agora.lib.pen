@@ -602,6 +602,108 @@
         }
       ]
     },
+    "color/file-document": {
+      "type": "color",
+      "value": [
+        {
+          "theme": {
+            "mode": "Light"
+          },
+          "value": "#2f6bf0"
+        },
+        {
+          "theme": {
+            "mode": "Dark"
+          },
+          "value": "#5b8cff"
+        }
+      ]
+    },
+    "color/file-spreadsheet": {
+      "type": "color",
+      "value": [
+        {
+          "theme": {
+            "mode": "Light"
+          },
+          "value": "#1f8a4c"
+        },
+        {
+          "theme": {
+            "mode": "Dark"
+          },
+          "value": "#2f9e5d"
+        }
+      ]
+    },
+    "color/file-presentation": {
+      "type": "color",
+      "value": [
+        {
+          "theme": {
+            "mode": "Light"
+          },
+          "value": "#7c4ddb"
+        },
+        {
+          "theme": {
+            "mode": "Dark"
+          },
+          "value": "#9673e6"
+        }
+      ]
+    },
+    "color/file-pdf": {
+      "type": "color",
+      "value": [
+        {
+          "theme": {
+            "mode": "Light"
+          },
+          "value": "#d0541b"
+        },
+        {
+          "theme": {
+            "mode": "Dark"
+          },
+          "value": "#e06a32"
+        }
+      ]
+    },
+    "color/file-code": {
+      "type": "color",
+      "value": [
+        {
+          "theme": {
+            "mode": "Light"
+          },
+          "value": "#0d8577"
+        },
+        {
+          "theme": {
+            "mode": "Dark"
+          },
+          "value": "#14998a"
+        }
+      ]
+    },
+    "color/file-icon-foreground": {
+      "type": "color",
+      "value": [
+        {
+          "theme": {
+            "mode": "Light"
+          },
+          "value": "#ffffff"
+        },
+        {
+          "theme": {
+            "mode": "Dark"
+          },
+          "value": "#ffffff"
+        }
+      ]
+    },
     "color/action-hover": {
       "type": "color",
       "value": [

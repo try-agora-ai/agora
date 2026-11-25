@@ -43,3 +43,37 @@ export function attachmentProblem(file: File): string | null {
   }
   return null;
 }
+
+/** #1380: the kinds of file the composer's card draws an icon for; `other` is the generic one. */
+export type FileType = "image" | "document" | "spreadsheet" | "presentation" | "pdf" | "code" | "other";
+
+// Told by the name's last extension, as the API tells a file's type. Code is not taken today; its icon is there for
+// when it is, and for files given back.
+const TYPES_BY_EXTENSION = new Map<string | undefined, FileType>([
+  ["png", "image"],
+  ["jpg", "image"],
+  ["jpeg", "image"],
+  ["gif", "image"],
+  ["webp", "image"],
+  ["docx", "document"],
+  ["txt", "document"],
+  ["md", "document"],
+  ["markdown", "document"],
+  ["csv", "spreadsheet"],
+  ["xlsx", "spreadsheet"],
+  ["pptx", "presentation"],
+  ["pdf", "pdf"],
+  ["js", "code"],
+  ["jsx", "code"],
+  ["ts", "code"],
+  ["tsx", "code"],
+  ["json", "code"],
+  ["py", "code"],
+  ["html", "code"],
+  ["css", "code"],
+  ["sql", "code"],
+]);
+
+export function fileTypeOf(name: string): FileType {
+  return TYPES_BY_EXTENSION.get(/\.([^.]+)$/.exec(name.toLowerCase())?.[1]) ?? "other";
+}

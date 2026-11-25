@@ -146,19 +146,21 @@ for (const theme of ["Light", "Dark"] as const) {
         // The previous pass ends with a long draft, which grows Message: the baseline is the short draft's.
         await composer(member.page).fill("Keep this draft");
         const baseline = await geometry(member.page);
-        // A short draft keeps the composer's base height at every width (review of #1067).
-        expect(baseline.composer.height).toBe(112);
+        // A short draft keeps the composer's base height at every width (review of #1067). #1380: brief.txt is a card
+        // inside the box, above Message: its 80 px row and the 16 px gap come on top of the short draft's 110 px.
+        expect(baseline.composer.height).toBe(206);
         for (const draft of ["Keep this draft", "x".repeat(19_000), "x".repeat(20_001)]) {
           await composer(member.page).fill(draft);
           if (draft.length === 19_000)
             await expect(member.page.getByText("19,000 / 20,000", { exact: true })).toBeVisible();
           if (draft.length === 20_001) await expect(member.page.getByRole("alert")).toContainText("Shorten it to send");
           // Since 2026-11-13 (founder's request) Message grows with a long draft up to its ceiling, max-h-60 (240 px) of text plus
-          // the composer's padding, gap, actions bar and border: 326 px at this viewport, with its bottom edge where it was.
+          // the composer's padding, gap, actions bar and border: 326 px at this viewport, with its bottom edge where it was;
+          // 422 px with brief.txt's row of cards inside the box (#1380).
           const drafted = await geometry(member.page);
           if (draft.length < 100) expect(drafted).toEqual(baseline);
           else {
-            expect(drafted.composer.height).toBe(326);
+            expect(drafted.composer.height).toBe(422);
             expect(drafted.composer.y + drafted.composer.height).toBe(baseline.composer.y + baseline.composer.height);
           }
           await startTyping(writer.page, `Writing ${position} ${draft.length}`);
