@@ -1,5 +1,4 @@
 import {
-  checkCreditBalances,
   checkSubscriptionAuth,
   closeDb,
   createConnectorsLibrarySources,
@@ -24,10 +23,8 @@ import {
   discoverRoomCheckpoints,
   endCallsWithoutGateway,
   errorFields,
-  expireDueCredits,
   failAbandonedRuns,
   generateDueCollectionDigests,
-  holdOverduePlans,
   pauseFastSpenders,
   queuedMeetingGateway,
   RUN_FAILURES,
@@ -44,7 +41,6 @@ import {
   exportLog,
   primeFailedRunCounts,
   recordCreditEntries,
-  recordPlanTransition,
   recordUsageEvent,
   shutdownTelemetry,
   traceFields,
@@ -53,8 +49,13 @@ import {
 import { NativeConnection } from "@temporalio/worker";
 import { createAgentRuntime } from "./agent-runtime.ts";
 import { ConfigError, loadConfig } from "./config.ts";
+import { createCreditSweep } from "./credit-sweep.ts";
+import { every } from "./every.ts";
 import { createRunWorker, workflowsFor } from "./worker.ts";
 
+// #1383: the billing sweeps run this long after the start, then at their interval: a deploy or a restart does not put
+// them off by a whole interval, and the worker has taken its first tasks by then.
+const BILLING_FIRST_SWEEP_AFTER_MS = 30_000;
 // How long the exit waits for the telemetry to send what is queued; an exporter that is down never holds it longer.
 const TELEMETRY_SHUTDOWN_MS = 3_000;
 
@@ -167,54 +168,45 @@ const worker = await createRunWorker({
   workflows: workflowsFor(config.calls !== undefined, new URL("./", import.meta.url)),
 });
 
-/** Runs `sweep` every `everyMs`, one at a time: a slow sweep delays the next one instead of overlapping it. */
-function every(everyMs: number, failure: string, sweep: () => Promise<void>): () => void {
-  let stopped = false;
-  let timer: NodeJS.Timeout | undefined;
-  const next = () => {
-    timer = setTimeout(async () => {
-      try {
-        await sweep();
-      } catch (error) {
-        logger.error(failure, errorFields(error));
-      }
-      if (!stopped) next();
-    }, everyMs);
-  };
-  next();
-  return () => {
-    stopped = true;
-    clearTimeout(timer);
-  };
-}
-
 // The alert of a run stuck in queued or working (#18, observability), as a warning line. Each sweep goes on from
 // where the one before stopped, so each stuck run is reported once. #1116: a run working past the abandoned limit is
 // ended failed first, so a worker that starts again, with no cursor, does not report it at every start.
 let reportedUpTo: Parameters<typeof reportStuckRuns>[1]["after"];
-const stopStuckCheck = every(config.stuck.checkEveryMs, "stuck run check failed", async () => {
-  await failAbandonedRuns(deps, { workingForMs: config.stuck.abandonedAfterMs });
-  reportedUpTo = (await reportStuckRuns(deps, { stuckAfterMs: config.stuck.afterMs, after: reportedUpTo })).after;
-});
+const stopStuckCheck = every(
+  logger,
+  { everyMs: config.stuck.checkEveryMs, failure: "stuck run check failed" },
+  async () => {
+    await failAbandonedRuns(deps, { workingForMs: config.stuck.abandonedAfterMs });
+    reportedUpTo = (await reportStuckRuns(deps, { stuckAfterMs: config.stuck.afterMs, after: reportedUpTo })).after;
+  },
+);
 // ADR-0034: the run's row is the outbox of its launch; the API's launch is the fast path, this sweep the safe one.
-const stopRelaunch = every(config.relaunch.checkEveryMs, "run relaunch failed", async () => {
-  await relaunchQueuedRuns(deps, { queuedForMs: config.relaunch.afterMs });
-});
+const stopRelaunch = every(
+  logger,
+  { everyMs: config.relaunch.checkEveryMs, failure: "run relaunch failed" },
+  async () => {
+    await relaunchQueuedRuns(deps, { queuedForMs: config.relaunch.afterMs });
+  },
+);
 // #386: the decision of an approval reaches its run from the API right after the commit; this sweep is the safe path.
-const stopDecisionResend = every(config.approvalResend.checkEveryMs, "approval decision resend failed", async () => {
-  await resendUnheardDecisions(deps, { decidedForMs: config.approvalResend.afterMs });
-});
+const stopDecisionResend = every(
+  logger,
+  { everyMs: config.approvalResend.checkEveryMs, failure: "approval decision resend failed" },
+  async () => {
+    await resendUnheardDecisions(deps, { decidedForMs: config.approvalResend.afterMs });
+  },
+);
 
 const checkpointLauncher = createTemporalRoomCheckpointLauncher(config.temporal);
 let checkpointAfter: string | undefined;
-const stopCheckpoints = every(60_000, "room checkpoint discovery failed", async () => {
+const stopCheckpoints = every(logger, { everyMs: 60_000, failure: "room checkpoint discovery failed" }, async () => {
   const page = await discoverRoomCheckpoints(deps, checkpointAfter);
   for (const room of page.rooms) await checkpointLauncher.launch(room);
   checkpointAfter = page.after;
 });
 
 // ADR-0123: every Routine's schedule put back as the Postgres has it, for a save the API could not make.
-const stopRoutineSync = every(5 * 60_000, "routine schedule sync failed", async () => {
+const stopRoutineSync = every(logger, { everyMs: 5 * 60_000, failure: "routine schedule sync failed" }, async () => {
   await syncRoutineSchedules(deps);
 });
 
@@ -227,58 +219,92 @@ const gatewayDeps = {
   meetingGateway: queuedMeetingGateway(deps),
   calls: { ...deps.calls, sessions: callSessions },
 };
-const stopGatewaySweep = every(config.meetingGatewaySweep.checkEveryMs, "meeting gateway sweep failed", async () => {
-  await endCallsWithoutGateway(gatewayDeps, { quietForMs: config.meetingGatewaySweep.quietForMs });
-});
+const stopGatewaySweep = every(
+  logger,
+  { everyMs: config.meetingGatewaySweep.checkEveryMs, failure: "meeting gateway sweep failed" },
+  async () => {
+    await endCallsWithoutGateway(gatewayDeps, { quietForMs: config.meetingGatewaySweep.quietForMs });
+  },
+);
 
 let digestAfter: string | undefined;
-const stopDigests = every(60_000, "collection memory digest schedule failed", async () => {
-  digestAfter = (await generateDueCollectionDigests(deps, digestAfter)).after;
-});
+const stopDigests = every(
+  logger,
+  { everyMs: 60_000, failure: "collection memory digest schedule failed" },
+  async () => {
+    digestAfter = (await generateDueCollectionDigests(deps, digestAfter)).after;
+  },
+);
 
-// #1318 (ADR-0146): what is left of a grant past its expiry leaves the balance within the hour (a movement on the
-// workspace expires it at once), and each balance is checked against the sum of its ledger once per UTC day, at the
-// first sweep of the day, so a worker restarted more often than daily still checks.
-let creditsCheckedOn: string | undefined;
-const stopCreditSweep = every(60 * 60_000, "credit sweep failed", async () => {
-  recordCreditEntries((await expireDueCredits(deps)).entries);
-  // ADR-0152: a plan past due for longer than its grace is held.
-  const held = await holdOverduePlans(deps, { graceMs: config.billingGraceMs });
-  for (const change of held.statusChanges) recordPlanTransition("system", change.to);
-  const today = deps.clock.now().toISOString().slice(0, 10);
-  if (creditsCheckedOn === today) return;
-  await checkCreditBalances(deps);
-  creditsCheckedOn = today;
-});
+// #1318 (ADR-0146), ADR-0152: the expiry of grants, the hold of a plan past its grace and the daily check of the
+// balances, within the hour and soon after each start (#1383).
+const stopCreditSweep = every(
+  logger,
+  {
+    everyMs: 60 * 60_000,
+    firstAfterMs: BILLING_FIRST_SWEEP_AFTER_MS,
+    failure: "credit sweep failed",
+    ran: "credit sweep ran",
+  },
+  createCreditSweep(deps, { graceMs: config.billingGraceMs }),
+);
 
 // ADR-0161: the automatic top-ups, each minute: a workspace below its Owner's threshold is charged a pack on its saved
 // card, once at a time and within its monthly limit. Without Stripe's key it does not run.
 const topUpCharges = config.stripeSecretKey && createStripeTopUpCharges({ secretKey: config.stripeSecretKey });
 const stopTopUpSweep = topUpCharges
-  ? every(60_000, "automatic top-up sweep failed", async () => {
-      const swept = await topUpLowBalances({ ...deps, payments: topUpCharges });
-      for (const entries of swept.entries) recordCreditEntries(entries);
-    })
+  ? every(
+      logger,
+      {
+        everyMs: 60_000,
+        firstAfterMs: BILLING_FIRST_SWEEP_AFTER_MS,
+        failure: "automatic top-up sweep failed",
+        ran: "automatic top-up sweep ran",
+      },
+      async () => {
+        const swept = await topUpLowBalances({ ...deps, payments: topUpCharges });
+        for (const entries of swept.entries) recordCreditEntries(entries);
+        return { workspaces: swept.entries.length };
+      },
+    )
   : undefined;
 // #1351 (ADR-0160): each share of the cycle's pool a workspace reached is warned of within the minute. The window is
 // longer than the period, so a sweep that failed or a worker restarted still reads a balance that moved meanwhile; a
 // share already warned of is not warned of again.
-const stopCreditWarnings = every(60_000, "credit warning sweep failed", async () => {
-  await sendCreditWarnings(deps, { movedWithinMs: 60 * 60_000 });
-});
+const stopCreditWarnings = every(
+  logger,
+  {
+    everyMs: 60_000,
+    firstAfterMs: BILLING_FIRST_SWEEP_AFTER_MS,
+    failure: "credit warning sweep failed",
+    ran: "credit warning sweep ran",
+  },
+  () => sendCreditWarnings(deps, { movedWithinMs: 60 * 60_000 }),
+);
 
 // #1370 (ADR-0165): a workspace that spent its share of the pool within the hour has its Routines paused, once, and
 // its Owners emailed, within the minute.
-const stopSpendVelocity = every(60_000, "spend velocity sweep failed", async () => {
-  await pauseFastSpenders(deps, { poolPercent: config.billingVelocityPoolPercent });
-});
+const stopSpendVelocity = every(
+  logger,
+  {
+    everyMs: 60_000,
+    firstAfterMs: BILLING_FIRST_SWEEP_AFTER_MS,
+    failure: "spend velocity sweep failed",
+    ran: "spend velocity sweep ran",
+  },
+  () => pauseFastSpenders(deps, { poolPercent: config.billingVelocityPoolPercent }),
+);
 
 // #1319 (ADR-0147): the daily storage snapshot of each workspace, asked of the Connectors and the Core. A workspace
 // whose services did not answer keeps the snapshot before and is tried again at the next sweep of the day.
 let storageAfter: string | undefined;
-const stopStorageSnapshots = every(10 * 60_000, "storage snapshot sweep failed", async () => {
-  storageAfter = (await takeStorageSnapshots(deps, storageAfter)).after;
-});
+const stopStorageSnapshots = every(
+  logger,
+  { everyMs: 10 * 60_000, failure: "storage snapshot sweep failed" },
+  async () => {
+    storageAfter = (await takeStorageSnapshots(deps, storageAfter)).after;
+  },
+);
 
 logger.info("run worker started", { namespace: config.temporal.namespace });
 try {
