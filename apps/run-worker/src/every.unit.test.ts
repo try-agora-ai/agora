@@ -78,3 +78,22 @@ it("a stopped schedule runs no more sweeps", async () => {
   await vi.advanceTimersByTimeAsync(2 * HOUR);
   expect(runs).toBe(0);
 });
+
+// fails if: a billing sweep that found nothing to do leaves no line, so it cannot be told from one that never ran (#1383)
+it("logs one line per sweep with its counts, also when it found nothing to do", async () => {
+  const { logger, lines } = memoryLogger();
+  const found = [2, 0];
+  const stop = every(
+    logger,
+    { everyMs: HOUR, firstAfterMs: FIRST, failure: "top-up sweep failed", ran: "top-up sweep ran" },
+    async () => ({ charged: found.shift() ?? null }),
+  );
+
+  await vi.advanceTimersByTimeAsync(FIRST + HOUR);
+  expect(lines.map(({ level, msg, charged }) => ({ level, msg, charged }))).toEqual([
+    { level: "info", msg: "top-up sweep ran", charged: 2 },
+    { level: "info", msg: "top-up sweep ran", charged: 0 },
+  ]);
+  expect(lines.every((line) => typeof line.durationMs === "number")).toBe(true);
+  stop();
+});

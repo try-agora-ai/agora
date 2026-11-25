@@ -12,10 +12,12 @@ type CreditSweepDeps = Parameters<typeof expireDueCredits>[0] &
  * longer than its grace is held. #1383: it runs soon after each start too, so each step is safe to repeat: an expired
  * grant has nothing left to expire and a held plan is no longer past due.
  */
-export function createCreditSweep(deps: CreditSweepDeps, options: { graceMs: number }): () => Promise<void> {
+export function createCreditSweep(
+  deps: CreditSweepDeps,
+  options: { graceMs: number },
+): () => Promise<{ expiredWorkspaces: number; heldPlans: number; checkedBalances: number | null }> {
   let checkedOn: string | undefined;
   return async () => {
-    const started = performance.now();
     const expired = await expireDueCredits(deps);
     recordCreditEntries(expired.entries);
     const held = await holdOverduePlans(deps, { graceMs: options.graceMs });
@@ -23,12 +25,10 @@ export function createCreditSweep(deps: CreditSweepDeps, options: { graceMs: num
     const today = deps.clock.now().toISOString().slice(0, 10);
     const checked = checkedOn === today ? undefined : await checkCreditBalances(deps);
     if (checked) checkedOn = today;
-    // #1383: one line per sweep, with counts only, so a sweep that never runs is seen by its absence.
-    deps.logger.info("credit sweep ran", {
+    return {
       expiredWorkspaces: expired.workspaces,
       heldPlans: held.statusChanges.length,
       checkedBalances: checked?.checked ?? null,
-      durationMs: Math.round(performance.now() - started),
-    });
+    };
   };
 }

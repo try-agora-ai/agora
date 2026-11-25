@@ -240,7 +240,12 @@ const stopDigests = every(
 // balances, within the hour and soon after each start (#1383).
 const stopCreditSweep = every(
   logger,
-  { everyMs: 60 * 60_000, firstAfterMs: BILLING_FIRST_SWEEP_AFTER_MS, failure: "credit sweep failed" },
+  {
+    everyMs: 60 * 60_000,
+    firstAfterMs: BILLING_FIRST_SWEEP_AFTER_MS,
+    failure: "credit sweep failed",
+    ran: "credit sweep ran",
+  },
   createCreditSweep(deps, { graceMs: config.billingGraceMs }),
 );
 
@@ -250,10 +255,16 @@ const topUpCharges = config.stripeSecretKey && createStripeTopUpCharges({ secret
 const stopTopUpSweep = topUpCharges
   ? every(
       logger,
-      { everyMs: 60_000, firstAfterMs: BILLING_FIRST_SWEEP_AFTER_MS, failure: "automatic top-up sweep failed" },
+      {
+        everyMs: 60_000,
+        firstAfterMs: BILLING_FIRST_SWEEP_AFTER_MS,
+        failure: "automatic top-up sweep failed",
+        ran: "automatic top-up sweep ran",
+      },
       async () => {
         const swept = await topUpLowBalances({ ...deps, payments: topUpCharges });
         for (const entries of swept.entries) recordCreditEntries(entries);
+        return { workspaces: swept.entries.length };
       },
     )
   : undefined;
@@ -262,20 +273,26 @@ const stopTopUpSweep = topUpCharges
 // share already warned of is not warned of again.
 const stopCreditWarnings = every(
   logger,
-  { everyMs: 60_000, firstAfterMs: BILLING_FIRST_SWEEP_AFTER_MS, failure: "credit warning sweep failed" },
-  async () => {
-    await sendCreditWarnings(deps, { movedWithinMs: 60 * 60_000 });
+  {
+    everyMs: 60_000,
+    firstAfterMs: BILLING_FIRST_SWEEP_AFTER_MS,
+    failure: "credit warning sweep failed",
+    ran: "credit warning sweep ran",
   },
+  () => sendCreditWarnings(deps, { movedWithinMs: 60 * 60_000 }),
 );
 
 // #1370 (ADR-0165): a workspace that spent its share of the pool within the hour has its Routines paused, once, and
 // its Owners emailed, within the minute.
 const stopSpendVelocity = every(
   logger,
-  { everyMs: 60_000, firstAfterMs: BILLING_FIRST_SWEEP_AFTER_MS, failure: "spend velocity sweep failed" },
-  async () => {
-    await pauseFastSpenders(deps, { poolPercent: config.billingVelocityPoolPercent });
+  {
+    everyMs: 60_000,
+    firstAfterMs: BILLING_FIRST_SWEEP_AFTER_MS,
+    failure: "spend velocity sweep failed",
+    ran: "spend velocity sweep ran",
   },
+  () => pauseFastSpenders(deps, { poolPercent: config.billingVelocityPoolPercent }),
 );
 
 // #1319 (ADR-0147): the daily storage snapshot of each workspace, asked of the Connectors and the Core. A workspace

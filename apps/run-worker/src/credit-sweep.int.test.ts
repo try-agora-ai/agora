@@ -13,11 +13,6 @@ function setup() {
   return { deps, moveTo: (at: Date) => (now = at) };
 }
 
-const sweepLines = (deps: ReturnType<typeof makeTestDeps>) =>
-  deps.logger.lines
-    .filter((line) => line.msg === "credit sweep ran")
-    .map(({ expiredWorkspaces, heldPlans, checkedBalances }) => ({ expiredWorkspaces, heldPlans, checkedBalances }));
-
 // fails if: a second sweep right after the first (a worker started again within the hour) expires, holds or checks
 // again, or changes the balance or the plan's history a second time (#1383)
 it("two sweeps in a row expire, hold and check once, and another workspace is untouched", async () => {
@@ -33,10 +28,9 @@ it("two sweeps in a row expire, hold and check once, and another workspace is un
 
   moveTo(new Date(START.getTime() + 30 * DAY_MS));
   const sweep = createCreditSweep(deps, { graceMs: GRACE_MS });
-  await sweep();
-  await sweep();
+  const runs = [await sweep(), await sweep()];
 
-  expect(sweepLines(deps)).toEqual([
+  expect(runs).toEqual([
     { expiredWorkspaces: 1, heldPlans: 1, checkedBalances: 1 },
     { expiredWorkspaces: 0, heldPlans: 0, checkedBalances: null },
   ]);
@@ -54,10 +48,9 @@ it("checks the balances again at the first sweep of the next UTC day", async () 
   const acme = await ownerOfNewWorkspace(deps, { subject: "ada", email: "ada@acme.test", name: "Ada" }, "Acme");
   await pastDuePlanWithCredits(deps, acme.auth);
   const sweep = createCreditSweep(deps, { graceMs: GRACE_MS });
-  await sweep();
-  await sweep();
+  const runs = [await sweep(), await sweep()];
   moveTo(new Date(START.getTime() + DAY_MS));
-  await sweep();
+  runs.push(await sweep());
 
-  expect(sweepLines(deps).map((line) => line.checkedBalances)).toEqual([1, null, 1]);
+  expect(runs.map((run) => run.checkedBalances)).toEqual([1, null, 1]);
 });
