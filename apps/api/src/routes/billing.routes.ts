@@ -91,15 +91,17 @@ const autoTopUpBody = (view: AutoTopUpView): AutoTopUpResponse => ({
  * ADR-0150: an Owner buys a paid plan on the payment provider's hosted checkout. Whoever is not the Owner, or a server
  * without a payment provider, gets 404, as for a route that does not exist. The plan is applied by the provider's
  * webhook, never by the browser's return. ADR-0152: the Owner opens the provider's portal and changes the paid plan.
- * #1340: the Owner reads the workspace's plan, credits and storage. ADR-0161: the Owner buys a top-up pack and sets
+ * #1340: the Owner reads the workspace's plan, credits and storage; #1378: a Manager too, without the payment data, and
+ * sets the agents' credit caps. ADR-0161: the Owner buys a top-up pack and sets
  * the automatic top-up.
  */
 export const billingRoutes = (deps: Deps) =>
   factory
     .createApp()
     .use(requireSession(deps), requireWorkspace)
-    // #1340: Manage → Billing. Only an Owner (`canSeeBilling`); anyone else gets 404. It answers without a payment
-    // provider too: the plan is then the operator's, and the page says so.
+    // #1340: Manage → Billing. An Owner or a Manager (`canSeeBilling`, #1378), the payment data only to an Owner;
+    // anyone else gets 404. It answers without a payment provider too: the plan is then the operator's, and the page
+    // says so.
     .get(
       // Stryker disable next-line StringLiteral: mounted at /billing, "/" and "" are the same path to Hono.
       "/",
@@ -123,6 +125,7 @@ export const billingRoutes = (deps: Deps) =>
             expiresAt: grant.expiresAt?.toISOString() ?? null,
           })),
           storage: view.storage,
+          canManagePayments: view.canManagePayments,
           payments: view.payments,
         };
         return c.json(body, 200);
@@ -136,7 +139,8 @@ export const billingRoutes = (deps: Deps) =>
       const body: CreditWarningResponse = { threshold: result.value.threshold };
       return c.json(body, 200);
     })
-    // #1369 (ADR-0164): each agent's credit caps and what it spent, for an Owner (`canSeeBilling`); anyone else, 404.
+    // #1369 (ADR-0164): each agent's credit caps and what it spent, for an Owner or a Manager (`canSeeBilling`, #1378);
+    // anyone else, 404.
     .get("/agent-caps", async (c) => {
       const result = await listAgentCreditCaps(deps, c.get("auth"));
       if (!result.ok) return problem(c, { status: 404, code: "not_found", title: "Not found" });
@@ -151,7 +155,8 @@ export const billingRoutes = (deps: Deps) =>
       };
       return c.json(body, 200);
     })
-    // #1369 (ADR-0164): an Owner sets an agent's caps (`canManageBilling`); anyone else, or another workspace's agent, 404.
+    // #1369 (ADR-0164): an Owner or a Manager sets an agent's caps (`canManageAgentCaps`, #1378); anyone else, or
+    // another workspace's agent, 404.
     .put(
       "/agent-caps/:agentId",
       validate("param", AgentCreditCapParam),
@@ -165,8 +170,8 @@ export const billingRoutes = (deps: Deps) =>
         return c.body(null, 204);
       },
     )
-    // #1370 (ADR-0165): whether the Routines are paused because the workspace spent fast, for an Owner
-    // (`canSeeBilling`); anyone else gets 404.
+    // #1370 (ADR-0165): whether the Routines are paused because the workspace spent fast, for an Owner or a Manager
+    // (`canSeeBilling`, #1378); anyone else gets 404.
     .get("/spend-pause", async (c) => {
       const result = await findSpendPause(deps, c.get("auth"));
       if (!result.ok) return problem(c, { status: 404, code: "not_found", title: "Not found" });

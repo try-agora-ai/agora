@@ -2,7 +2,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import type { PaidPlan } from "../../ports/payment-provider.ts";
-import { canSeeBilling } from "../policy/index.ts";
+import { canManageBilling, canSeeBilling } from "../policy/index.ts";
 import { findStoredTotals } from "../storage/index.ts";
 import {
   findBillingCustomer,
@@ -20,7 +20,7 @@ import { findWorkspacePlan, type WorkspacePlanView } from "./workspace-plan.ts";
 /** The plans the payment provider sells by checkout (ADR-0150), smallest first. */
 const PAID_PLANS: readonly PaidPlan[] = ["starter", "growth", "scale"];
 
-/** #1340: Manage → Billing, what the Owner reads of the workspace's plan, credits and storage. */
+/** #1340: Manage → Billing, what an Owner or a Manager (#1378) reads of the workspace's plan, credits and storage. */
 export type BillingOverview = Omit<WorkspacePlanView, "planChangedAt"> & {
   credits: {
     availableMillicredits: number;
@@ -41,7 +41,9 @@ export type BillingOverview = Omit<WorkspacePlanView, "planChangedAt"> & {
     indexedChunks: number;
     indexedChunksLimit: number | null;
   };
-  /** `null` without a payment provider: the operator sets the plan (ADR-0150). */
+  /** #1378: whether the reader handles payment (`canManageBilling`, an Owner); a Manager reads no payment data. */
+  canManagePayments: boolean;
+  /** `null` without a payment provider (the operator sets the plan, ADR-0150), or for whoever does not handle payment. */
   payments: {
     customer: boolean;
     /** The paid plan of the workspace's live subscription at the provider; `null` without one (ADR-0152). */
@@ -54,14 +56,17 @@ export type BillingOverview = Omit<WorkspacePlanView, "planChangedAt"> & {
 
 /**
  * #1340: the workspace's plan and cycle, its credit balance, the grants in force and how much of them is used, and the
- * storage the latest snapshot measured against the plan's limits. Only whoever sees billing (an Owner, ADR-0146); the
- * others find nothing, as for a page that does not exist.
+ * storage the latest snapshot measured against the plan's limits. Only whoever sees billing (an Owner or a Manager,
+ * #1378); the others find nothing, as for a page that does not exist. The payment data only for an Owner.
  */
 export async function getBillingOverview(
   deps: Pick<Deps, "db" | "clock" | "payments" | "billing">,
   auth: AuthContext,
 ): Promise<Result<BillingOverview, { code: "not_found" }>> {
   if (!canSeeBilling(auth)) return err({ code: "not_found" });
+  // #1378: without payment, the provider is never asked and its data never read, as on a server without one.
+  const canManagePayments = canManageBilling(auth);
+  const provider = canManagePayments ? deps.payments : undefined;
   const now = deps.clock.now();
   // One snapshot: the balance and the grants it is the sum of are read at the same instant.
   const ledger = await deps.db.transaction(
@@ -75,14 +80,14 @@ export async function getBillingOverview(
   const [plan, stored, customer, covers, openTopUp] = await Promise.all([
     findWorkspacePlan(deps, auth),
     findStoredTotals(deps, auth),
-    deps.payments === undefined ? null : findBillingCustomer(deps.db, auth, "stripe"),
+    provider === undefined ? null : findBillingCustomer(deps.db, auth, "stripe"),
     coversNewRun(deps, auth),
-    findOpenAutoTopUpCharge(deps.db, auth),
+    provider === undefined ? null : findOpenAutoTopUpCharge(deps.db, auth),
   ]);
   // ADR-0152: whether the Owner subscribes or switches is the provider's subscription, never the local plan: a customer
   // is kept from a checkout left halfway, and the operator may set a paid plan without one. Outside any transaction.
   const subscription =
-    deps.payments === undefined || customer === null ? null : await deps.payments.findLiveSubscription(customer);
+    provider === undefined || customer === null ? null : await provider.findLiveSubscription(customer);
   // The workspace of a session exists: its row is never deleted (ADR-0024).
   if (plan === null) return err({ code: "not_found" });
   const terms = PLAN_CATALOG[plan.plan];
@@ -111,8 +116,9 @@ export async function getBillingOverview(
       storedFileBytesLimit: terms.storedFileBytesLimit,
       indexedChunksLimit: terms.indexedChunksLimit,
     },
+    canManagePayments,
     payments:
-      deps.payments === undefined
+      provider === undefined
         ? null
         : {
             customer: customer !== null,

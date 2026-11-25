@@ -75,10 +75,12 @@ export const BillingOverviewResponse = z.strictObject({
     indexedChunks: z.number().int().nonnegative(),
     indexedChunksLimit: z.number().int().positive().nullable(),
   }),
+  /** #1378: whether the reader handles payment, an Owner; a Manager sees Billing without payment data nor actions. */
+  canManagePayments: z.boolean(),
   /**
    * The payment provider, when the server has one: the plans sold by checkout, whether the workspace already has a
    * customer (the portal needs one) and the plan of its live subscription, if any (a plan change needs one). `null`:
-   * no checkout nor portal, the operator sets the plan.
+   * no checkout nor portal, the operator sets the plan; and always for whoever does not handle payment (#1378).
    */
   payments: z
     .strictObject({

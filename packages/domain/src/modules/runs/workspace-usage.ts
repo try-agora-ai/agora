@@ -4,7 +4,7 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentRecord, seesAgent, type WithAgentCollections } from "../agents/index.ts";
 import { creditUsageOf, runUsageProfile } from "../billing/index.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
-import { canSeeBilling, canSeeUsage } from "../policy/index.ts";
+import { canManageBilling, canSeeUsage } from "../policy/index.ts";
 import { sumRunsWithoutUsageEvents } from "./pre-usage-runs.repo.ts";
 import {
   sumWorkspaceRuns,
@@ -41,16 +41,16 @@ export type WorkspaceUsage = {
 
 /**
  * Manage → Usage (#949): the runs asked for from `from` (included) to `to` (not), as the Owner's Runs count them, with
- * each day cut at midnight in `timeZone`. Sums and names, never a run's content. #1340: in dollars, so only an Owner
- * sees it; a Manager sees Usage in credits.
+ * each day cut at midnight in `timeZone`. Sums and names, never a run's content. #1340: in dollars, so only whoever
+ * manages payment sees it (an Owner, #1378); a Manager sees Usage in credits.
  */
 export async function getWorkspaceUsage(
   deps: Pick<Deps, "db"> & WithAgentCollections,
   auth: AuthContext,
   query: { from: Date; to: Date; timeZone: string },
 ): Promise<Result<WorkspaceUsage, { code: "forbidden" }>> {
-  // #1340: money only for whoever sees billing (an Owner); a Manager reads Usage in credits (`getCreditUsage`).
-  if (!canSeeBilling(auth)) return err({ code: "forbidden" });
+  // #1340, #1378: money only for whoever manages payment (an Owner); a Manager reads Usage in credits (`getCreditUsage`).
+  if (!canManageBilling(auth)) return err({ code: "forbidden" });
   const filter = { from: query.from, to: query.to };
   const [total, agents, requesters, days] = await Promise.all([
     sumWorkspaceRuns(deps.db, auth, filter),
@@ -154,14 +154,14 @@ export async function getCreditUsage(
       agents: Array<CreditSum & { agentId: string; agentName: string }>;
       people: Array<CreditSum & { userId: string; name: string }>;
       sources: Array<CreditSum & { source: string }>;
-      /** Only for whoever sees billing. */
+      /** Only for whoever manages payment (`canManageBilling`, #1378). */
       money: { costMicroUsd: number; models: Awaited<ReturnType<typeof runUsageProfile>> } | null;
     },
     { code: "forbidden" }
   >
 > {
   if (!canSeeUsage(auth)) return err({ code: "forbidden" });
-  const billing = canSeeBilling(auth);
+  const billing = canManageBilling(auth);
   const runs = await sumRunsWithoutUsageEvents(deps.db, auth, {
     ...query,
     multiplier: deps.billing?.multiplier ?? DEFAULT_MULTIPLIER,
