@@ -10,11 +10,11 @@ type TestDeps = ReturnType<typeof makeTestDeps>;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * ADR-0152: `owner`'s workspace on Starter, paid for the cycle around `deps.clock` (its 10,000 credits granted), then
- * the payment of that cycle failed and the grace is over: the plan is `held`, with credits left to spend. `deps` must
- * have a `FakePaymentProvider` as `payments`.
+ * ADR-0152: `owner`'s workspace on Starter, paid for the cycle around `deps.clock` (its 10,000 credits granted, valid
+ * until 29 days from now), then the payment of that cycle failed: the plan is `past_due`, its grace started now.
+ * `deps` must have a `FakePaymentProvider` as `payments`.
  */
-export async function heldPlanWithCredits(deps: TestDeps, owner: AuthContext): Promise<void> {
+export async function pastDuePlanWithCredits(deps: TestDeps, owner: AuthContext): Promise<void> {
   const payments = deps.payments;
   if (!(payments instanceof FakePaymentProvider)) throw new Error("heldPlanWithCredits needs a FakePaymentProvider");
   const started = await startPlanCheckout(deps, owner, {
@@ -39,6 +39,11 @@ export async function heldPlanWithCredits(deps: TestDeps, owner: AuthContext): P
     invoiceId: openId,
   });
   if (failed.statusChange?.to !== "past_due") throw new Error("the failed payment did not put the plan past due");
+}
+
+/** ADR-0152: as `pastDuePlanWithCredits`, and the grace is over: the plan is `held`, with credits left to spend. */
+export async function heldPlanWithCredits(deps: TestDeps, owner: AuthContext): Promise<void> {
+  await pastDuePlanWithCredits(deps, owner);
   const held = await holdOverduePlans(deps, { graceMs: 0 });
   if (held.statusChanges.length === 0) throw new Error("the plan was not held");
 }
