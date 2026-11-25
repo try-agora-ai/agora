@@ -70,7 +70,7 @@ import {
   USAGE_PATH,
   WAITING_PATH,
 } from "@/lib/route.ts";
-import { createsSkills, managesPeople } from "@/lib/workspace-role.ts";
+import { createsSkills, managesPeople, seesBilling } from "@/lib/workspace-role.ts";
 import { CollectionNavigation, type NavigationCollection } from "./collection-navigation.tsx";
 import { Item } from "./item.tsx";
 import { ProfileButton } from "./profile-button.tsx";
@@ -524,7 +524,7 @@ export function AppSidebar(props: Props) {
                 href={PEOPLE_PATH}
                 onOpen={props.onOpenMembers}
               />
-              {/* ADR-0107: All Rooms, Governance, Runs, Models (#950), Billing (#1340) and Security (#997) stay with the Owner; a Manager has People and Usage. */}
+              {/* ADR-0107: All Rooms, Governance, Runs, Models (#950) and Security (#997) stay with the Owner; a Manager has People, Usage and Billing (#1378). */}
               {workspace.role === "owner" && (
                 <>
                   <Item
@@ -568,7 +568,7 @@ export function AppSidebar(props: Props) {
                 href={USAGE_PATH}
                 onOpen={props.onOpenUsage}
               />
-              {workspace.role === "owner" && (
+              {seesBilling(workspace.role) && (
                 <Item
                   // Stryker disable next-line StringLiteral: Item reads only "active"; "default" and "" both draw it inactive.
                   state={props.page === "billing" ? "active" : "default"}
