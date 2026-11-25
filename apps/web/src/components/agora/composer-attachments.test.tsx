@@ -96,15 +96,15 @@ it("Remove takes a file off the message", async () => {
   expect(onSend).toHaveBeenCalledWith("No plan", { mentions: [], mentionSpans: [] });
 });
 
-// fails if: a file the Room refused stays on the message, or the person is not told why
-it("a file the Room refuses leaves the message and says why", async () => {
+// fails if: a file the Room refused is not marked on its card, or the person is not told why (#1380: it stays on sight)
+it("a file the Room refuses stays marked on its card and says why", async () => {
   const files = attachments();
   renderComposer(files.onAttach);
   choose(fileOf("Plan.md"));
 
   await files.answer({ ok: false, message: "Send a file of at most 10 MB." });
 
-  expect(chips()).not.toBeInTheDocument();
+  expect(within(chips() ?? document.body).getByRole("listitem")).toHaveAttribute("data-state", "failed");
   expect(screen.getByRole("alert")).toHaveTextContent("Plan.md was not attached. Send a file of at most 10 MB.");
 });
 
@@ -205,8 +205,11 @@ it("a refusal of one of two files keeps the other", async () => {
   expect(
     within(chips() ?? document.body)
       .getAllByRole("listitem")
-      .map((item) => item.textContent),
-  ).toEqual(["Notes.md"]);
+      .map((item) => [item.textContent, item.getAttribute("data-state")]),
+  ).toEqual([
+    ["Plan.mdNot attached", "failed"],
+    ["Notes.md", "attaching"],
+  ]);
 });
 
 // fails if: a file removed while on its way comes back when the Room answers
@@ -354,19 +357,19 @@ it.each(["photo.png", "photo.jpeg", "photo.JPG", "photo.gif", "photo.webp"])(
     const item = within(chips() ?? document.body).getByRole("listitem");
     const thumbnail = within(item).getByRole("img", { name });
     expect(thumbnail).toHaveAttribute("src", "blob:thumbnail-1");
-    // A fixed box, cropped to it rather than stretched.
-    expect(getComputedStyle(thumbnail)).toMatchObject({
-      width: "calc(var(--spacing) * 16)",
-      height: "calc(var(--spacing) * 16)",
-      objectFit: "cover",
+    // #1380: it fills its card, a fixed box, cropped to it rather than stretched.
+    expect(getComputedStyle(thumbnail)).toMatchObject({ width: "100%", height: "100%", objectFit: "cover" });
+    expect(getComputedStyle(item)).toMatchObject({
+      width: "calc(var(--spacing) * 20)",
+      height: "calc(var(--spacing) * 20)",
     });
     expect(urls.create).toHaveBeenCalledTimes(1);
     expect(within(item).getByRole("button", { name: `Remove ${name}` })).toBeInTheDocument();
   },
 );
 
-// fails if: a file that is not an image gets a thumbnail instead of its chip
-it("#1297: a file that is not an image stays a chip, with no object URL", () => {
+// fails if: a file that is not an image gets a thumbnail instead of its card
+it("#1297: a file that is not an image is a card with no thumbnail and no object URL", () => {
   const urls = objectUrls();
   renderComposer(attachments().onAttach);
   choose(fileOf("Plan.md"));
@@ -425,4 +428,100 @@ it("#1297: the object URL is released when the image is removed, sent, or the co
   choose(imageOf("three.png"));
   unmount();
   expect(urls.revoke.mock.calls).toEqual([["blob:thumbnail-1"], ["blob:thumbnail-2"], ["blob:thumbnail-3"]]);
+});
+
+const cardsOf = () => within(chips() ?? document.body).getAllByRole("listitem");
+
+// fails if: a pasted image, a chosen image and a chosen file are not cards of one row inside the box, above Message
+it("#1380: a pasted image, a chosen image and a chosen file are cards of one row inside the composer, above Message", () => {
+  objectUrls();
+  renderComposer(attachments().onAttach);
+
+  choose(imageOf("chosen.png"), fileOf("payroll.xlsx"));
+  fireEvent.paste(message(), { clipboardData: { files: [imageOf("pasted.png")] } });
+
+  const row = chips();
+  expect(message().closest("form")?.contains(row)).toBe(true);
+  expect((row?.compareDocumentPosition(message()) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+  expect(cardsOf().map((card) => card.getAttribute("data-file-type"))).toEqual(["image", "spreadsheet", "image"]);
+  expect(cardsOf().map((card) => within(card).queryByRole("img")?.getAttribute("src") ?? null)).toEqual([
+    "blob:thumbnail-1",
+    null,
+    "blob:thumbnail-2",
+  ]);
+});
+
+// fails if: a file's card does not draw its type, has no generic icon for an unknown one, or hides its full name
+it.each([
+  ["Plan.docx", "document"],
+  ["payroll-november-2026.xlsx", "spreadsheet"],
+  ["review.pptx", "presentation"],
+  ["contract.pdf", "pdf"],
+])("#1380: %s is a card with the %s icon and its full name", (name, type) => {
+  renderComposer(attachments().onAttach);
+  choose(fileOf(name));
+
+  const [card] = cardsOf();
+  expect(card).toHaveAttribute("data-file-type", type);
+  expect(card?.querySelector(`[data-slot="file-icon"][data-file-type="${type}"]`)).not.toBeNull();
+  expect(within(card ?? document.body).getByTitle(name)).toHaveTextContent(name);
+  expect(within(card ?? document.body).getByRole("button", { name: `Remove ${name}` })).toHaveAttribute(
+    "type",
+    "button",
+  );
+});
+
+// fails if: a file given back whose type the composer does not know has no generic icon
+it("#1380: a file given back of an unknown type has the generic icon", () => {
+  render(
+    <Composer
+      roomName="launch-plan"
+      onSend={noop}
+      onDraftChange={noop}
+      typingNames={[]}
+      candidates={[]}
+      onViewMembers={noop}
+      onAttach={attachments().onAttach}
+      filesBack={[{ ...PLAN, name: "archive" }]}
+    />,
+  );
+
+  expect(cardsOf()[0]?.querySelector('[data-slot="file-icon"][data-file-type="other"]')).not.toBeNull();
+});
+
+// fails if: a file the Room refused leaves no mark on its card, or goes with the message
+it("#1380: a file on its way and a file the Room refused show it on their card; the refused one is not sent", async () => {
+  const files = attachments();
+  const onSend = renderComposer(files.onAttach);
+  choose(fileOf("Plan.md"), fileOf("Notes.md"));
+
+  expect(cardsOf().map((card) => card.getAttribute("data-state"))).toEqual(["attaching", "attaching"]);
+  expect(cardsOf().map((card) => card.querySelector("[data-slot=attaching]") !== null)).toEqual([true, true]);
+  await files.answer({ ok: false, message: "Try again in a moment." });
+  await files.answer({ ok: true, attachment: NOTES });
+
+  expect(cardsOf().map((card) => card.getAttribute("data-state"))).toEqual(["failed", "attached"]);
+  expect(within(cardsOf()[0] ?? document.body).getByText("Not attached")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+  expect(onSend).toHaveBeenCalledWith("", { mentions: [], mentionSpans: [], attachments: [NOTES] });
+});
+
+// fails if: many files wrap and grow the composer instead of scrolling sideways, or a card shrinks to fit
+it("#1380: the row scrolls sideways, with cards of one square size", () => {
+  applyAppStyles();
+  objectUrls();
+  renderComposer(attachments().onAttach);
+  choose(imageOf("photo.png"), fileOf("Plan.md"));
+
+  expect(getComputedStyle(chips() ?? document.body)).toMatchObject({ overflowX: "auto", flexWrap: "nowrap" });
+  for (const card of cardsOf()) {
+    expect(getComputedStyle(card)).toMatchObject({
+      width: "calc(var(--spacing) * 20)",
+      height: "calc(var(--spacing) * 20)",
+      flexShrink: "0",
+    });
+  }
 });

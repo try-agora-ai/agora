@@ -128,12 +128,17 @@ it.each([
     "Try again in a moment.",
   ],
   ["the upload was refused", { [NEW]: { status: 201, body: CREATED }, [UPLOAD]: refused }, "Not this file."],
-])("when %s, the file does not stay and the composer says why", async (_case, routes, why) => {
+])("when %s, the file stays marked as not attached and the composer says why", async (_case, routes, why) => {
   const { onSignedOut } = home(routes);
   attach();
   expect(await screen.findByRole("alert")).toHaveTextContent(`Plan.md was not attached. ${why}`);
   expect(onSignedOut).not.toHaveBeenCalled();
-  expect(screen.queryByRole("list", { name: "Attachments" })).toBeNull();
+  // #1380: the refused file stays on its card, marked, until it is removed; it is not sent.
+  expect(
+    within(screen.getByRole("list", { name: "Attachments" }))
+      .getAllByRole("listitem")
+      .map((item) => item.getAttribute("data-state")),
+  ).toEqual(["failed"]);
 });
 
 // fails if: a file creates a conversation per file, or a session that ended during the upload goes unnoticed

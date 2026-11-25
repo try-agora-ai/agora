@@ -466,7 +466,7 @@ export function Composer({
     [],
   );
 
-  /** #709: each file goes to the Room at once, and shows as a chip until the message is sent or it is removed. */
+  /** #709: each file goes to the Room at once, and shows as a card until the message is sent or it is removed. */
   function attach(send: ComposerAttach, chosen: File[]) {
     for (const [index, file] of chosen.entries()) {
       if (filesNow.current.length >= MAX_ATTACHMENTS) {
@@ -482,16 +482,11 @@ export function Composer({
       const preview = isImageFile(file.name) ? URL.createObjectURL(file) : null;
       updateFiles([...filesNow.current, { key, name: file.name, attachment: null, preview, failed: false }]);
       void send(file).then((result) => {
-        const others = filesNow.current.filter((each) => each.key !== key);
         // Removed while it was on its way: it is not part of the message anymore.
-        if (others.length === filesNow.current.length) return;
+        if (!filesNow.current.some((each) => each.key === key)) return;
         if (!result.ok) {
-          // #1297: a refused image stays, marked over its thumbnail, until the person removes it; it is not sent.
-          updateFiles(
-            preview === null
-              ? others
-              : filesNow.current.map((each) => (each.key === key ? { ...each, failed: true } : each)),
-          );
+          // #1297, #1380: a refused file stays, marked on its card, until the person removes it; it is not sent.
+          updateFiles(filesNow.current.map((each) => (each.key === key ? { ...each, failed: true } : each)));
           setRefusal(`${file.name} was not attached. ${result.message}`);
           return;
         }
@@ -651,10 +646,6 @@ export function Composer({
           )}
         </p>
       )}
-      <ComposerFiles
-        files={files}
-        onRemove={(key) => updateFiles(filesNow.current.filter((each) => each.key !== key))}
-      />
       <RewriteNote rewrite={rewrite.current} onReplace={replaceWith} onDiscard={rewrite.clear} />
       <form
         // #471: the box the Room's shell holds in place while the Room is read.
@@ -682,6 +673,11 @@ export function Composer({
             onKeyDown={onKeyDown}
           />
         )}
+        {/* #1380: the files are a row of cards inside the box, above the message. */}
+        <ComposerFiles
+          files={files}
+          onRemove={(key) => updateFiles(filesNow.current.filter((each) => each.key !== key))}
+        />
         <div className="relative min-h-0 flex-1">
           <MentionHighlights draft={draft} scrollTop={scrollTop} />
           <Textarea
