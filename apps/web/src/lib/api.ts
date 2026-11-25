@@ -114,6 +114,7 @@ import {
   type SkillBody,
   SkillListResponse,
   SkillResponse,
+  SpendPauseResponse,
   type StartCallBody,
   StartConnectionResponse,
   StopRunResponse,
@@ -903,6 +904,14 @@ export const fetchAgentCreditCaps = (client: ApiClient, signal?: AbortSignal) =>
 /** #1369 (ADR-0164): sets an agent's credit caps; an agent gone, or a person who is not an Owner, is refused. */
 export const saveAgentCreditCap = (client: ApiClient, agentId: string, cap: AgentCreditCapBody) =>
   act(() => client.billing["agent-caps"][":agentId"].$put({ param: { agentId }, json: cap }), noContent);
+
+/** #1370 (ADR-0165): whether the Routines are paused because the workspace spent fast; only an Owner reads it. */
+export const fetchSpendPause = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.billing["spend-pause"].$get({}, { init: { signal } }), 200, SpendPauseResponse);
+
+/** #1370 (ADR-0165): an Owner resumes the Routines; anyone else is refused. */
+export const releaseSpendPause = (client: ApiClient) =>
+  act(() => client.billing["spend-pause"].release.$post(), noContent);
 
 /** ADR-0150: the payment provider's checkout of a paid plan, where the browser goes next. */
 export const startPlanCheckout = (client: ApiClient, plan: PlanCheckoutBody["plan"]) =>

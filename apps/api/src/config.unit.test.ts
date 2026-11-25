@@ -121,6 +121,7 @@ it("uses the defaults when only the required variables are set", () => {
     billingEnforcement: {
       enforcement: "off",
       runReserveMillicredits: 5_000,
+      callIdleMs: 600_000,
       multiplier: 3,
       multipliers: { voice: 3, meeting: 3 },
     },
@@ -525,4 +526,10 @@ it("reads the text multiplier over the general one, as the Run Worker does", () 
     loadConfig({ ...valid, BILLING_MULTIPLIER: "2", BILLING_MULTIPLIER_TEXT: "2.5" }).billingEnforcement.multiplier,
   ).toBe(2.5);
   expect(() => loadConfig({ ...valid, BILLING_MULTIPLIER_TEXT: "11" })).toThrow("BILLING_MULTIPLIER_TEXT");
+});
+
+// fails if: the minutes a silent call keeps its agents are not read, or accept 0 (#1370)
+it("BILLING_CALL_IDLE_MINUTES sets how long a silent call keeps its agents", () => {
+  expect(loadConfig({ ...valid, BILLING_CALL_IDLE_MINUTES: "15" }).billingEnforcement.callIdleMs).toBe(900_000);
+  expect(() => loadConfig({ ...valid, BILLING_CALL_IDLE_MINUTES: "0" })).toThrow();
 });

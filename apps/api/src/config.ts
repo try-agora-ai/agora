@@ -131,6 +131,11 @@ const ApiEnv = DatabaseEnv.extend({
   /** #1332 (ADR-0151): the credits a Run holds from its admission to its end: about a typical call (discovery §3.3). */
   BILLING_RUN_RESERVE_CREDITS: z.coerce.number().int().min(1).max(1_000).default(5),
   /**
+   * #1370 (ADR-0165): how many minutes a call inside a Room keeps its agents, with the switch on, when no one is heard
+   * in it; then they leave and the Room says why.
+   */
+  BILLING_CALL_IDLE_MINUTES: z.coerce.number().int().min(1).max(180).default(10),
+  /**
    * #1339 (ADR-0145, ADR-0155): the billing multiplier over what a call's minute costs Agora, 3 to start, as the Run
    * Worker's; the voice one counts the call's transcription, voice and sessions, the meeting one the meeting gateway.
    */
@@ -417,6 +422,7 @@ export function loadConfig(env: Env = process.env) {
     billingEnforcement: {
       enforcement: parsed.BILLING_ENFORCEMENT,
       runReserveMillicredits: parsed.BILLING_RUN_RESERVE_CREDITS * 1_000,
+      callIdleMs: parsed.BILLING_CALL_IDLE_MINUTES * 60_000,
       multiplier: parsed.BILLING_MULTIPLIER_TEXT ?? parsed.BILLING_MULTIPLIER,
       multipliers: {
         voice: parsed.BILLING_MULTIPLIER_VOICE ?? parsed.BILLING_MULTIPLIER,

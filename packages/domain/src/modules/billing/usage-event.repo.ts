@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, max, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
@@ -144,6 +144,26 @@ export async function selectLatestCallWindowBefore(
     .orderBy(desc(usageEvent.windowStart))
     .limit(1);
   return row?.windowStart ?? null;
+}
+
+/**
+ * #1370 (ADR-0165): the start of the last minute anyone was heard in the call: a person transcribed, or an agent's
+ * spoken reply, with time in it. Null when no one spoke yet.
+ */
+export async function selectLastSpokenCallMinute(db: Db, scope: WorkspaceScope, callId: string): Promise<Date | null> {
+  const [row] = await db
+    .select({ at: max(usageEvent.windowStart) })
+    .from(usageEvent)
+    .where(
+      and(
+        inWorkspace(usageEvent.workspaceId, scope),
+        eq(usageEvent.callId, callId),
+        inArray(usageEvent.source, ["call_transcription", "call_voice"]),
+        eq(usageEvent.usageKnown, true),
+        gt(usageEvent.quantityMs, 0),
+      ),
+    );
+  return row?.at ?? null;
 }
 
 /** #1339: whether the call has any minute recorded. */

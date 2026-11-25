@@ -41,6 +41,10 @@ export type BillingEnforcement = {
    * limit when left out.
    */
   workspaceMaxWorkingRuns?: number | undefined;
+  /**
+   * #1370 (ADR-0165): how long a call inside a Room keeps its agents with no one heard in it; 10 minutes when left out.
+   */
+  callIdleMs?: number | undefined;
 };
 
 type DebitDeps = Pick<Deps, "db" | "clock" | "logger" | "billing">;
@@ -67,6 +71,11 @@ export async function shadowReason(
   scope: WorkspaceScope,
 ): Promise<UsageDebitReason | null> {
   return (await spendGate(deps, db, scope)).shadow;
+}
+
+/** #1370 (ADR-0165): whether billing is enforced on the workspace: the switch on and a plan of its own. */
+export async function billingEnforcedOn(deps: Pick<Deps, "db" | "billing">, scope: WorkspaceScope): Promise<boolean> {
+  return (await shadowReason(deps, deps.db, scope)) === null;
 }
 
 /**

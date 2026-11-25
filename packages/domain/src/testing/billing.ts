@@ -1,4 +1,5 @@
 import { receivePaymentEvent, startPlanCheckout } from "../modules/billing/payments.ts";
+import { debitUsage } from "../modules/billing/usage-debits.ts";
 import { holdOverduePlans } from "../modules/billing/workspace-plan.ts";
 import type { AuthContext } from "../platform/auth-context.ts";
 import type { makeTestDeps } from "./deps.ts";
@@ -40,4 +41,20 @@ export async function heldPlanWithCredits(deps: TestDeps, owner: AuthContext): P
   if (failed.statusChange?.to !== "past_due") throw new Error("the failed payment did not put the plan past due");
   const held = await holdOverduePlans(deps, { graceMs: 0 });
   if (held.statusChanges.length === 0) throw new Error("the plan was not held");
+}
+
+let spentCount = 0;
+/**
+ * #1370: spends `millicredits` of the workspace now, as a call to the model outside a Run does (at a multiplier of 1):
+ * one applied debit with the switch on and a plan of its own.
+ */
+export async function spendCredits(deps: TestDeps, auth: AuthContext, millicredits: number): Promise<void> {
+  spentCount += 1;
+  await debitUsage(deps, auth, {
+    usageKey: `test:spend:${spentCount}`,
+    runId: null,
+    multiplier: 1,
+    usage: { known: true, costMicroUsd: millicredits * 10, billingPath: "api" },
+    log: { call: spentCount },
+  });
 }

@@ -46,6 +46,7 @@ export {
   PlanChangeResponse,
   PlanCheckoutBody,
   PlanCheckoutResponse,
+  SpendPauseResponse,
   TopUpCheckoutBody,
   TopUpCheckoutResponse,
 } from "./billing.ts";

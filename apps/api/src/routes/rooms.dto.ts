@@ -400,6 +400,16 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
     // reads it: a tab on an older bundle validates this payload strictly, and would drop the event.
     return { ...header, type: event.type, author, payload: { callId: toPublicId("call", event.payload.callId) } };
   }
+  // #1370 (ADR-0165): no one spoke in the call for `idleMinutes`, and the agents left; written by the system.
+  if (event.type === "call.agents_idle") {
+    if (event.author.type !== "system") throw new Error(`A ${event.type} event has no system author`);
+    return {
+      ...header,
+      type: event.type,
+      author: { type: "system" },
+      payload: { callId: toPublicId("call", event.payload.callId), idleMinutes: event.payload.idleMinutes },
+    };
+  }
   // #1255: the transcription of an external meeting's call paused at someone's request; #1278: a call that ended with
   // no line has nothing to summarize; #1339: the workspace ran out of credits during the call. The system writes them.
   if (

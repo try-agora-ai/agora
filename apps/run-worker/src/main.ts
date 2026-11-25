@@ -28,6 +28,7 @@ import {
   failAbandonedRuns,
   generateDueCollectionDigests,
   holdOverduePlans,
+  pauseFastSpenders,
   queuedMeetingGateway,
   RUN_FAILURES,
   relaunchQueuedRuns,
@@ -266,6 +267,12 @@ const stopCreditWarnings = every(60_000, "credit warning sweep failed", async ()
   await sendCreditWarnings(deps, { movedWithinMs: 60 * 60_000 });
 });
 
+// #1370 (ADR-0165): a workspace that spent its share of the pool within the hour has its Routines paused, once, and
+// its Owners emailed, within the minute.
+const stopSpendVelocity = every(60_000, "spend velocity sweep failed", async () => {
+  await pauseFastSpenders(deps, { poolPercent: config.billingVelocityPoolPercent });
+});
+
 // #1319 (ADR-0147): the daily storage snapshot of each workspace, asked of the Connectors and the Core. A workspace
 // whose services did not answer keeps the snapshot before and is tried again at the next sweep of the day.
 let storageAfter: string | undefined;
@@ -282,6 +289,7 @@ try {
   stopCreditSweep();
   stopTopUpSweep?.();
   stopCreditWarnings();
+  stopSpendVelocity();
   stopStorageSnapshots();
   stopDigests();
   stopGatewaySweep();

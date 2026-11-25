@@ -190,7 +190,7 @@ it("hands the reply of an agent in an external meeting's call to the bridge to s
   const meeting = await meetingCall();
   const [agent] = await listCallAgents(meeting.deps.db, meeting.owner, meeting.callId);
   if (agent === undefined) throw new Error("no agent");
-  await setCallAgentPresence(meeting.deps.db, meeting.owner, agent.id, "in_call");
+  await setCallAgentPresence(meeting.deps.db, meeting.owner, agent.id, "in_call", meeting.deps.clock.now());
   const heard = await meeting.external("t1", "Carol", "Atlas, when is the launch?");
   if (!heard.ok || heard.value === null) throw new Error("the line was not written");
   const turn = await takeCallTurn(meeting.deps, {

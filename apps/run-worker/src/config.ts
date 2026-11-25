@@ -117,6 +117,11 @@ const WorkerEnv = z.object({
    * wait queued. It bounds how far below zero the balance goes (ADR-0151): this many Runs, one call each.
    */
   BILLING_WORKSPACE_MAX_WORKING_RUNS: z.coerce.number().int().min(1).max(100).default(5),
+  /**
+   * #1370 (ADR-0165): the share of the cycle's pool, in percent, that a workspace with the switch on spends within an
+   * hour before its Routines pause until an Owner resumes them.
+   */
+  BILLING_VELOCITY_POOL_PERCENT: z.coerce.number().int().min(1).max(100).default(20),
   BILLING_MULTIPLIER_TEXT: multiplier.optional(),
   BILLING_MULTIPLIER_VOICE: multiplier.optional(),
   BILLING_MULTIPLIER_MEETING: multiplier.optional(),
@@ -504,6 +509,7 @@ export function loadConfig(env: Env = process.env) {
       checkEveryMs: parsed.APPROVAL_RESEND_CHECK_INTERVAL_MS,
     },
     billingGraceMs: parsed.BILLING_GRACE_DAYS * 24 * 60 * 60 * 1000,
+    billingVelocityPoolPercent: parsed.BILLING_VELOCITY_POOL_PERCENT,
     stripeSecretKey: parsed.STRIPE_SECRET_KEY ?? null,
     meetingGatewaySweep: {
       quietForMs: parsed.CALL_GATEWAY_QUIET_AFTER_MS,
