@@ -1,6 +1,6 @@
 # ADR-0146: O saldo de créditos é um razão só-acrescenta no banco da API, com a projeção travada por workspace; o provedor de pagamento só cobra
 
-Status: proposta; emendada pelo [ADR-0151](0151-debito-admissao-e-parada-por-falta-de-creditos.md) (o débito do uso deixa o saldo abaixo de zero por no máximo uma chamada; a admissão do Run reserva créditos)
+Status: proposta; emendada pelo [ADR-0151](0151-debito-admissao-e-parada-por-falta-de-creditos.md) (o débito do uso deixa o saldo abaixo de zero por no máximo uma chamada; a admissão do Run reserva créditos); emenda do #1383, como proposta (a varredura roda logo depois de cada partida)
 Data: 2026-11-24
 Origem: #1318, fatia 2 do épico #1317 (cobrança por créditos). Discovery em `~/brain/20-agora/agora/raw/2026-11-24-discovery-billing.md`, §3, §5 e fatias 0 e 4 da §9; decisões do fundador no épico.
 
@@ -27,6 +27,17 @@ O Ágora vai cobrar por créditos da empresa, sem assento. O fundador decidiu qu
 - **Permissões.** `canSeeBilling` e `canManageBilling` no `policy`: só o Owner, por enquanto (a Decisão 7 do épico, sobre o Manager, segue aberta). A #1378 fechou a Decisão 7: `canSeeBilling` inclui o Manager, `canManageAgentCaps` (Owner e Manager) define os tetos de agent, e `canManageBilling` fica só com o Owner, para pagamento e dinheiro (ADR-0153). Quem não pode ver recebe 404 quando as rotas nascerem.
 - **Provedor de pagamento atrás de uma porta.** A Stripe (e o Metronome, se vier um Enterprise) só cria concessões por webhook e cobra; nada no domínio importa o SDK. A porta `PaymentProvider` nasce na fatia da Stripe, com a concessão `plan_monthly` idempotente pelo id da fatura.
 - **Observabilidade.** Cada movimento devolve quantos lançamentos gravou por `kind`, e quem o chamou registra o contador `agora.credit.entry.count` por `agora.credit.entry.kind`, sem workspace nem valor (hoje o comando do operador e a varredura; o débito do Run, na fatia dele). A linha de log `credit entries recorded` leva também o workspace e o valor. Nada de conteúdo de mensagem (ADR-0014).
+
+## Emenda (#1383), como proposta: a varredura roda logo depois de cada partida
+
+Data: 2026-11-25. Achado da prova da Stripe (#1379, observação 1).
+
+- **O defeito.** As varreduras periódicas do run-worker disparavam pela primeira vez só depois de um intervalo inteiro. A varredura horária desta decisão (vencimento das concessões, retenção do plano depois da carência do ADR-0152 e checagem diária) era adiada a cada reinício; com mais de um deploy por hora, podia nunca rodar.
+- **A decisão.** As varreduras de billing rodam 30 s depois da partida e, daí em diante, no seu intervalo: a horária e as de cada minuto (recarga automática do ADR-0161, avisos do ADR-0160, pausa por gasto rápido do ADR-0165). O agendador (`apps/run-worker/src/every.ts`) continua rodando uma de cada vez, e uma execução que falha vira a linha de erro de sempre (`credit sweep failed`, por exemplo) sem impedir a próxima.
+- **Repetir não dobra nada.** Um reinício dentro da hora roda a varredura de novo. Cada passo já é seguro de repetir: a concessão vencida não tem resto a vencer, o plano retido não está mais em `past_due`, e a checagem só lê. A checagem do dia fica na memória do processo, então um reinício a refaz; ela só lê e registra divergência, e isso é aceito.
+- **Rejeitado: guardar no banco quando cada varredura rodou.** Pediria tabela nova e não muda o resultado, porque todos os passos são seguros de repetir; o atraso curto na partida basta.
+- **Observabilidade.** Cada execução de uma varredura de billing que não falhou escreve uma linha, também quando não achou nada a fazer, só com contagens e a duração: `credit sweep ran` (workspaces vencidos, planos retidos, saldos checados), `automatic top-up sweep ran`, `credit warning sweep ran` e `spend velocity sweep ran`. A ausência dela mostra uma varredura que não roda.
+- **Conferido por** `apps/run-worker/src/every.unit.test.ts` (relógio falso: primeira execução no atraso curto, reinícios mais frequentes que o intervalo, falha que não para a próxima, uma linha por execução com as contagens) e `apps/run-worker/src/credit-sweep.int.test.ts` (duas execuções seguidas não vencem, retêm nem checam em dobro).
 
 ## Alternativas rejeitadas
 
