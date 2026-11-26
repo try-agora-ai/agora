@@ -9,8 +9,18 @@ type WorkspaceRole = NonNullable<MeResponse["workspace"]>["role"];
  */
 export const managesPeople = (role: WorkspaceRole): boolean => role === "owner" || role === "manager";
 
-/** ADR-0107: the pages of Manage a Manager has, People and Usage; the others read Rooms or rule the workspace. */
-export const managerSees = (page: ManagePage): boolean => page.page === "members" || page.page === "usage";
+/**
+ * ADR-0107: the pages of Manage a Manager has, People, Usage and (#1378) Billing, without its payment; the others read
+ * Rooms or rule the workspace.
+ */
+export const managerSees = (page: ManagePage): boolean =>
+  page.page === "members" || page.page === "usage" || page.page === "billing";
+
+/**
+ * #1378: whether the person reaches Manage → Billing, an Owner or a Manager. What the screen offers only; the API
+ * decides by `canSeeBilling`.
+ */
+export const seesBilling = (role: WorkspaceRole): boolean => role === "owner" || role === "manager";
 
 /**
  * #996: whether the person reaches Library → Skills, as Governance's "Who can create Skills" lets them now. An Owner

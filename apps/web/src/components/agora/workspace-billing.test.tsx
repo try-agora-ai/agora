@@ -46,6 +46,7 @@ const ACTIVE: BillingOverviewResponse = {
     indexedChunks: 4_210,
     indexedChunksLimit: 100_000,
   },
+  canManagePayments: true,
   payments: { customer: true, subscribedPlan: "starter", autoTopUpHeld: false, plans: [...PLANS] },
 };
 
@@ -63,6 +64,7 @@ const INTERNAL: BillingOverviewResponse = {
   },
   grants: [],
   storage: { storedFileBytes: 0, storedFileBytesLimit: null, indexedChunks: 0, indexedChunksLimit: null },
+  canManagePayments: true,
   payments: null,
 };
 
@@ -382,4 +384,73 @@ it("Routines paused for spending fast show a band, and Resume Routines releases 
 
   await vi.waitFor(() => expect(screen.queryByRole("region", { name: "Routines paused" })).toBeNull());
   expect(api.requests.filter((call) => call.startsWith("POST"))).toEqual(["POST /api/billing/spend-pause/release"]);
+});
+
+/** #1378: what a Manager reads, the same Billing without the payment data. */
+const AS_MANAGER: BillingOverviewResponse = { ...ACTIVE, canManagePayments: false, payments: null };
+
+// fails if: a Manager is offered a payment action (subscribe, switch, the portal) or told to contact the Agora team as
+// if the server sold no plan, or misses the plan, the credits, the storage or the agents' caps they set (#1378)
+it("a Manager sees the plan, the credits, the storage and the caps, without payment actions", async () => {
+  renderBilling({
+    "/api/billing": ok(AS_MANAGER),
+    "/api/billing/agent-caps": ok({
+      agents: [
+        {
+          agentId: "agent_0198c0de-0000-7000-8000-00000000000a",
+          name: "Atlas",
+          cap: null,
+          spentTodayCredits: 0,
+          spentInCycleCredits: 0,
+        },
+      ],
+    }),
+  });
+
+  expect(await screen.findByRole("region", { name: "Plan" })).toHaveTextContent(
+    "PlanActiveStarterCurrent cycle: Jan 10 to Feb 10",
+  );
+  expect(region("Credits available")).toHaveTextContent("Used of this cycle's credits2,500 of 10,000 credits");
+  expect(region("Storage")).toBeVisible();
+  const atlas = await screen.findByRole("listitem", { name: "Atlas" });
+  expect(within(atlas).getByRole("button", { name: "Save" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "Manage payment and invoices" })).toBeNull();
+  expect(screen.queryByRole("list", { name: "Plans" })).toBeNull();
+  expect(screen.queryByText(/contact the Agora team/)).toBeNull();
+});
+
+// fails if: a Manager is told to do what only an Owner does, the card or the subscription, instead of asking one (#1378)
+it.each([
+  [
+    { status: "past_due", pastDueSince: "2027-01-15T09:00:00.000Z" },
+    "A payment failed on Jan 15. Ask an Owner to update the card before the grace period ends.",
+  ],
+  [
+    { status: "held" },
+    "Payment is overdue, so agents can't start new runs. Ask an Owner to update the card to resume.",
+  ],
+  [
+    { plan: "trial", status: "trial", credits: { ...ACTIVE.credits, coversNewRun: false } },
+    "The trial is over, so agents can't start new runs. Ask an Owner to subscribe to a plan.",
+  ],
+] as const)("a Manager on a plan that needs payment is told to ask an Owner: %o", async (state, notice) => {
+  renderBilling({ "/api/billing": ok({ ...AS_MANAGER, ...state }) });
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(notice);
+});
+
+// fails if: a Manager is not told the Routines are paused, or is offered to resume them, which only an Owner does (#1378)
+it("a Manager sees Routines paused for spending fast, without Resume Routines", async () => {
+  renderBilling({
+    "/api/billing": ok(AS_MANAGER),
+    "/api/billing/spend-pause": ok({
+      pause: { pausedAt: "2027-01-20T11:30:00.000Z", spentCredits: 2_500, poolCredits: 10_000 },
+    }),
+  });
+
+  const band = await screen.findByRole("region", { name: "Routines paused" });
+  expect(band).toHaveTextContent(
+    "Routines are paused: this workspace spent 2,500 of its 10,000 credits in an hour. Routines don't fire on their own until an Owner resumes them; messages, calls and Run now still work.",
+  );
+  expect(within(band).queryByRole("button")).toBeNull();
 });

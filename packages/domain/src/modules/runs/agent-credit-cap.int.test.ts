@@ -194,13 +194,15 @@ it("with the switch off, or on the internal plan, a cap reached refuses nothing"
   expect(await ask(on, globex.owner, globex.roomId, globex.agentId)).toEqual(["system:queued"]);
 });
 
-// fails if: someone who does not manage billing sets a cap, or a cap reaches an agent of another workspace
-it("only an Owner sets a cap, and only on an agent of the workspace", async () => {
+// fails if: a member sets a cap, a Manager cannot, or a cap reaches an agent of another workspace (#1378)
+it("an Owner and a Manager set a cap, only on an agent of the workspace; a member cannot", async () => {
   const deps = makeTestDeps({ billing: ON });
   const acme = await workspaceWithAtlas(deps);
   const globex = await workspaceWithAtlas(deps, linus);
   const bob = { subject: "google-bob", email: "bob@acme.test", name: "Bob" };
   const member = await personIn(deps, acme.owner.workspaceId, bob, "member");
+  const grace = { subject: "google-grace", email: "grace@acme.test", name: "Grace" };
+  const manager = await personIn(deps, acme.owner.workspaceId, grace, "manager");
   const cap = { mode: "hard" as const, dailyCredits: 10, cycleCredits: null };
 
   expect(await setAgentCreditCap(deps, member.auth, { agentId: acme.agentId, ...cap })).toEqual({
@@ -211,7 +213,18 @@ it("only an Owner sets a cap, and only on an agent of the workspace", async () =
     ok: false,
     error: { code: "agent_not_found" },
   });
+  expect(await setAgentCreditCap(deps, manager.auth, { agentId: globex.agentId, ...cap })).toEqual({
+    ok: false,
+    error: { code: "agent_not_found" },
+  });
+  expect(await setAgentCreditCap(deps, manager.auth, { agentId: acme.agentId, ...cap })).toEqual({
+    ok: true,
+    value: undefined,
+  });
   expect(await listAgentCreditCaps(deps, member.auth)).toEqual({ ok: false, error: { code: "not_found" } });
+  const acmeCaps = await listAgentCreditCaps(deps, manager.auth);
+  if (!acmeCaps.ok) throw new Error(acmeCaps.error.code);
+  expect(acmeCaps.value.map((agent) => agent.cap)).toEqual([cap]);
   const globexCaps = await listAgentCreditCaps(deps, globex.owner);
   if (!globexCaps.ok) throw new Error(globexCaps.error.code);
   expect(globexCaps.value.map((agent) => agent.cap)).toEqual([null]);

@@ -87,8 +87,8 @@ const percent = (used: number, of: number) =>
 /**
  * Manage → Billing (#1340, Dust's Admin → Subscription as reference): the workspace's plan and its status, the cycle,
  * the credits left and how much of the grants in force is used, each grant with its expiry, and the storage against
- * the plan's limits; with a payment provider, subscribing, changing the plan and its portal. Only Owners reach it; the
- * API answers 404 to anyone else.
+ * the plan's limits; with a payment provider, subscribing, changing the plan and its portal. Owners and (#1378)
+ * Managers reach it, a Manager without the payment data nor its actions; the API answers 404 to anyone else.
  */
 export function WorkspaceBilling({
   client,
@@ -155,7 +155,7 @@ function BillingContent({
   return (
     <>
       {/* #1370 (ADR-0165): the Routines paused for spending fast, never on a workspace without a plan of its own. */}
-      {!internal && <SpendPause client={client} onSignedOut={onSignedOut} />}
+      {!internal && <SpendPause client={client} onSignedOut={onSignedOut} canResume={overview.canManagePayments} />}
       <PlanSummary overview={overview} />
       {internal && overview.grants.length === 0 ? (
         <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-xl border border-border px-6 text-center text-sm text-muted-foreground">
@@ -168,7 +168,10 @@ function BillingContent({
       {/* #1369 (ADR-0164): a workspace without a plan of its own is never held by a cap. */}
       {!internal && <AgentCreditCaps client={client} onSignedOut={onSignedOut} />}
       <Storage storage={overview.storage} />
-      <Actions overview={overview} client={client} goTo={goTo} onSignedOut={onSignedOut} />
+      {/* #1378: subscribing, the plan and the portal stay with the Owner. */}
+      {overview.canManagePayments && (
+        <Actions overview={overview} client={client} goTo={goTo} onSignedOut={onSignedOut} />
+      )}
     </>
   );
 }
@@ -179,21 +182,22 @@ function BillingContent({
  */
 const trialOver = (overview: Overview) => overview.status === "trial" && !overview.credits.coversNewRun;
 
-/** What the plan's status asks of the Owner, if anything. */
+/** What the plan's status asks of the Owner, if anything; a Manager (#1378) is told to ask an Owner. */
 function statusNotice(overview: Overview): string | null {
   const since = overview.pastDueSince === null ? null : formatDate(new Date(overview.pastDueSince));
   const ends = overview.cycle === null ? null : formatDate(new Date(overview.cycle.endsAt));
+  const pays = overview.canManagePayments;
   switch (overview.status) {
     case "trial":
       if (trialOver(overview))
-        return "The trial is over, so agents can't start new runs. Subscribe to a plan to continue.";
+        return `The trial is over, so agents can't start new runs. ${pays ? "Subscribe to a plan to continue." : "Ask an Owner to subscribe to a plan."}`;
       // In shadow a Trial past its days still starts Runs: nothing to warn of then.
       if (overview.cycle === null || new Date(overview.cycle.endsAt).getTime() <= Date.now()) return null;
-      return `The trial ends on ${ends}. Subscribe to a plan to keep agents working after it.`;
+      return `The trial ends on ${ends}. ${pays ? "Subscribe to a plan" : "Ask an Owner to subscribe to a plan"} to keep agents working after it.`;
     case "past_due":
-      return `A payment failed${since ? ` on ${since}` : ""}. Update the card in the billing portal before the grace period ends.`;
+      return `A payment failed${since ? ` on ${since}` : ""}. ${pays ? "Update the card in the billing portal" : "Ask an Owner to update the card"} before the grace period ends.`;
     case "held":
-      return "Payment is overdue, so agents can't start new runs. Update the card in the billing portal to resume.";
+      return `Payment is overdue, so agents can't start new runs. ${pays ? "Update the card in the billing portal" : "Ask an Owner to update the card"} to resume.`;
     case "canceled":
       return `The subscription was canceled. The credits already paid for last${ends ? ` until ${ends}` : " until the end of the cycle"}.`;
     default:

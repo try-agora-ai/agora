@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 type Props = {
   /** The share of the cycle's credits the workspace used (ADR-0160). */
   threshold: 50 | 80 | 100;
-  /** Manage → Billing, offered to an Owner only: the one who sees it (ADR-0153). */
+  /** Manage → Billing, offered to whoever sees it: an Owner or a Manager (ADR-0153, #1378). */
   onOpenBilling?: (() => void) | undefined;
 };
 

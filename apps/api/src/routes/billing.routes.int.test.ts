@@ -310,9 +310,9 @@ it("a failed payment puts the plan past due, and an event ahead of its cycle is 
   expect(await stateOf(s, owner.auth.workspaceId)).toEqual({ plan: ["growth", "past_due"], available: 25_000_000 });
 });
 
-// fails if: the Owner's Manage → Billing is not answered in the contract's shape, or a Manager, a member or another
-// workspace's Owner reads it (#1340)
-it("an Owner reads Manage → Billing of their own workspace; a Manager and a member find none", async () => {
+// fails if: Manage → Billing is not answered in the contract's shape, a member or another workspace's Owner reads it
+// (#1340), or a Manager is refused it or gets the payment data (#1378)
+it("an Owner and a Manager read Manage → Billing of their workspace, the payment data only the Owner", async () => {
   const s = setup();
   const owner = await ownerOfNewWorkspace(s.deps, ada);
   const other = await ownerOfNewWorkspace(s.deps, linus, "Globex");
@@ -352,13 +352,18 @@ it("an Owner reads Manage → Billing of their own workspace; a Manager and a me
         expiresAt: "2027-02-10T08:59:00.000Z",
       },
     ],
+    canManagePayments: true,
     payments: { customer: true },
   });
   expect(otherRead).toMatchObject({ plan: "internal", cycle: null, grants: [], payments: { customer: false } });
-  for (const someone of [manager, member]) {
-    const refused = await s.app.request("/billing", { headers: someone.headers });
-    expect((await expectJson(refused, 404, Problem)).code).toBe("not_found");
-  }
+  const managerRead = await expectJson(
+    await s.app.request("/billing", { headers: manager.headers }),
+    200,
+    BillingOverviewResponse,
+  );
+  expect(managerRead).toEqual({ ...read, canManagePayments: false, payments: null });
+  const refused = await s.app.request("/billing", { headers: member.headers });
+  expect((await expectJson(refused, 404, Problem)).code).toBe("not_found");
   expect((await s.app.request("/billing")).status).toBe(401);
 });
 
@@ -403,9 +408,9 @@ it("GET /billing/warning gives an Owner and a Manager the share of the pool reac
   expect(Problem.parse(await refused.json()).code).toBe("not_found");
 });
 
-// fails if: someone but the Owner reads or sets an agent's caps, a cap reaches another workspace's agent, a cap of zero
-// credits is accepted, or what was set is not what is read (#1369, ADR-0164)
-it("an Owner sets and reads an agent's credit caps; a Manager, a member and another workspace get 404", async () => {
+// fails if: a member reads or sets an agent's caps, a Manager cannot (#1378), a cap reaches another workspace's agent, a
+// cap of zero credits is accepted, or what was set is not what is read (#1369, ADR-0164)
+it("an Owner and a Manager set and read an agent's credit caps; a member and another workspace get 404", async () => {
   const s = setup();
   const owner = await ownerOfNewWorkspace(s.deps, ada);
   const other = await ownerOfNewWorkspace(s.deps, linus, "Globex");
@@ -423,11 +428,10 @@ it("an Owner sets and reads an agent's credit caps; a Manager, a member and anot
     s.app.request(`/billing/agent-caps/${id}`, { method: "PUT", headers: asJson(headers), body: JSON.stringify(body) });
   const cap = { mode: "hard", dailyCredits: 50, cycleCredits: null };
 
+  expect((await put(manager.headers, { ...cap, dailyCredits: 1 })).status).toBe(204);
   expect((await put(owner.headers, cap)).status).toBe(204);
-  for (const headers of [manager.headers, member.headers]) {
-    await expectJson(await put(headers, { ...cap, dailyCredits: 1 }), 404, Problem);
-    await expectJson(await s.app.request("/billing/agent-caps", { headers }), 404, Problem);
-  }
+  await expectJson(await put(member.headers, { ...cap, dailyCredits: 1 }), 404, Problem);
+  await expectJson(await s.app.request("/billing/agent-caps", { headers: member.headers }), 404, Problem);
   await expectJson(await put(other.headers, { ...cap, dailyCredits: 1 }), 404, Problem);
   expect(
     await expectJson(
@@ -455,11 +459,24 @@ it("an Owner sets and reads an agent's credit caps; a Manager, a member and anot
       },
     ],
   });
+  expect(
+    await expectJson(
+      await s.app.request("/billing/agent-caps", { headers: manager.headers }),
+      200,
+      AgentCreditCapsResponse,
+    ),
+  ).toEqual(
+    await expectJson(
+      await s.app.request("/billing/agent-caps", { headers: owner.headers }),
+      200,
+      AgentCreditCapsResponse,
+    ),
+  );
 });
 
-// fails if: the pause is not shown to the Owner, a Manager or a member sees or releases it, another workspace's Owner
-// releases it, or the Owner's release does not end it (#1370, ADR-0165)
-it("an Owner sees the Routines paused for spending fast and resumes them; anyone else gets 404", async () => {
+// fails if: the pause is not shown to the Owner or a Manager (#1378), a Manager releases it, a member sees or releases
+// it, another workspace's Owner releases it, or the Owner's release does not end it (#1370, ADR-0165)
+it("an Owner and a Manager see the Routines paused for spending fast; only the Owner resumes them", async () => {
   const payments = new FakePaymentProvider();
   const deps = makeTestDeps({
     clock: { now: () => NOW },
@@ -477,10 +494,12 @@ it("an Owner sees the Routines paused for spending fast and resumes them; anyone
   const read = (headers: Headers) => app.request("/billing/spend-pause", { headers });
   const release = (headers: Headers) => app.request("/billing/spend-pause/release", { method: "POST", headers });
 
-  for (const headers of [manager.headers, member.headers]) {
-    await expectJson(await read(headers), 404, Problem);
-    await expectJson(await release(headers), 404, Problem);
-  }
+  await expectJson(await read(member.headers), 404, Problem);
+  await expectJson(await release(member.headers), 404, Problem);
+  await expectJson(await release(manager.headers), 404, Problem);
+  expect(await expectJson(await read(manager.headers), 200, SpendPauseResponse)).toEqual({
+    pause: { pausedAt: NOW.toISOString(), spentCredits: 2_500, poolCredits: 10_000 },
+  });
   expect(await expectJson(await read(other.headers), 200, SpendPauseResponse)).toEqual({ pause: null });
   expect((await release(other.headers)).status).toBe(204);
   expect(await expectJson(await read(owner.headers), 200, SpendPauseResponse)).toEqual({

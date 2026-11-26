@@ -268,7 +268,6 @@ it("a Manager opens Usage at its address, in credits, without money nor See ever
   expect(await screen.findByRole("region", { name: "Credits used" })).toHaveTextContent("Credits used4,500");
   expect(screen.getByRole("heading", { level: 1, name: "Usage" })).toBeVisible();
   expect(within(sidebar()).getByRole("link", { name: "Usage" })).toHaveAttribute("aria-current", "page");
-  expect(within(sidebar()).queryByRole("link", { name: "Billing" })).toBeNull();
   expect(screen.queryByRole("region", { name: "Model cost" })).toBeNull();
   expect(screen.queryByRole("table", { name: "Usage by model" })).toBeNull();
   expect(screen.queryByText(/\$/)).toBeNull();

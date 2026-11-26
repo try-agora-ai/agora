@@ -64,7 +64,7 @@ export { canRewriteDraft } from "./can-rewrite-draft.ts";
 export { canAgentAnswer, canRunAnswerFor } from "./can-run-answer-for.ts";
 export { canSeeAgent } from "./can-see-agent.ts";
 export { canSeeAllRooms } from "./can-see-all-rooms.ts";
-export { canManageBilling, canSeeBilling } from "./can-see-billing.ts";
+export { canManageAgentCaps, canManageBilling, canSeeBilling } from "./can-see-billing.ts";
 export { canSeeCollection } from "./can-see-collection.ts";
 export { canSeeEntryRequirement } from "./can-see-entry-requirement.ts";
 export { canSeePersonPhoto } from "./can-see-person-photo.ts";

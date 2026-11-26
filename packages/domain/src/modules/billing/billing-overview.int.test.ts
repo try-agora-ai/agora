@@ -42,6 +42,7 @@ it("a workspace without a plan reads as the internal plan, with no credits and n
       },
       grants: [],
       storage: { storedFileBytes: 0, storedFileBytesLimit: null, indexedChunks: 0, indexedChunksLimit: null },
+      canManagePayments: true,
       payments: null,
     },
   });
@@ -99,6 +100,7 @@ it("an Owner on a plan sees the cycle, the balance, the grants in force and the 
         },
       ],
       storage: { storedFileBytes: 7, storedFileBytesLimit: 10 * GB, indexedChunks: 0, indexedChunksLimit: 100_000 },
+      canManagePayments: true,
       payments: null,
     },
   });
@@ -218,16 +220,24 @@ it("with a payment provider, the Owner is told the plans sold, the customer and 
   });
 });
 
-// fails if: a Manager or a member reads billing, or a workspace reads another's balance
-it("only the Owner reads billing, and each workspace only its own", async () => {
-  const deps = makeTestDeps({ clock: { now: () => NOW } });
+// fails if: a member reads billing, a Manager is refused it or gets the payment data, or a workspace reads another's
+// balance (#1378)
+it("an Owner and a Manager read billing, the payment data only the Owner, and each workspace only its own", async () => {
+  const deps = makeTestDeps({ clock: { now: () => NOW }, payments: new FakePaymentProvider() });
   const acme = await ownerOfNewWorkspace(deps, ada, "Acme");
   const globex = await ownerOfNewWorkspace(deps, linus, "Globex");
   await setWorkspacePlan(deps, acme.auth, { plan: "starter", ...byOperator });
   const manager = await personIn(deps, acme.auth.workspaceId, bea, "manager");
   const member = await personIn(deps, acme.auth.workspaceId, cid, "member");
 
-  expect(await getBillingOverview(deps, manager.auth)).toEqual({ ok: false, error: { code: "not_found" } });
+  const owners = await getBillingOverview(deps, acme.auth);
+  const managers = await getBillingOverview(deps, manager.auth);
+  expect(owners.ok && [owners.value.canManagePayments, owners.value.payments?.customer]).toEqual([true, false]);
+  expect(managers.ok && [managers.value.plan, managers.value.credits.cycleGrantedMillicredits]).toEqual([
+    "starter",
+    10_000_000,
+  ]);
+  expect(managers.ok && [managers.value.canManagePayments, managers.value.payments]).toEqual([false, null]);
   expect(await getBillingOverview(deps, member.auth)).toEqual({ ok: false, error: { code: "not_found" } });
   const other = await getBillingOverview(deps, globex.auth);
   expect(other.ok && [other.value.plan, other.value.credits.availableMillicredits, other.value.grants]).toEqual([

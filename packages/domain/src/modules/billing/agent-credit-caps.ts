@@ -6,7 +6,7 @@ import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentRecord, listAgentNames } from "../agents/index.ts";
-import { agentCapDecision, canManageBilling, canSeeBilling } from "../policy/index.ts";
+import { agentCapDecision, canManageAgentCaps, canSeeBilling } from "../policy/index.ts";
 import {
   type AgentCapRow,
   findAgentCreditCap,
@@ -82,7 +82,7 @@ export type AgentCreditCapView = {
 
 /**
  * #1369: the workspace's agents with their caps and what each spent today and in the cycle, for whoever sees Billing
- * (an Owner); anyone else gets `not_found`, a 404. Archived agents are left out: they start nothing.
+ * (an Owner or a Manager, #1378); anyone else gets `not_found`, a 404. Archived agents are left out: they start nothing.
  */
 export async function listAgentCreditCaps(
   deps: Pick<Deps, "db" | "clock">,
@@ -119,15 +119,15 @@ export async function listAgentCreditCaps(
 }
 
 /**
- * #1369: sets the agent's caps (`null`, no cap for that period), for whoever manages Billing (an Owner). Anyone else,
- * and an agent not of the workspace, get `agent_not_found`, a 404.
+ * #1369: sets the agent's caps (`null`, no cap for that period), for whoever manages them (an Owner or a Manager,
+ * #1378). Anyone else, and an agent not of the workspace, get `agent_not_found`, a 404.
  */
 export async function setAgentCreditCap(
   deps: Pick<Deps, "db" | "clock" | "logger">,
   auth: AuthContext,
   input: Omit<AgentCapRow, "agentId"> & { agentId: string },
 ): Promise<Result<void, { code: "agent_not_found" }>> {
-  if (!canManageBilling(auth)) return err({ code: "agent_not_found" });
+  if (!canManageAgentCaps(auth)) return err({ code: "agent_not_found" });
   const found = await findAgentRecord(deps.db, auth, input.agentId);
   if (found?.origin !== "workspace") return err({ code: "agent_not_found" });
   const at = deps.clock.now();
