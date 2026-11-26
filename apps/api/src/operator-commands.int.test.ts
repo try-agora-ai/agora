@@ -16,9 +16,13 @@ declare module "vitest" {
 const API_DIR = fileURLToPath(new URL("..", import.meta.url));
 const Scripts = z.object({ scripts: z.record(z.string(), z.string()) });
 
-// A command that prints and exits takes about a second; one that keeps a connection open never exits by itself.
+// #1386: a command exits within 0.3 s of its first output, even with all of them started at once on 4 CPUs; one that
+// keeps a connection open never exits by itself. The deadline starts at that output, not at the spawn.
 const EXIT_DEADLINE_MS = 10_000;
-// The database is migrated and every process starts in parallel: seconds, not the default 5.
+// #1386: until it prints, a command is loading @agora/domain (about 3,100 modules, 2 s of CPU). Eleven at once on the
+// CI's 4 vCPUs, beside the other test workers, took 10 to 12 s: the start has its own bound, apart from the exit.
+const START_DEADLINE_MS = 25_000;
+// The database is migrated, every process starts in parallel, then each has its exit deadline.
 const TEST_TIMEOUT_MS = 40_000;
 
 /** Each `ops:*` script of the root package and the file the API package runs for it, as the operator calls it. */
@@ -36,14 +40,29 @@ function operatorCommands(): Map<string, string> {
   return commands;
 }
 
-/** Runs `file` with only the variables of `env`; `null` when it is still running at the deadline, then killed. */
+/**
+ * Runs `file` with only the variables of `env`; `null` when it has not printed by the start deadline, or is still
+ * running at the exit deadline after its first output, then killed.
+ */
 async function exitCodeWithin(file: string, args: string[], env: Record<string, string>): Promise<number | null> {
-  const child = spawn(process.execPath, [file, ...args], { cwd: API_DIR, env, stdio: "ignore" });
+  const child = spawn(process.execPath, [file, ...args], { cwd: API_DIR, env, stdio: ["ignore", "pipe", "pipe"] });
   const exited = new Promise<number | null>((resolve) => child.once("exit", (code) => resolve(code)));
   let timer: NodeJS.Timeout | undefined;
   const deadline = new Promise<"running">((resolve) => {
-    timer = setTimeout(() => resolve("running"), EXIT_DEADLINE_MS);
+    timer = setTimeout(() => resolve("running"), START_DEADLINE_MS);
+    let hasPrinted = false;
+    const printed = () => {
+      if (hasPrinted) return;
+      hasPrinted = true;
+      clearTimeout(timer);
+      timer = setTimeout(() => resolve("running"), EXIT_DEADLINE_MS);
+    };
+    child.stdout.once("data", printed);
+    child.stderr.once("data", printed);
   });
+  // Read and dropped, so a full pipe never holds a command back.
+  child.stdout.resume();
+  child.stderr.resume();
   const outcome = await Promise.race([exited, deadline]);
   clearTimeout(timer);
   if (outcome !== "running") return outcome;
