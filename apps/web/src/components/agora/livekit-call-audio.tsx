@@ -37,16 +37,43 @@ function Session({
   const { canPlayAudio, startAudio } = useAudioPlayback();
   // The microphone is turned on here, once connected, and not by LiveKitRoom: there, a refused microphone also reaches
   // onError, which would take the person out of a call they can still listen to.
+  // `asked` only stops this effect from starting twice. It flips when the request starts, before the browser has
+  // answered. Until then LiveKit has no publication, and another setMicrophoneEnabled resolves with no track and no
+  // error (LocalParticipant.setTrackEnabled). The click is kept in `chosen` and applied when the prompt answers.
   const [asked, setAsked] = useState(false);
+  const [settled, setSettled] = useState(false);
+  const [choice, setChoice] = useState<"on" | "muted">("on");
+  const chosen = useRef<"on" | "muted">("on");
   const connected = connection === ConnectionState.Connected;
   useEffect(() => {
     if (!connected || asked) return;
     setAsked(true);
     localParticipant.setMicrophoneEnabled(true).then(
-      () => onProblem(null),
-      (error: unknown) => onProblem(problemOf(error)),
+      () => {
+        if (chosen.current === "on") {
+          setSettled(true);
+          onProblem(null);
+          return;
+        }
+        void localParticipant.setMicrophoneEnabled(false).then(
+          () => {
+            setSettled(true);
+            onProblem(null);
+          },
+          (error: unknown) => {
+            setSettled(true);
+            onProblem(problemOf(error));
+          },
+        );
+      },
+      (error: unknown) => {
+        setSettled(true);
+        onProblem(problemOf(error));
+      },
     );
   }, [connected, asked, localParticipant, onProblem]);
+  // Until the browser answers, it reads as what the person chose. Nothing has refused the microphone yet.
+  const microphone = problem ?? (!settled ? choice : isMicrophoneEnabled ? "on" : "muted");
   return children({
     // A reconnection keeps the person in the call: LiveKit tries again on its own, and the band stays.
     status:
@@ -55,23 +82,33 @@ function Session({
       connection === ConnectionState.SignalReconnecting
         ? "connected"
         : "connecting",
-    // Until the microphone answers, it reads as on: the person asked to talk, and nothing refused it yet.
-    microphone: problem ?? (isMicrophoneEnabled || !asked ? "on" : "muted"),
+    microphone,
     participants: participants.map((participant) => ({
       identity: participant.identity,
       name: participant.name ?? "",
       speaking: participant.isSpeaking,
-      muted: !participant.isMicrophoneEnabled,
+      // The track is not published while the prompt is open, so LiveKit's flag would say muted before anyone refused.
+      muted:
+        participant.identity === localParticipant.identity && !settled
+          ? microphone === "muted"
+          : !participant.isMicrophoneEnabled,
       self: participant.identity === localParticipant.identity,
     })),
     audioBlocked: !canPlayAudio,
     // Refused while the browser still holds the audio: LiveKit keeps it held, and the button stays for another try.
     startAudio: () => void startAudio().catch(() => undefined),
-    setMuted: (muted) =>
+    setMuted: (muted) => {
+      if (!settled) {
+        const next = muted ? "muted" : "on";
+        chosen.current = next;
+        setChoice(next);
+        return;
+      }
       void localParticipant.setMicrophoneEnabled(!muted).then(
         () => onProblem(null),
         (error: unknown) => onProblem(problemOf(error)),
-      ),
+      );
+    },
   });
 }
 
