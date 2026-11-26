@@ -16,7 +16,7 @@ declare module "vitest" {
 const API_DIR = fileURLToPath(new URL("..", import.meta.url));
 const Scripts = z.object({ scripts: z.record(z.string(), z.string()) });
 
-// #1386: a command exits within 0.3 s of its first output, even with all of them started at once on 4 CPUs; one that
+// #1386: a command exits within 0.4 s of its first output, even with all of them started at once on 4 CPUs; one that
 // keeps a connection open never exits by itself. The deadline starts at that output, not at the spawn.
 const EXIT_DEADLINE_MS = 10_000;
 // #1386: until it prints, a command is loading @agora/domain (about 3,100 modules, 2 s of CPU). Eleven at once on the
