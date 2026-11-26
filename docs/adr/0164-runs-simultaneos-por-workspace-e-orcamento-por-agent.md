@@ -4,6 +4,8 @@ Status: proposta
 Data: 2026-11-24
 Origem: #1369, parte 2 da fatia de avisos e proteção do épico #1317 (discovery `~/brain/20-agora/agora/raw/2026-11-24-discovery-billing.md`, §4.2 e §5.4). Emenda o [ADR-0151](0151-debito-admissao-e-parada-por-falta-de-creditos.md) (o teto do saldo negativo, que ele deixou para esta fatia, e um motivo novo de recusa na admissão). O detector de velocidade e a saída da call esquecida ficaram na #1370.
 
+Emendada pela #1378 (2026-11-25): o Manager também lê e define os tetos de agent (`canManageAgentCaps`), e vê "Go to Billing".
+
 ## Contexto
 
 O ADR-0151 aceita que cada Run trabalhando passe do zero em uma chamada, e que o número de Runs trabalhando ao mesmo tempo num workspace não tem limite: com dez Rooms ativas, o saldo pode ir a −45.000 créditos. A issue pede um limite de Runs simultâneos por workspace, em que os que passam esperam e não falham, e um orçamento por agent (no glossário, "orçamento"; na interface, "usage limit"), mensal e diário, `hard` ou `warn`, definido por quem gere Billing.
@@ -17,7 +19,7 @@ O ADR-0151 aceita que cada Run trabalhando passe do zero em uma chamada, e que o
 - **Orçamento por agent.** Tabela `agent_credit_cap` no banco da API (uma linha por agent, chave estrangeira composta com o workspace e o agent), com `mode` (`hard` ou `warn`), `daily_credits` e `cycle_credits` em créditos inteiros, cada um opcional, quem mudou e quando. O dia é o dia UTC; o "mensal" é o ciclo do plano (`workspace_plan.cycle_started_at`), o mesmo do pool (ADR-0153), e não o mês do calendário.
 - **Gasto do agent.** Os débitos aplicados menos os estornos (`usage_debit`) dos eventos de uso do agent (`usage_event.agent_id`: os Runs dele e os minutos dele em calls) desde o início do dia ou do ciclo. Um débito-sombra não moveu nada e não conta.
 - **Na admissão.** No `admitRunIn`, já sob a trava da Room, depois do plano `held` e antes da reserva: alcançar um teto (gasto ≥ teto) recusa o Run em `hard` com o motivo novo `agent_cap`, pelo mesmo caminho do `credit_limit` (o Run vai a `limit_reached` na transação de `queued`, a linha é do sistema, a mensagem fica). Em `warn`, o Run é admitido e a linha de log `agent credit cap reached` registra. A decisão é do `policy` (`agentCapDecision`).
-- **Contrato aditivo.** `agent_cap` entra no motivo de `limit_reached` e nas saídas dos Runs do Owner. A linha da Room diz "Atlas can't start: it reached its usage limit", com "Go to Billing" para quem gere Billing. `GET /billing/agent-caps` e `PUT /billing/agent-caps/:agentId`, só para o Owner (`canSeeBilling`, `canManageBilling`); os outros, e um agent de outro workspace, recebem 404. Manage → Billing ganha a seção "Agent usage limits" fora do plano interno.
+- **Contrato aditivo.** `agent_cap` entra no motivo de `limit_reached` e nas saídas dos Runs do Owner. A linha da Room diz "Atlas can't start: it reached its usage limit", com "Go to Billing" para quem gere Billing. `GET /billing/agent-caps` e `PUT /billing/agent-caps/:agentId`, para o Owner e o Manager (`canSeeBilling`, `canManageAgentCaps`, #1378); o membro, e um agent de outro workspace, recebem 404. Manage → Billing ganha a seção "Agent usage limits" fora do plano interno.
 - **Observabilidade.** `run start deferred` (motivo `workspace_working_limit`), `agent credit cap reached` (modo), `run admission refused` (motivo `agent_cap`) e `agent credit cap set`: só ids, modos e números (ADR-0014).
 
 ## Alternativas rejeitadas

@@ -127,8 +127,8 @@ export async function routinesPausedForSpend(
 export type SpendPauseView = { pausedAt: Date; spentCredits: number; poolCredits: number };
 
 /**
- * ADR-0165: the workspace's open pause, for an Owner (`canSeeBilling`); anyone else gets `not_found`, a 404. Null with
- * none, or when it holds nothing (the switch off, the internal plan).
+ * ADR-0165: the workspace's open pause, for an Owner or a Manager (`canSeeBilling`, #1378); anyone else gets
+ * `not_found`, a 404. Null with none, or when it holds nothing (the switch off, the internal plan).
  */
 export async function findSpendPause(
   deps: Pick<Deps, "db" | "billing">,
@@ -146,7 +146,8 @@ export async function findSpendPause(
 }
 
 /**
- * ADR-0165: an Owner (`canManageBilling`) resumes the Routines with one click; anyone else gets `not_found`, a 404.
+ * ADR-0165: an Owner (`canManageBilling`) resumes the Routines with one click; anyone else, a Manager included
+ * (#1378), gets `not_found`, a 404.
  * `released` is false when nothing was paused, so a second click changes nothing.
  */
 export async function releaseSpendPause(

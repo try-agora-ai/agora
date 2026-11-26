@@ -109,7 +109,7 @@ import {
   USAGE_PATH,
   WAITING_PATH,
 } from "@/lib/route.ts";
-import { managerSees, managesPeople, showsCreditBand } from "@/lib/workspace-role.ts";
+import { managerSees, managesPeople, seesBilling, showsCreditBand } from "@/lib/workspace-role.ts";
 import { ManageArea } from "./ManageArea.tsx";
 
 // #457: Library is a chunk of its own, downloaded when the person enters it.
@@ -274,7 +274,7 @@ export function Work({
   }, [asking, askable, client]);
   const ask = asking && askable !== null ? askOffer(search.query, askable) : ({ kind: "none" } as const);
   // #474: Manage's page, for an Owner; anyone else's address under Manage is Work's home, as it was. ADR-0107: a
-  // Manager has People and Usage in it, and People in place of the rest.
+  // Manager has People, Usage and (#1378) Billing in it, and People in place of the rest.
   const addressed = managePageOf(path);
   const managePage =
     managesPeople(workspace.role) && route.kind === "manage"
@@ -413,8 +413,8 @@ export function Work({
   const showPath = setPath;
   useEffect(() => followLocation(showPath));
   // #474: Manage is only for Owners; anyone else at its address is at Work's home, with its address. ADR-0107: a
-  // Manager has People and Usage in it; at All rooms, Governance, Security or Runs, which only an Owner reads, they are
-  // at People.
+  // Manager has People, Usage and (#1378) Billing in it; at All rooms, Governance, Security or Runs, which only an Owner
+  // reads, they are at People.
   useEffect(() => {
     if (route.kind !== "manage" || workspace.role === "owner") return;
     const home = workspace.role === "manager" ? PEOPLE_PATH : "/";
@@ -756,7 +756,7 @@ export function Work({
       {creditBand && creditWarning !== null && (
         <CreditWarningBanner
           threshold={creditWarning}
-          onOpenBilling={workspace.role === "owner" ? () => go(BILLING_PATH) : undefined}
+          onOpenBilling={seesBilling(workspace.role) ? () => go(BILLING_PATH) : undefined}
         />
       )}
     </>
@@ -1052,8 +1052,8 @@ export function Work({
             onOpenTools={() => go(TOOLS_PATH)}
             onOpenRun={(runId) => go(runPath(runId))}
             onEditAgent={(agentId) => go(editAgentPath(agentId))}
-            // #1340: what the screen offers only; Billing itself is decided by the API (`canSeeBilling`).
-            onOpenBilling={workspace.role === "owner" ? () => go(BILLING_PATH) : undefined}
+            // #1340, #1378: what the screen offers only; Billing itself is decided by the API (`canSeeBilling`).
+            onOpenBilling={seesBilling(workspace.role) ? () => go(BILLING_PATH) : undefined}
             onOpenAgent={(agentId) => go(agentPath(agentId))}
             onMessage={
               conversationOpen || directShown

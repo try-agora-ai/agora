@@ -16,7 +16,7 @@ export const usageRoutes = (deps: Deps) =>
     .createApp()
     .use(requireSession(deps), requireWorkspace)
     // #1340: Usage in credits. Whoever does not see Usage (an Owner or a Manager, ADR-0107) finds none, as for a page
-    // that does not exist; the dollars and the profile by model go only to whoever sees billing (an Owner).
+    // that does not exist; the dollars and the profile by model go only to whoever manages payment (an Owner, #1378).
     .get("/credits", validate("query", WorkspaceUsageQuery), async (c) => {
       const query = c.req.valid("query");
       const result = await getCreditUsage(withAgentLibrary(deps), c.get("auth"), {

@@ -11,10 +11,18 @@ const credits = (value: number) => value.toLocaleString("en-US");
 
 /**
  * #1370 (ADR-0165): Manage → Billing, the band of Routines paused because the workspace spent a share of its pool
- * within an hour, with the one click that resumes them. Nothing shows while they are not paused. Only an Owner reads
- * it; the API answers 404 to anyone else.
+ * within an hour, with the one click that resumes them. Nothing shows while they are not paused. An Owner and a
+ * Manager read it, and only an Owner (`canResume`) resumes them (#1378); the API answers 404 to anyone else.
  */
-export function SpendPause({ client, onSignedOut }: { client: ApiClient; onSignedOut: () => void }) {
+export function SpendPause({
+  client,
+  onSignedOut,
+  canResume,
+}: {
+  client: ApiClient;
+  onSignedOut: () => void;
+  canResume: boolean;
+}) {
   const [pause, setPause] = useState<Pause | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -47,12 +55,14 @@ export function SpendPause({ client, onSignedOut }: { client: ApiClient; onSigne
     >
       <p className="flex-1 text-13">
         Routines are paused: this workspace spent {credits(pause.spentCredits)} of its {credits(pause.poolCredits)}{" "}
-        credits in an hour. Routines don't fire on their own until you resume them; messages, calls and Run now still
-        work.
+        credits in an hour. Routines don't fire on their own until {canResume ? "you resume" : "an Owner resumes"} them;
+        messages, calls and Run now still work.
       </p>
-      <Button size="sm" disabled={busy} onClick={resume}>
-        Resume Routines
-      </Button>
+      {canResume && (
+        <Button size="sm" disabled={busy} onClick={resume}>
+          Resume Routines
+        </Button>
+      )}
       {failure !== null && (
         <p role="alert" className="text-13 text-destructive">
           {failure}

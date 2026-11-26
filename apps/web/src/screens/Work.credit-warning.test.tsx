@@ -30,14 +30,14 @@ it("an Owner sees the band at 80% in Manage", async () => {
   );
 });
 
-// fails if: a Manager is offered Billing, which only an Owner sees, or misses 100%
-it("a Manager sees the band at 100% without Go to Billing", async () => {
+// fails if: a Manager misses 100%, or is not offered Billing, which they see (#1378)
+it("a Manager sees the band at 100% with Go to Billing", async () => {
   renderApp(
     { "/api/me": as("manager"), "/api/members": PEOPLE, "/api/billing/warning": warning(100) },
     "/manage/members",
   );
   expect(await screen.findByRole("status", { name: "Credits" })).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Go to Billing" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Go to Billing" })).toBeVisible();
 });
 
 // fails if: a member's Work asks for the share, which the API refuses them

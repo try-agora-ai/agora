@@ -114,8 +114,9 @@ it("an Owner releases the pause; only new spend past the share after the release
   ]);
 });
 
-// fails if: a Manager or a member sees or releases the pause, or one workspace's Owner reads or releases another's
-it("only an Owner of the workspace sees and releases its pause; the others find nothing", async () => {
+// fails if: a Manager does not see the pause or releases it, a member sees or releases it, or one workspace's Owner
+// reads or releases another's (#1378)
+it("an Owner and a Manager see the pause, only the Owner releases it; the others find nothing", async () => {
   const { deps } = setUp();
   const owner = await onStarter(deps);
   const manager = (await personIn(deps, owner.workspaceId, cid, "manager")).auth;
@@ -125,7 +126,10 @@ it("only an Owner of the workspace sees and releases its pause; the others find 
   await pauseFastSpenders(deps, SWEEP);
 
   const notFound = { ok: false, error: { code: "not_found" } };
-  expect(await findSpendPause(deps, manager)).toEqual(notFound);
+  expect(await findSpendPause(deps, manager)).toEqual({
+    ok: true,
+    value: { pausedAt: NOW, spentCredits: 2_000, poolCredits: 10_000 },
+  });
   expect(await findSpendPause(deps, member)).toEqual(notFound);
   expect(await releaseSpendPause(deps, manager)).toEqual(notFound);
   expect(await releaseSpendPause(deps, member)).toEqual(notFound);
