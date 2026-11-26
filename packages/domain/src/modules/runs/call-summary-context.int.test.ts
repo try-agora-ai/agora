@@ -10,7 +10,9 @@ import { findCallPlatform, listEvents } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { generateRunReply } from "./generate-run-reply.ts";
 import { postRunReply } from "./post-run-reply.ts";
+import { queueRuns } from "./queue-runs.ts";
 import { buildRunContext } from "./run-context.ts";
+import { startRunWorking } from "./start-run-working.ts";
 
 // #1265: the summary asked for by a call's end names where the call was, comes after the call's lines so that a
 // question spoken last is summarized instead of answered, and a call with no line gets a line saying so instead: the
@@ -59,6 +61,44 @@ async function summaryContext(deps: TestDeps, call: Awaited<ReturnType<typeof en
   if (!context.ok) throw new Error(context.error.code);
   return context.value;
 }
+
+// fails if: an agent's answer spoken in the call is not one of the call's lines, so the summary treats the question as open
+it("the summary of a call reads an agent's answer as a call line, and still reads a question nobody answered", async () => {
+  const deps = testDeps();
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ada);
+  const started = await startCall(deps, owner, { roomId, agentIds: [agentId], eventId: randomUUID() });
+  if (!started.ok) throw new Error(started.error.code);
+  const callId = started.value.callId;
+  const ask = async (key: string, text: string) => {
+    const heard = await receiveBridgeUtterance(deps, {
+      callId,
+      speaker: toPublicId("user", owner.userId),
+      key,
+      text,
+      durationMs: 1000,
+    });
+    if (!heard.ok || heard.value === null) throw new Error("the call's line was not written");
+    return heard.value.seq;
+  };
+  const asked = await ask("london", "What time is it in London?");
+  const [queued] = await queueRuns(deps, owner, { roomId, triggerSeq: asked, agentIds: [agentId] });
+  if (queued === undefined) throw new Error("the agent's run was not queued");
+  const working = await startRunWorking(deps, owner, { runId: queued.runId });
+  if (!working.ok || working.value.removed || working.value.waiting) throw new Error("the agent's run did not start");
+  const posted = await postRunReply(deps, owner, { runId: queued.runId, text: "London is on GMT." });
+  if (!posted.ok) throw new Error(posted.error.code);
+  await ask("collection", "What is in the QA collection?");
+  const ended = await endCall(deps, owner, { roomId, callId });
+  if (!ended.ok) throw new Error(ended.error.code);
+
+  const context = await summaryContext(deps, { owner, roomId, agentId, callId });
+  const lines = context.messages.join("\n");
+
+  expect(lines).toContain("[Ada · call]: What time is it in London?");
+  expect(lines).toContain("[Atlas · call]: London is on GMT.");
+  expect(lines).toContain("[Ada · call]: What is in the QA collection?");
+  expect(lines).toContain("A question the call left unanswered goes under Open questions.");
+});
 
 // fails if: the summary of a call in the Room says Google Meet, or the call's last question is what the run reads last
 it("the summary of a call in the Room names the Room's call, and is asked for after the call's last question", async () => {
