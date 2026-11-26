@@ -5,9 +5,10 @@ import { uuidv7 } from "../../platform/ids.ts";
 import { errorFields } from "../../platform/logger.ts";
 import type { AgentUsage } from "../../ports/agent-runtime.ts";
 import { MeetingNotesWriterError } from "../../ports/meeting-notes-writer.ts";
+import { findAgentSummaries } from "../agents/index.ts";
 import { hasModelCredits, recordModelUsage } from "../billing/index.ts";
 import { findPeopleNames } from "../identity/index.ts";
-import { listActiveMemberIds, listCallUtterances } from "../rooms/index.ts";
+import { listActiveMemberIds, listAgentRepliesTo, listCallUtterances } from "../rooms/index.ts";
 import { starterOf } from "./call-view.ts";
 import { findCall, findCallNotes, saveCallNotes } from "./calls.repo.ts";
 
@@ -40,9 +41,26 @@ export async function writeCallNotes(
   if (auth === null) return { status: "skipped" };
   const utterances = await listCallUtterances(deps.db, auth, found.roomId, found.id);
   if (utterances.length === 0) return { status: "skipped" };
+  // #1389: an agent's answer is a message.posted replying to the line, not a call.utterance. The bridge never writes
+  // an agent's track (ADR-0140). Without the reply, a question the agent answered is written as open.
+  const replies = await listAgentRepliesTo(
+    deps.db,
+    auth,
+    found.roomId,
+    utterances.map((line) => line.seq),
+  );
+  const agents = await findAgentSummaries(deps.db, auth, [...new Set(replies.map((reply) => reply.agentId))]);
+  const transcript = [
+    ...utterances.map((line) => ({ seq: line.seq, speaker: line.payload.speaker.name, text: line.payload.text })),
+    ...replies.map((reply) => ({
+      seq: reply.seq,
+      speaker: agents.get(reply.agentId)?.name ?? "Agent",
+      text: reply.text,
+    })),
+  ].sort((left, right) => left.seq - right.seq);
   const memberIds = await listActiveMemberIds(deps.db, auth, found.roomId);
   const names = await findPeopleNames(deps.db, auth, memberIds);
-  const speakers = utterances.map((line) => line.payload.speaker.name);
+  const speakers = transcript.map((line) => line.speaker);
   const ids = { callId: toPublicId("call", found.id) };
   // #1338: out of credits with the switch on, the notes wait: the call's workflow asks again later.
   if (!(await hasModelCredits(deps, scope))) {
@@ -66,9 +84,7 @@ export async function writeCallNotes(
   try {
     written = await writer.write(
       {
-        lines: utterances
-          .slice(-MOST_LINES)
-          .map((line) => ({ speaker: line.payload.speaker.name, text: line.payload.text })),
+        lines: transcript.slice(-MOST_LINES).map(({ speaker, text }) => ({ speaker, text })),
         people: [...new Set([...names.values(), ...speakers])],
       },
       { signal: AbortSignal.timeout(90_000) },

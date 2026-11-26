@@ -16,6 +16,8 @@ import {
   findEventByEventId,
   findEventBySeq,
   findRoomRoster,
+  listAgentRepliesTo,
+  listCallUtterances,
   listMessagesUpTo,
   type RoomMessage,
   type RoomRoster,
@@ -137,16 +139,23 @@ const listed = (names: string[]) => {
  * A message of the conversation as the model reads it: `[Mon 2026-01-05 09:00] [Ana]: text`. #1043: a line spoken in a
  * call reads `[Ana · call]`, by the name the call showed. #1269: one of an external meeting reads
  * `[Ana · call · external guest]`, by its missing `user_…` and never by its name, so a guest showing a member's name
- * is not read as the member. Both keep `· call`, which the call's summary looks for.
+ * is not read as the member. Both keep `· call`, which the call's summary looks for. #1389: `spokenInCall` marks an
+ * agent's reply to a line of the call the same way. That reply is a `message.posted`, and the summary ignores a line
+ * that is not marked `· call`.
  */
-export function conversationLineOf(message: RoomMessage, names: ReadonlyMap<string, string>): string {
+export function conversationLineOf(
+  message: RoomMessage,
+  names: ReadonlyMap<string, string>,
+  spokenInCall = false,
+): string {
   const stamp = stampOf(message.createdAt);
   if (message.speaker !== undefined) {
     const mark = message.externalSpeaker ? "call · external guest" : "call";
     return `${stamp} [${message.speaker} · ${mark}]: ${message.text}`;
   }
   const name = message.author.type === "system" ? undefined : names.get(message.author.id);
-  return `${stamp} [${name ?? "Someone"}]: ${message.text}`;
+  const who = name ?? "Someone";
+  return `${stamp} [${spokenInCall ? `${who} · call` : who}]: ${message.text}`;
 }
 
 /**
@@ -282,7 +291,20 @@ export async function buildRunContext(
 
   // A person's name and an agent's (#19: the agents' replies) by id; uuids of both kinds never collide.
   const names = new Map<string, string>();
-  const lineOf = (message: RoomMessage) => conversationLineOf(message, names);
+  // #1389: the summary reads only lines marked `· call`. An agent's answer is not a call.utterance, so it is marked
+  // here; otherwise a question it answered is summarized as open.
+  let spokenInCall = new Set<number>();
+  if (trigger?.type === "call.ended") {
+    const said = await listCallUtterances(deps.db, auth, run.roomId, trigger.payload.callId);
+    const replies = await listAgentRepliesTo(
+      deps.db,
+      auth,
+      run.roomId,
+      said.map((line) => line.seq),
+    );
+    spokenInCall = new Set(replies.map((reply) => reply.seq));
+  }
+  const lineOf = (message: RoomMessage) => conversationLineOf(message, names, spokenInCall.has(message.seq));
   // #709: an older message names its files; only the request's are read, below.
   const named = (message: RoomMessage) =>
     message.attachments.length === 0
