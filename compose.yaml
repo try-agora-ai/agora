@@ -7,7 +7,7 @@ name: agora
 services:
   postgres:
     # ADR-0128: the official Postgres image plus the pgvector extension, which the Core's migrations create.
-    image: pgvector/pgvector:0.8.6-pg18-trixie@sha256:78bf48b801e792f99e3ac62b5036fd3876e9be48afda16c1e331af1c75ceb2ff
+    image: pgvector/pgvector:0.8.7-pg18-trixie@sha256:ab49524d18df7200b74ac9a475e1db6297fc1eb57da4c214c63d10ecc4b754fa
     environment:
       POSTGRES_USER: agora
       POSTGRES_PASSWORD: agora
@@ -38,7 +38,7 @@ services:
   # Temporal's development server, for the run worker in development (#18). In memory: a restart forgets the runs in
   # flight. The tests do not use it: they start their own (TestWorkflowEnvironment.createLocal()).
   temporal:
-    image: temporalio/temporal:1.9.1@sha256:ad4c82c97bd12b417d1ea942610dbcd511afb250c4d5ed26c694009533df447e
+    image: temporalio/temporal:1.10.1@sha256:b228dadf9cdb6c7c02a1394b89dd76f827aac9760e458fce42f0899a10141225
     command: ["server", "start-dev", "--ip", "0.0.0.0", "--ui-ip", "0.0.0.0"]
     ports:
       - "127.0.0.1:${TEMPORAL_PORT:-7233}:7233"
@@ -55,7 +55,7 @@ services:
   # The credentials are public: the published port listens on 127.0.0.1 only. The folder `agora-connectors` is the
   # development bucket; the tests create a bucket of their own.
   s3:
-    image: versity/versitygw:v1.9.0@sha256:eb7f786fcd91e72194e48fcf1ac16302d686bf8e3a71434bdbc067a6efd3fdc7
+    image: versity/versitygw:v1.11.0@sha256:8319a530d08d537426e2f855bae5280709795dc73a3f0c347973ef915d6343c5
     entrypoint: ["/bin/sh", "-c", "mkdir -p /data/agora-connectors && exec versitygw --port :7070 posix /data"]
     environment:
       ROOT_ACCESS_KEY_ID: agora
