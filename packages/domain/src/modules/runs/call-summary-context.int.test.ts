@@ -62,6 +62,59 @@ async function summaryContext(deps: TestDeps, call: Awaited<ReturnType<typeof en
   return context.value;
 }
 
+/** The texts the summary is told are this call: lines marked `· call`, in the order the run reads them. */
+function callLineTexts(messages: string[]): string[] {
+  return messages.flatMap((line) => {
+    const text = / · call\]: (.*)$/.exec(line)?.[1];
+    return text === undefined ? [] : [text];
+  });
+}
+
+// fails if: a later call's summary treats an earlier call's lines as its own, or drops this call's agent answer
+it("the summary of a later call reads only that call, including what its agent answered", async () => {
+  const deps = testDeps();
+  const { owner, roomId, agentId } = await roomWithAgent(deps, ada);
+  const hold = async (callId: string, key: string, text: string, answer: string) => {
+    const heard = await receiveBridgeUtterance(deps, {
+      callId,
+      speaker: toPublicId("user", owner.userId),
+      key,
+      text,
+      durationMs: 1000,
+    });
+    if (!heard.ok || heard.value === null) throw new Error("the call's line was not written");
+    const [queued] = await queueRuns(deps, owner, { roomId, triggerSeq: heard.value.seq, agentIds: [agentId] });
+    if (queued === undefined) throw new Error("the agent's run was not queued");
+    const working = await startRunWorking(deps, owner, { runId: queued.runId });
+    if (!working.ok || working.value.removed || working.value.waiting) throw new Error("the agent's run did not start");
+    const posted = await postRunReply(deps, owner, { runId: queued.runId, text: answer });
+    if (!posted.ok) throw new Error(posted.error.code);
+  };
+  const begin = async () => {
+    const started = await startCall(deps, owner, { roomId, agentIds: [agentId], eventId: randomUUID() });
+    if (!started.ok) throw new Error(started.error.code);
+    return started.value.callId;
+  };
+  const finish = async (callId: string) => {
+    const ended = await endCall(deps, owner, { roomId, callId });
+    if (!ended.ok) throw new Error(ended.error.code);
+  };
+
+  const first = await begin();
+  await hold(first, "friday", "We decided the launch is Friday.", "The launch is Friday.");
+  await finish(first);
+  const second = await begin();
+  await hold(second, "planet", "What is the biggest planet?", "Jupiter.");
+  await finish(second);
+
+  const summaryRun = deps.runLauncher.launched.at(-1);
+  if (summaryRun === undefined) throw new Error("no summary was asked for");
+  const context = await buildRunContext(deps, owner, { runId: summaryRun.runId, contextTokens: 100_000 });
+  if (!context.ok) throw new Error(context.error.code);
+
+  expect(callLineTexts(context.value.messages)).toEqual(["What is the biggest planet?", "Jupiter."]);
+});
+
 // fails if: an agent's answer spoken in the call is not one of the call's lines, so the summary treats the question as open
 it("the summary of a call reads an agent's answer as a call line, and still reads a question nobody answered", async () => {
   const deps = testDeps();
