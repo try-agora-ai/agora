@@ -123,7 +123,7 @@ it("in a Room without the Collection of its audience, the agent is not offered t
 });
 
 // fails if: a Tool whose audience is a Collection of the Room does not reach the agent, or reaches it under other names
-it("in a Room with the Collection of its audience, the agent is offered each operation as <tool>__<operation>", async () => {
+it("in a Room with the Collection of its audience, the agent is offered each operation as <prefix>__<operation>", async () => {
   const { deps, linear } = await withLinear();
   const { owner, runId } = await runWithTools(deps, async (auth) => {
     const { roomId } = await firstRoomOf(deps, auth);
@@ -135,7 +135,13 @@ it("in a Room with the Collection of its audience, the agent is offered each ope
   await generate(deps, runtime, owner, runId);
 
   expect(runtime.toolsOffered).toEqual([
-    ["search_library", "linear__create_issue", "linear__get_issue", "linear__list_issues", "wait_for_run"],
+    [
+      "search_library",
+      "linear_acme__create_issue",
+      "linear_acme__get_issue",
+      "linear_acme__list_issues",
+      "wait_for_run",
+    ],
   ]);
 });
 
@@ -143,7 +149,7 @@ it("in a Room with the Collection of its audience, the agent is offered each ope
 const workspaceLinear = (deps: TestDeps, auth: AuthContext, server: FakeLinearMcpServer, name?: string) =>
   linearTool(deps, auth, server, { token: TOKEN, read: ["list_issues", "get_issue"], ...(name && { name }) });
 
-const LINEAR_OPERATIONS = ["linear__create_issue", "linear__get_issue", "linear__list_issues"];
+const LINEAR_OPERATIONS = ["linear_acme__create_issue", "linear_acme__get_issue", "linear_acme__list_issues"];
 
 // fails if: a Tool for the whole workspace needs a Collection in the Room, or a retired one is still offered
 it("a Tool for the workspace applies in a Room without Collections; once retired, in none", async () => {
@@ -183,7 +189,7 @@ it("a Read operation reaches the server once with the account's token, and its r
   const { deps, linear } = await withLinear();
   const { owner, runId } = await runWithTools(deps, async (auth) => [await workspaceLinear(deps, auth, linear)]);
   const authorizedBefore = linear.requests.filter((request) => request.authorized).length;
-  const runtime = new FakeAgentRuntime().willCallTool("linear__list_issues", { team: "ENG" }, (output) => output);
+  const runtime = new FakeAgentRuntime().willCallTool("linear_acme__list_issues", { team: "ENG" }, (output) => output);
   let steps = 0;
 
   const reply = await generate(deps, runtime, owner, runId, (spent) => {
@@ -207,7 +213,7 @@ it("a Needs approval operation does not reach the server, and the agent is told 
   const { deps, linear } = await withLinear();
   const { owner, runId } = await runWithTools(deps, async (auth) => [await workspaceLinear(deps, auth, linear)]);
   const runtime = new FakeAgentRuntime().willCallTool(
-    "linear__create_issue",
+    "linear_acme__create_issue",
     { title: "Safari checkout", team: "ENG" },
     (output) => output,
   );
@@ -237,7 +243,7 @@ it("an operation moved to Needs approval during the run does not reach the serve
     if (!classified.ok) throw new Error(classified.error.code);
   };
   const runtime = new FakeAgentRuntime().willCallTools(
-    [{ tool: "linear__list_issues", args: {}, before: reclassify }],
+    [{ tool: "linear_acme__list_issues", args: {}, before: reclassify }],
     ([output]) => output ?? "",
   );
 
@@ -263,7 +269,7 @@ it("unlinking the Collection of its audience during the run makes the next call 
   if (!begun.ok) throw new Error(begun.error.code);
   const unlink = () => roomAgentsForget(deps, owner, roomId, collectionId);
   const runtime = new FakeAgentRuntime().willCallTools(
-    [{ tool: "linear__list_issues", args: {}, before: unlink }],
+    [{ tool: "linear_acme__list_issues", args: {}, before: unlink }],
     ([output]) => output ?? "",
   );
 
@@ -291,7 +297,7 @@ it("a Tool retired during the run gives the fixed notice on the next call, witho
     if (!retired.ok) throw new Error(retired.error.code);
   };
   const runtime = new FakeAgentRuntime().willCallTools(
-    [{ tool: "linear__list_issues", args: {}, before: retire }],
+    [{ tool: "linear_acme__list_issues", args: {}, before: retire }],
     ([output]) => output ?? "",
   );
 
@@ -313,7 +319,7 @@ it("a token the server refuses marks the Tool to reconnect: it is not offered un
   });
   linear.acceptToken("lin_api_rotated");
   const runtime = new FakeAgentRuntime()
-    .willCallTool("linear__list_issues", {}, (output) => output)
+    .willCallTool("linear_acme__list_issues", {}, (output) => output)
     .willReply("Nothing.")
     .willReply("Nothing.");
 
@@ -349,7 +355,7 @@ it("a token the server refuses during a run records the moment of the refusal", 
   });
   server.acceptToken("lin_api_rotated");
   const runtime = new FakeAgentRuntime()
-    .willCallTool("linear__list_issues", {}, (output) => output)
+    .willCallTool("linear_acme__list_issues", {}, (output) => output)
     .willReply("Nothing.");
 
   await generate(deps, runtime, owner, runId);
@@ -378,7 +384,7 @@ it("a refused token replaced during the call marks the grant of the token the se
     },
   };
   const runtime = new FakeAgentRuntime()
-    .willCallTool("linear__list_issues", {}, (output) => output)
+    .willCallTool("linear_acme__list_issues", {}, (output) => output)
     .willReply("Nothing.");
 
   const refused = await generate({ ...deps, toolTokens: replacingVault }, runtime, owner, runId);
@@ -397,7 +403,7 @@ it("neither the arguments nor the result of an operation reach the log", async (
   const { deps, linear } = await withLinear();
   const { owner, runId } = await runWithTools(deps, async (auth) => [await workspaceLinear(deps, auth, linear)]);
   // The fake Linear answers `get_issue` with the id it was asked: the canary is in the argument and in the result.
-  const runtime = new FakeAgentRuntime().willCallTool("linear__get_issue", { id: CANARY }, () => "Found it.");
+  const runtime = new FakeAgentRuntime().willCallTool("linear_acme__get_issue", { id: CANARY }, () => "Found it.");
 
   await generate(deps, runtime, owner, runId);
 
@@ -445,7 +451,7 @@ it("a result over 16 KB reaches the model cut, with the notice of the cut", asyn
     });
     return [created.value.id];
   });
-  const runtime = new FakeAgentRuntime().willCallTool("linear__list_issues", {}, (output) => output);
+  const runtime = new FakeAgentRuntime().willCallTool("linear_acme__list_issues", {}, (output) => output);
 
   const reply = await generate(deps, runtime, owner, runId);
 
@@ -453,4 +459,96 @@ it("a result over 16 KB reaches the model cut, with the notice of the cut", asyn
   const body = text.split("\n")[1] ?? "";
   expect(body).toBe("a".repeat(16 * 1024 - 1));
   expect(text.endsWith("\n[The result was cut at 16 KB.]\n</tool_result>")).toBe(true);
+});
+
+// #1401 (ADR-0166): each Tool's actions are named by its own stable prefix, `<service>_<alias>`, and say its account.
+
+// fails if (P1): two Tools of the same service give actions the model cannot tell apart, by name or by description
+it("two Linear Tools give actions named and described by their own accounts", async () => {
+  const { deps, linear } = await withLinear();
+  const { owner, runId } = await runWithTools(deps, async (auth) => [
+    await linearTool(deps, auth, linear, { token: TOKEN, read: ["list_issues"] }),
+    await linearTool(deps, auth, linear, { token: TOKEN, accountName: "bot@parygon.test", read: ["list_issues"] }),
+  ]);
+  const runtime = new FakeAgentRuntime().willReply("Nothing.");
+
+  await generate(deps, runtime, owner, runId);
+
+  expect(runtime.toolsOffered).toEqual([
+    [
+      "linear_acme__create_issue",
+      "linear_acme__get_issue",
+      "linear_acme__list_issues",
+      "linear_parygon__create_issue",
+      "linear_parygon__get_issue",
+      "linear_parygon__list_issues",
+      "wait_for_run",
+    ],
+  ]);
+  const described = new Map(runtime.toolsDescribed[0]?.map((each) => [each.name, each.description]));
+  expect(described.get("linear_acme__list_issues")).toBe(
+    "[Linear · account agora-bot@acme.test · shared] List issues in the user's Linear workspace (the operation list_issues of the Tool Linear).",
+  );
+  expect(described.get("linear_parygon__list_issues")).toBe(
+    "[Linear · account bot@parygon.test · shared] List issues in the user's Linear workspace (the operation list_issues of the Tool Linear).",
+  );
+  const prompt = runtime.calls[0]?.systemPrompt ?? "";
+  expect(prompt).toContain("- linear_acme: Linear, account agora-bot@acme.test, shared");
+  expect(prompt).toContain("- linear_parygon: Linear, account bot@parygon.test, shared");
+});
+
+// fails if (P8): retiring a Tool renames the actions of another Tool of the same service, so an old name changes owner
+it("retiring the first of two Linear Tools does not rename the actions of the other", async () => {
+  const { deps, linear } = await withLinear();
+  let first = "";
+  const { owner, roomId, agentId, runId } = await runWithTools(deps, async (auth) => {
+    first = await workspaceLinear(deps, auth, linear);
+    return [first, await workspaceLinear(deps, auth, linear)];
+  });
+  const runtime = new FakeAgentRuntime().willReply("Open.").willReply("Open.");
+
+  await generate(deps, runtime, owner, runId);
+  const retired = await retireTool(deps, owner, { toolId: first });
+  if (!retired.ok) throw new Error(retired.error.code);
+  await generate(deps, runtime, owner, await runOf(deps, owner, roomId, agentId));
+
+  expect(runtime.toolsOffered[1]).toEqual([
+    "linear_acme_2__create_issue",
+    "linear_acme_2__get_issue",
+    "linear_acme_2__list_issues",
+    "wait_for_run",
+  ]);
+});
+
+// fails if (P3): a long Tool name pushes the operation out of the 64 characters of an action's name
+it("a Tool with a name of 80 characters keeps the operation in its actions' names", async () => {
+  const { deps, linear } = await withLinear();
+  const { owner, runId } = await runWithTools(deps, async (auth) => [
+    await workspaceLinear(deps, auth, linear, `Linear ${"x".repeat(73)}`),
+  ]);
+  const runtime = new FakeAgentRuntime().willReply("Nothing.");
+
+  await generate(deps, runtime, owner, runId);
+
+  expect(runtime.toolsOffered).toEqual([
+    [
+      "linear_xxxxx_acme__create_issue",
+      "linear_xxxxx_acme__get_issue",
+      "linear_xxxxx_acme__list_issues",
+      "wait_for_run",
+    ],
+  ]);
+});
+
+// fails if: a prefix is unique across workspaces instead of within one, so a workspace's names depend on another's
+it("two workspaces each name their own Linear Tool with the same prefix", async () => {
+  const { deps, linear } = await withLinear();
+  const other = await ownerOfNewWorkspace(deps, bob);
+  await workspaceLinear(deps, other.auth, linear);
+  const { owner, runId } = await runWithTools(deps, async (auth) => [await workspaceLinear(deps, auth, linear)]);
+  const runtime = new FakeAgentRuntime().willReply("Nothing.");
+
+  await generate(deps, runtime, owner, runId);
+
+  expect(runtime.toolsOffered).toEqual([[...LINEAR_OPERATIONS, "wait_for_run"]]);
 });

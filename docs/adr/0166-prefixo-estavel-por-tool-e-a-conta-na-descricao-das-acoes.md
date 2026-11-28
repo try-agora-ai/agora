@@ -1,0 +1,37 @@
+# ADR-0166: Cada Tool tem um prefixo estável, `<serviço>_<apelido>`, que nomeia as suas ações, e a descrição de cada ação começa pela conta
+
+Status: proposta
+Data: 2026-11-28
+Origem: #1401, fatia 1 de `~/brain/20-agora/agora/raw/2026-11-28-tools-sob-demanda.md` (parte 8, opção D1(a)); sondagens P1, P2, P3 e P8 de `~/brain/20-agora/agora/raw/2026-11-24-agents-e-conectores.md`. Emenda o [ADR-0064](0064-tools-no-run-filtradas-pela-room-com-leitura-no-laco-e-resultado-rotulado.md) no nome de cada operação no run.
+
+## Contexto
+
+O ADR-0064 nomeia cada operação no run `<nome da Tool>__<operação>` e desfaz colisão com `_2`, pela ordem de criação. Com duas Tools "Linear", o modelo recebe `linear__list_issues` e `linear__list_issues_2` com a mesma descrição e não sabe qual conta é qual (P1). Quando a primeira sai, o `_2` passa a ser `linear__list_issues` e um transcript, uma memória ou uma retomada apontam para a outra conta (P8). Um nome de Tool longo corta a operação dos 64 caracteres (P3). A Anthropic e a OpenAI recomendam prefixar por serviço, e o que confunde o modelo são nomes quase iguais com a mesma descrição.
+
+## Decisão
+
+- **Prefixo por Tool.** Coluna `tool.prefix`, `<serviço>_<apelido>` em palavras de `[a-z0-9]` unidas por um `_` (nunca `__`), até 24 caracteres. Gravado na criação, pela API key ou pelo OAuth, e nunca muda. Único entre as Tools ativas do workspace (índice único parcial `(workspace_id, prefix)` onde `status = 'active'`); uma Tool retirada libera o dela, e dois workspaces podem ter o mesmo.
+- **Sugestão.** Serviço: o id do catálogo quando o endereço é de um servidor do catálogo, senão o nome da Tool, até 12 caracteres. Apelido: a conta; num email, o primeiro rótulo do domínio (`bot@acme.com` → `acme`), ou a parte local num provedor de email comum. A conta que só repete o serviço ou o nome (a Tool por OAuth, cuja conta é o nome, ADR-0077) não entra. O Owner pode dar outro na criação (`prefix` opcional em `POST /library/tools` e em `POST /library/tools/oauth/start`); um prefixo já usado por uma Tool ativa ganha `_2`, `_3`, sem erro. A escolha corre na transação que cria a Tool, sob a linha do workspace (ADR-0026).
+- **Nome da ação.** `<prefixo>__<operação>`, até 64. Quando não cabe, corta-se o prefixo, nunca a operação, salvo uma operação que sozinha passa do limite. O `_2` do ADR-0064 fica só para essa sobra.
+- **Descrição e instrução.** A descrição de cada ação começa por `[<Tool> · account <conta> · shared]`, ou `[<Tool> · the account of the person who asked · personal]` na Tool pessoal (ADR-0078). A instrução do run lista cada Tool por prefixo, com a conta e o modo, e diz para perguntar quando o pedido não diz qual conta.
+- **Cartão de aprovação.** Já mostra a conta da Tool (`toolAccountName`, ADR-0047); nada muda.
+- **Migração.** A 0116 acrescenta a coluna anulável e preenche as Tools que existem com o prefixo derivado da mesma forma, numerado por `created_at` entre as ativas de cada workspace. Fica anulável até toda API em produção gravar o prefixo; uma leitura sem ele (só uma Tool criada por uma API antiga durante o deploy) usa a sugestão. Uma migration seguinte o torna `NOT NULL`.
+- **Contrato aditivo.** `prefix` opcional nos dois corpos de criação, e `prefix` em `ToolResponse`.
+- **Observabilidade.** Nenhuma nova: a linha "run tool called" e o span continuam com o `tool_…` e a operação; o prefixo, que pode trazer o nome da conta, não vai para log.
+
+## Alternativas rejeitadas
+
+- **Manter o `_2` e pôr a conta só na descrição (como o agentes.chat):** funciona para a escolha, mas o `_2` não diz nada no nome, que é o que a lista de nomes e uma busca mostram, e continuaria mudando de dono.
+- **Uma ação por operação com um parâmetro `account`:** mistura duas Tools num nome, e as regras de aprovação, as contas pessoais e a releitura da Room são por `tool_id` (ADR-0064, ADR-0078).
+- **Prefixo editável depois da criação:** renomear muda o nome que um transcript antigo, uma memória ou uma regra lembram; é o defeito P8 de outro jeito.
+- **Recusar um prefixo pedido que já existe:** pediria um código de erro novo e uma volta da tela; o número resolve e a tela mostra o prefixo final.
+
+## Consequências e riscos
+
+- Todo nome de ação muda uma vez no deploy (`linear__create_issue` passa a `linear_acme__create_issue`). Um reply pausado antes do deploy que chame o nome antigo ao retomar recebe que a tool não existe e escolhe de novo.
+- O prefixo sugerido de uma Tool por OAuth é só o serviço, porque o servidor MCP não diz a conta; a segunda Tool do mesmo serviço sai `_2`, salvo quando o Owner dá um prefixo na criação.
+- Reabre esta decisão: a busca sob demanda (fatia 2) pedir outro formato de nome, ou um provedor que recuse `__`.
+
+## Como é conferido
+
+`packages/domain/src/modules/runs/run-mcp-tools.int.test.ts` (P1: duas Tools "Linear" com nomes e descrições pela conta, e a instrução do run; P8: retirar a primeira não renomeia a segunda; P3: nome de 80 caracteres mantém a operação; dois workspaces com o mesmo prefixo), `packages/domain/src/modules/library/tool-prefix.unit.test.ts` (a sugestão e a numeração) e `packages/domain/src/modules/library/tool-prefix-migration.int.test.ts` (a migração numera as Tools ativas por workspace).

@@ -31,13 +31,19 @@ export async function linearTool(
   deps: TestDeps,
   owner: AuthContext,
   linear: FakeLinearMcpServer,
-  input: { token: string; name?: string; audienceCollectionId?: string | null; read?: string[] },
+  input: {
+    token: string;
+    name?: string;
+    accountName?: string;
+    audienceCollectionId?: string | null;
+    read?: string[];
+  },
 ): Promise<string> {
   const created = await createTool(deps, owner, {
     name: input.name ?? "Linear",
     serverUrl: linear.url,
     token: input.token,
-    accountName: "agora-bot@acme.test",
+    accountName: input.accountName ?? "agora-bot@acme.test",
     audienceCollectionId: input.audienceCollectionId ?? null,
   });
   if (!created.ok) throw new Error(created.error.code);

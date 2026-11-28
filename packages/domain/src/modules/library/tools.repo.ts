@@ -7,6 +7,7 @@ import { uuidv7 } from "../../platform/ids.ts";
 import type { ToolServerOperation } from "../../ports/tool-server.ts";
 import { agent } from "../agents/index.ts";
 import { agentVersionTool, connection, tool, toolAccount, toolOperation } from "./library.schema.ts";
+import { freeToolPrefix, suggestToolPrefix } from "./tool-prefix.ts";
 
 // #382: the only functions that touch `tool` and `tool_operation`, and the Connections of `kind = 'mcp'`. Each one is
 // limited to the caller's workspace, and no reading sees a retired Tool or a removed operation (ADR-0024).
@@ -39,6 +40,8 @@ export type ToolRecord = {
   needsReconnectingSince: Date | null;
   authMethod: ToolAuthMethod;
   accountMode: ToolAccountMode;
+  /** #1401 (ADR-0166): `<service>_<alias>`, the stable start of the names of the Tool's actions. */
+  prefix: string;
 };
 
 export type ToolOperationRecord = {
@@ -71,12 +74,21 @@ const toolColumns = {
   needsReconnectingSince: connection.needsReconnectingSince,
   authMethod: tool.authMethod,
   accountMode: tool.accountMode,
+  prefix: tool.prefix,
 };
 
 type ToolRow = Omit<
   ToolRecord,
-  "credentialId" | "credentialGrant" | "accountName" | "connectedBy" | "connectedAt" | "authMethod" | "accountMode"
+  | "credentialId"
+  | "credentialGrant"
+  | "accountName"
+  | "connectedBy"
+  | "connectedAt"
+  | "authMethod"
+  | "accountMode"
+  | "prefix"
 > & {
+  prefix: string | null;
   authMethod: string;
   accountMode: string;
   credentialId: string | null;
@@ -110,6 +122,8 @@ function toToolRecord(row: ToolRow): ToolRecord {
     accountName,
     connectedBy,
     connectedAt,
+    // #1401: only a Tool an API from before the prefix created during the deploy has none; the run numbers a clash.
+    prefix: row.prefix ?? suggestToolPrefix({ ...row, accountName }),
   };
 }
 
@@ -216,8 +230,19 @@ export async function insertTool(
     now: Date;
     authMethod: ToolAuthMethod;
     accountMode?: ToolAccountMode;
+    /** #1401: the prefix the Owner asked for; suggested from the service and the account when absent. */
+    prefix?: string;
   },
 ): Promise<void> {
+  // #1401 (ADR-0166): the caller holds the workspace row (ADR-0026), so two Tools created at once take turns here.
+  const taken = await tx
+    .select({ prefix: tool.prefix })
+    .from(tool)
+    .where(and(inWorkspace(tool.workspaceId, auth), isActiveTool));
+  const prefix = freeToolPrefix(
+    row.prefix ?? suggestToolPrefix(row),
+    new Set(taken.flatMap((each) => (each.prefix === null ? [] : [each.prefix]))),
+  );
   await tx.insert(connection).values({
     id: row.connectionId,
     workspaceId: auth.workspaceId,
@@ -242,6 +267,7 @@ export async function insertTool(
     status: "active",
     authMethod: row.authMethod,
     accountMode: row.accountMode ?? "shared",
+    prefix,
   });
 }
 

@@ -9,7 +9,7 @@ import { type AgoraHelpPages, METIS_PLATFORM_SKILLS } from "../metis/index.ts";
 import { canRunAnswerFor } from "../policy/index.ts";
 import { requireRoomAccess } from "../rooms/index.ts";
 import type { RetrievedSource } from "./citations.ts";
-import { operationTools, TOOL_INSTRUCTIONS } from "./operation-tools.ts";
+import { operationTools, toolInstructions } from "./operation-tools.ts";
 import { proposeSkillTools } from "./propose-skill-tool.ts";
 import { MEMORY_INSTRUCTIONS, recallMemoryTool } from "./recall-memory-tool.ts";
 import { roomFileTool } from "./room-file-tool.ts";
@@ -130,7 +130,7 @@ export async function runTools(
   const instructions = [
     ...(memory.length > 0 ? [MEMORY_INSTRUCTIONS] : []),
     ...(search.length > 0 ? [CITATION_INSTRUCTIONS] : []),
-    ...(operations.length > 0 ? [TOOL_INSTRUCTIONS] : []),
+    ...(operations.length > 0 ? [toolInstructions(scope.tools.filter((tool) => tool.operations.length > 0))] : []),
     ...(wait.length > 0 ? [WAIT_INSTRUCTIONS] : []),
   ];
   return {
