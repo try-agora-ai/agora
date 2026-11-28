@@ -16,6 +16,8 @@ import {
   fromPublicId,
   type ModelListResponse,
   RestoreAgentBody,
+  TalkAudienceBody,
+  type TalkAudienceResponse,
   toPublicId,
 } from "@agora/contracts";
 import {
@@ -26,6 +28,7 @@ import {
   type Deps,
   editAgent,
   getAgent,
+  getTalkAudience,
   inviteAddressOf,
   listAgentRooms,
   listAgentSkillChoices,
@@ -36,6 +39,9 @@ import {
   readAgentReplyRatings,
   requestAgentAccess,
   restoreAgent,
+  type SetTalkAudienceError,
+  setTalkAudience,
+  type TalkAudienceView,
   withAgentLibrary,
 } from "@agora/domain";
 import type { Context } from "hono";
@@ -172,6 +178,39 @@ function agentProblem(c: Context, error: AgentError) {
         code: "forbidden",
         title: "You don't have access to all of this agent's Collections",
         detail: "Ask an Owner for access to the Collections this agent knows.",
+      });
+    default:
+      return assertNever(error);
+  }
+}
+
+/** ADR-0169: the audience as the API answers it, its ids public. */
+const toTalkAudienceDto = (view: TalkAudienceView): TalkAudienceResponse => ({
+  kind: view.kind,
+  people: view.people.map((person) => ({ id: toPublicId("user", person.id), name: person.name })),
+  groups: view.groups.map((group) => ({ id: toPublicId("group", group.id), name: group.name })),
+  canChange: view.canChange,
+});
+
+function talkAudienceProblem(c: Context, error: SetTalkAudienceError) {
+  switch (error.code) {
+    case "agent_not_found":
+    case "forbidden":
+      return agentProblem(c, error);
+    // A person or a group of another workspace reads as one that is gone, without telling which.
+    case "person_not_found":
+      return problem(c, {
+        status: 422,
+        code: "validation_failed",
+        title: "A person is not available",
+        detail: "userIds: Choose people of this workspace.",
+      });
+    case "group_not_found":
+      return problem(c, {
+        status: 422,
+        code: "validation_failed",
+        title: "A group is not available",
+        detail: "groupIds: Choose groups of this workspace that were not removed.",
       });
     default:
       return assertNever(error);
@@ -326,6 +365,23 @@ export const agentRoutes = (base: Deps) => {
           otherRooms: result.value.otherRooms,
         };
         return c.json(body, 200);
+      })
+      // ADR-0169: who talks to the agent in a personal conversation, for whoever sees it; changed by who manages it.
+      .get("/:agentId/talk-audience", validate("param", AgentParam), async (c) => {
+        const result = await getTalkAudience(deps, c.get("auth"), agentIdOf(c.req.valid("param")));
+        if (!result.ok) return agentProblem(c, result.error);
+        return c.json(toTalkAudienceDto(result.value), 200);
+      })
+      .put("/:agentId/talk-audience", validate("param", AgentParam), validate("json", TalkAudienceBody), async (c) => {
+        const body = c.req.valid("json");
+        const result = await setTalkAudience({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+          agentId: agentIdOf(c.req.valid("param")),
+          kind: body.kind,
+          userIds: body.userIds.map((id) => fromPublicId("user", id) ?? ""),
+          groupIds: body.groupIds.map((id) => fromPublicId("group", id) ?? ""),
+        });
+        if (!result.ok) return talkAudienceProblem(c, result.error);
+        return c.json(toTalkAudienceDto(result.value), 200);
       })
       .post(
         "/:agentId/knowledge-impact",
