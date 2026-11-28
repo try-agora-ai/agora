@@ -1,3 +1,4 @@
+import type { AgentRuntime } from "@agora/domain";
 import { FakeAgentRuntime } from "@agora/domain/testing";
 import { shutdownTelemetry, startTelemetry } from "@agora/telemetry";
 import { forgetTelemetry, startOtlpReceiver } from "@agora/telemetry/testing";
@@ -98,6 +99,56 @@ it("counts the replies that sent a cut conversation, by model, and keeps the mod
     { attributes: { "gen_ai.request.model": "gpt-5" }, value: 1 },
   ]);
   expect([runtime.contextWindow("gpt-5"), runtime.contextWindow("unknown")]).toEqual([400_000, undefined]);
+});
+
+// fails if: the deferred tools a reply loaded are not measured once per reply, by model, or a reply without deferred
+// tools enters the distribution (#1403, ADR-0167)
+it("measures how many deferred tools each reply with deferred tools loaded, by model", async () => {
+  const counted = recordMetricsInMemory();
+  // A runtime that loads twice in one reply, as the pi adapter tells it, step by step.
+  const loading: AgentRuntime = {
+    readsImages: () => false,
+    contextWindow: () => undefined,
+    reply: async (input) => {
+      input.onToolsLoaded?.(2);
+      input.onToolsLoaded?.(1);
+      return {
+        kind: "finished",
+        text: "Done.",
+        usage: {
+          inputTokens: 0,
+          outputTokens: 0,
+          cacheReadTokens: 0,
+          cacheWriteTokens: 0,
+          totalTokens: 0,
+          costUsd: 0,
+        },
+      };
+    },
+  };
+  const runtime = tracedAgentRuntime(loading);
+  const operation = {
+    name: "linear_acme__list_issues",
+    description: "List issues.",
+    inputSchema: { type: "object" },
+    deferred: true as const,
+    execute: async () => ({ content: "", resultCount: 0 }),
+  };
+  const input = {
+    systemPrompt: "secret-canary",
+    messages: [],
+    model: "gpt-6-luna",
+    signal: new AbortController().signal,
+    afterModelCall: () => true,
+    mayCallModelAgain: () => true,
+    onProgress: () => undefined,
+  };
+
+  await runtime.reply({ ...input, tools: [operation] });
+  await runtime.reply({ ...input, tools: [{ ...operation, deferred: undefined }] });
+
+  const points = (await counted("agora.run.tools.loaded.count")).flatMap((metric) => metric.points);
+  expect(points).toMatchObject([{ attributes: { "gen_ai.request.model": "gpt-6-luna" }, value: { count: 1, sum: 3 } }]);
 });
 
 // fails if: a run's cached input or oversized prompt bands are lost, or prompt/reply text reaches exported telemetry
