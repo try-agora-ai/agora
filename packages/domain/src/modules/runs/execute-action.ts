@@ -22,6 +22,12 @@ const NOT_ALLOWED = "This action is no longer allowed in this Room: it was not d
 const UNKNOWN =
   "The Tool did not answer in time: whether the action was done is not known, and it will not be tried again.";
 const VAULT_UNAVAILABLE = "The Tool's account could not be read: the action was not done.";
+// #1402 (amends ADR-0063): a 403, a 429 and an operation the server no longer has each say the action was not done.
+const FORBIDDEN = "The Tool's account has no access to this: the action was not done.";
+const OPERATION_MISSING =
+  "The Tool changed and no longer has this operation: the action was not done. An Owner of the workspace can update its list of operations.";
+const rateLimited = (retryAfterSeconds: number | null) =>
+  `The Tool's server is rate limited: the action was not done. ${retryAfterSeconds === null ? "Try again later." : `Try again after ${retryAfterSeconds} s.`}`;
 const TOKEN_REFUSED = "The Tool's account needs reconnecting by an Owner of the workspace: the action was not done.";
 // #625: on a personal Tool, the account of who asked, which they reconnect themselves.
 const OWN_ACCOUNT_REFUSED =
@@ -194,13 +200,23 @@ async function call(
     { operation, args, timeoutMs: WRITE_TIMEOUT_MS },
   );
   if (!called.ok) {
-    if (called.error.code !== "token_refused") return { status: "failed", result: UNKNOWN, reached: true };
-    await markToolNeedsReconnecting(deps, auth, tool, token.value.grant);
-    return {
-      status: "failed",
-      result: tool.accountOwner === null ? TOKEN_REFUSED : OWN_ACCOUNT_REFUSED,
-      reached: true,
-    };
+    switch (called.error.code) {
+      case "token_refused":
+        await markToolNeedsReconnecting(deps, auth, tool, token.value.grant);
+        return {
+          status: "failed",
+          result: tool.accountOwner === null ? TOKEN_REFUSED : OWN_ACCOUNT_REFUSED,
+          reached: true,
+        };
+      case "forbidden":
+        return { status: "failed", result: FORBIDDEN, reached: true };
+      case "rate_limited":
+        return { status: "failed", result: rateLimited(called.error.retryAfterSeconds), reached: true };
+      case "operation_missing":
+        return { status: "failed", result: OPERATION_MISSING, reached: true };
+      default:
+        return { status: "failed", result: UNKNOWN, reached: true };
+    }
   }
   return {
     status: called.value.isError ? "failed" : "executed",

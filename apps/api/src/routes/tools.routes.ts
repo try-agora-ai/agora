@@ -74,6 +74,7 @@ const toToolDto = (tool: ToolView): ToolResponse => ({
     inputSchema: operation.inputSchema,
     access: operation.access,
     readOnlyHint: operation.readOnlyHint,
+    problem: operation.problem,
   })),
 });
 

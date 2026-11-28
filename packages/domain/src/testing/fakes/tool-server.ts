@@ -53,7 +53,8 @@ export class FakeToolServer implements ToolServer {
    */
   failNext(failure: ToolServerError["code"] | ToolServerError): void {
     if (typeof failure !== "string") this.failures.push(failure);
-    else this.failures.push(failure === "rate_limited" ? { code: failure, retryAfterSeconds: null } : { code: failure });
+    else
+      this.failures.push(failure === "rate_limited" ? { code: failure, retryAfterSeconds: null } : { code: failure });
   }
 
   private declared(url: string): Server {

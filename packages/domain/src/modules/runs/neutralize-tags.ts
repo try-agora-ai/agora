@@ -8,13 +8,13 @@ const RUN_TAGS = ["tool_result", "run_reply", "room_snapshot", "attachment", "me
 const TAG_START = new RegExp(`^\\s*/?\\s*(?:${RUN_TAGS.join("|")})(?![a-z0-9_])`);
 
 /** A `<` in any form NFKC folds to it: the ASCII one, the full-width and the small one. */
-const BRACKETS = new Set(["<", "＜", "﹤"]);
+const BRACKETS = new Set(["<", "\u{FF1C}", "\u{FE64}"]);
 
 /** Bidirectional controls and Unicode tag characters: they hide or reorder what a person or the model reads. */
-const HIDDEN = /[؜‎‏‪-‮⁦-⁩]|\uDB40[\uDC00-\uDC7F]/g;
+const HIDDEN = /[\u{061C}\u{200E}\u{200F}\u{202A}-\u{202E}\u{2066}-\u{2069}\u{E0000}-\u{E007F}]/gu;
 
 /** Invisible characters a tag may carry inside it and still read as one. */
-const INVISIBLE = /[­͏᠎​-‍⁠﻿]/g;
+const INVISIBLE = /[\u{00AD}\u{180E}\u{200B}-\u{200D}\u{2060}\u{FEFF}]|\u{034F}/gu;
 
 /** How much after a `<` is enough to tell a tag of the run, spaces and invisibles included. */
 const PROBE_LENGTH = 64;

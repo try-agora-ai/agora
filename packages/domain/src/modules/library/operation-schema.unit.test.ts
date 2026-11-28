@@ -7,10 +7,26 @@ import { operationSchemaProblem } from "./operation-schema.ts";
 describe("the input schema of an operation", () => {
   // fails if: a schema the providers or the run's validator would refuse is taken as valid
   it.each([
-    { name: "an array at the top", schema: { type: "array", items: { type: "string" } }, problem: "The input schema is not an object at the top." },
-    { name: "a string at the top", schema: { type: "string" }, problem: "The input schema is not an object at the top." },
-    { name: "a list of types at the top", schema: { type: ["object", "null"] }, problem: "The input schema is not an object at the top." },
-    { name: "a misspelled type at the top", schema: { type: "strng" }, problem: "The input schema is not an object at the top." },
+    {
+      name: "an array at the top",
+      schema: { type: "array", items: { type: "string" } },
+      problem: "The input schema is not an object at the top.",
+    },
+    {
+      name: "a string at the top",
+      schema: { type: "string" },
+      problem: "The input schema is not an object at the top.",
+    },
+    {
+      name: "a list of types at the top",
+      schema: { type: ["object", "null"] },
+      problem: "The input schema is not an object at the top.",
+    },
+    {
+      name: "a misspelled type at the top",
+      schema: { type: "strng" },
+      problem: "The input schema is not an object at the top.",
+    },
     {
       name: "a misspelled type inside",
       schema: { type: "object", properties: { title: { type: "strng" } } },

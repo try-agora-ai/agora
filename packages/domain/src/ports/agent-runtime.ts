@@ -190,6 +190,9 @@ export type ToolCallOutcome =
   | "permissions_changed"
   | "limit_reached"
   | "token_refused"
+  | "forbidden"
+  | "rate_limited"
+  | "operation_missing"
   | "unavailable";
 
 /** The usage of one call to the model, or of every call in one reply, summed. */

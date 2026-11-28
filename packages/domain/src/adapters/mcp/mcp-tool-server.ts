@@ -142,7 +142,11 @@ function failureOf(error: unknown, retryAfter: string | null): ToolServerError {
     if (error.status === 403) return { code: "forbidden" };
     if (error.status === 429) return { code: "rate_limited", retryAfterSeconds: secondsOf(retryAfter) };
   }
-  if (error instanceof ProtocolError && error.code === INVALID_PARAMS && /not found|unknown tool/i.test(error.message)) {
+  if (
+    error instanceof ProtocolError &&
+    error.code === INVALID_PARAMS &&
+    /not found|unknown tool/i.test(error.message)
+  ) {
     return { code: "operation_missing" };
   }
   return { code: "server_unavailable" };

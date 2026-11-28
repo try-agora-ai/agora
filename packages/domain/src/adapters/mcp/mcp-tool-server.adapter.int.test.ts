@@ -143,7 +143,10 @@ it.each([
 it("an operation the server does not have gives operation_missing", async () => {
   const { linear, client } = await started();
 
-  const called = await client.callOperation({ url: linear.url, token: TOKEN }, { operation: "archive_issue", args: {} });
+  const called = await client.callOperation(
+    { url: linear.url, token: TOKEN },
+    { operation: "archive_issue", args: {} },
+  );
 
   expect(called).toEqual({ ok: false, error: { code: "operation_missing" } });
 });

@@ -248,15 +248,18 @@ export async function insertTool(
 /**
  * Brings the Tool's operations to what the server offers now: each one it still offers keeps how the Owner classified
  * it and takes the server's description, schema and hint; one it offers for the first time starts `write`, "Needs
- * approval" (P7); one it stopped offering is marked removed. How many operations it has after.
+ * approval" (P7); one it stopped offering is marked removed. How many operations it has after. #1402 (P5): an operation
+ * the server lists twice is taken once, as it listed it first.
  */
 export async function syncToolOperations(
   tx: Tx,
   auth: AuthContext,
   toolId: string,
-  offered: ToolServerOperation[],
+  listed: ToolServerOperation[],
   now: Date,
 ): Promise<number> {
+  const seen = new Set<string>();
+  const offered = listed.filter((each) => !seen.has(each.name) && seen.add(each.name));
   const known = new Set((await listToolOperationRecords(tx, auth, [toolId])).map((each) => each.name));
   const offeredNames = new Set(offered.map((each) => each.name));
   const ofTool = and(inWorkspace(toolOperation.workspaceId, auth), eq(toolOperation.toolId, toolId));

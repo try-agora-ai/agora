@@ -4,6 +4,7 @@ import type { Tx } from "../../platform/db/tx.ts";
 import type { ToolServerError } from "../../ports/tool-server.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { findCollectionNames } from "./library.repo.ts";
+import { operationSchemaProblem } from "./operation-schema.ts";
 import {
   countToolAccounts,
   listToolOperationRecords,
@@ -21,6 +22,8 @@ type ToolOperationView = {
   access: ToolAccess;
   /** The server's word that it only reads: a suggestion, never the classification (P7). */
   readOnlyHint: boolean;
+  /** #1402: why no run is offered it, its schema being one the run cannot offer; `null` when it can be. */
+  problem: string | null;
 };
 
 /**
@@ -84,7 +87,7 @@ export async function toolViews(db: Db | Tx, auth: AuthContext, records: ToolRec
     connectedAccounts: accounts.get(record.id) ?? 0,
     operations: operations
       .filter((operation) => operation.toolId === record.id)
-      .map(({ toolId: _, ...operation }) => operation),
+      .map(({ toolId: _, ...operation }) => ({ ...operation, problem: operationSchemaProblem(operation.inputSchema) })),
   }));
 }
 
