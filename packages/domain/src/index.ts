@@ -221,6 +221,7 @@ export {
   listToolUsers,
   mayCreateSkills,
   openCitedFile,
+  operationSchemaProblem,
   previewAgentKnowledgeImpact,
   previewCollectionAudience,
   previewGroupRemoval,
