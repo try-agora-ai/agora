@@ -369,6 +369,7 @@ export function ToolPage({
                   description={operation.description}
                   access={operation.access}
                   readOnlyHint={operation.readOnlyHint}
+                  problem={operation.problem}
                   isNew={added.has(operation.name)}
                   unclear={isUnclear(operation)}
                   disabled={changing}

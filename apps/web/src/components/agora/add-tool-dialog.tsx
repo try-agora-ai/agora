@@ -623,6 +623,7 @@ function SetUpStep({
                 description={operation.description}
                 access={read.has(operation.name) ? "read" : "write"}
                 readOnlyHint={operation.readOnlyHint}
+                problem={operation.problem}
                 disabled={submitting}
                 onChange={(access) =>
                   setRead((current) => {

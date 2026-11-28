@@ -145,6 +145,7 @@ const tool = {
       inputSchema: { type: "object", properties: { international_customer_research_reference: { type: "string" } } },
       access: "read",
       readOnlyHint: true,
+      problem: null,
     },
   ],
 };
