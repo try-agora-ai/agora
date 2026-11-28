@@ -96,8 +96,12 @@ export function toolServerRefusal(error: ToolServerError): ToolServerRefusal {
     case "server_refused":
       return { code: "tool_server_refused" };
     case "server_unavailable":
+    case "rate_limited":
+    case "operation_missing":
       return { code: "tool_server_unavailable" };
+    // #1402: a token that cannot even list the operations is no token for the Tool, whether 401 or 403.
     case "token_refused":
+    case "forbidden":
       return { code: "tool_token_refused" };
   }
 }

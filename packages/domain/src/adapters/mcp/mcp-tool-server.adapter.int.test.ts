@@ -111,3 +111,69 @@ it("a resolver that never answers gives server_unavailable within the deadline",
 
   expect(listed).toEqual({ ok: false, error: { code: "server_unavailable" } });
 });
+
+// fails if: a 403 of a valid token, which GitHub, Linear and Notion give for a resource the account cannot see, is taken
+// for the token refused, so the Tool would need reconnecting for every Room (#1402, P12)
+it("a 403 of the server gives forbidden, not token_refused", async () => {
+  const { linear, client } = await started();
+  linear.answerWithStatus(403);
+
+  const listed = await client.listOperations({ url: linear.url, token: TOKEN });
+  const called = await client.callOperation({ url: linear.url, token: TOKEN }, { operation: "list_issues", args: {} });
+
+  expect(listed).toEqual({ ok: false, error: { code: "forbidden" } });
+  expect(called).toEqual({ ok: false, error: { code: "forbidden" } });
+});
+
+// fails if: a rate limit is taken for the server being down, or its Retry-After is lost (#1402, P12)
+it.each([
+  { name: "seconds", headers: { "retry-after": "30" }, retryAfterSeconds: 30 },
+  { name: "no Retry-After", headers: {}, retryAfterSeconds: null },
+  { name: "a date", headers: { "retry-after": "Wed, 21 Oct 2015 07:28:00 GMT" }, retryAfterSeconds: null },
+])("a 429 with $name gives rate_limited with how long to wait", async ({ headers, retryAfterSeconds }) => {
+  const { linear, client } = await started();
+  linear.answerWithStatus(429, headers);
+
+  const called = await client.callOperation({ url: linear.url, token: TOKEN }, { operation: "list_issues", args: {} });
+
+  expect(called).toEqual({ ok: false, error: { code: "rate_limited", retryAfterSeconds } });
+});
+
+// fails if: an operation the server no longer has is taken for the server being down (#1402, P11)
+it("an operation the server does not have gives operation_missing", async () => {
+  const { linear, client } = await started();
+
+  const called = await client.callOperation({ url: linear.url, token: TOKEN }, { operation: "archive_issue", args: {} });
+
+  expect(called).toEqual({ ok: false, error: { code: "operation_missing" } });
+});
+
+// fails if: an answer with only images or resources gives the model an empty "ok", or one of them is not counted
+// (#1402, P11)
+it.each([
+  {
+    name: "only an image",
+    content: [{ type: "image" as const, data: "iVBORw0KGgo=", mimeType: "image/png" }],
+    text: "[1 image not shown]",
+  },
+  {
+    name: "text, two images and a resource",
+    content: [
+      { type: "text" as const, text: "Screenshots of ENG-1" },
+      { type: "image" as const, data: "iVBORw0KGgo=", mimeType: "image/png" },
+      { type: "image" as const, data: "iVBORw0KGgo=", mimeType: "image/png" },
+      { type: "resource" as const, resource: { uri: "file:///report.csv", text: "a,b" } },
+    ],
+    text: "Screenshots of ENG-1\n[2 images and 1 resource not shown]",
+  },
+])("an answer with $name names what was not shown", async ({ content, text }) => {
+  const { linear, client } = await started();
+  linear.addContentOperation("get_screenshots", content);
+
+  const called = await client.callOperation(
+    { url: linear.url, token: TOKEN },
+    { operation: "get_screenshots", args: {} },
+  );
+
+  expect(called).toEqual({ ok: true, value: { text, isError: false } });
+});

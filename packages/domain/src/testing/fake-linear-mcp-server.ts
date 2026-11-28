@@ -8,12 +8,17 @@ import { createMcpHandler, fromJsonSchema, McpServer } from "@modelcontextprotoc
 // the token it was given as a bearer, and counts every HTTP request it received, so a test can assert that a refused
 // address reached it with nothing.
 
+type Content =
+  | { type: "text"; text: string }
+  | { type: "image"; data: string; mimeType: string }
+  | { type: "resource"; resource: { uri: string; text: string } };
+
 type Operation = {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
   readOnlyHint: boolean;
-  answer: (args: Record<string, unknown>) => string;
+  answer: (args: Record<string, unknown>) => string | Content[];
 };
 
 const object = (properties: Record<string, unknown>, required: string[]) => ({
@@ -60,8 +65,12 @@ export type FakeLinearMcpServer = {
   acceptToken(token: string): void;
   /** The server offers one more operation from now on, as Linear's does when it adds one. */
   addOperation(name: string, readOnlyHint: boolean): void;
+  /** #1402: the server offers one more operation that answers `content` as it is, images and resources included. */
+  addContentOperation(name: string, content: Content[]): void;
   /** The server holds every answer `ms` before giving it, as a server that does not answer in time. */
   delayAnswers(ms: number): void;
+  /** #1402: the server answers every request with the token with `status` and `headers`, before any MCP. */
+  answerWithStatus(status: number, headers?: Record<string, string>): void;
   close(): Promise<void>;
 };
 
@@ -91,6 +100,7 @@ async function send(response: Response, out: ServerResponse): Promise<void> {
 export async function startFakeLinearMcpServer(token: string): Promise<FakeLinearMcpServer> {
   let accepted = token;
   let delayMs = 0;
+  let forced: { status: number; headers: Record<string, string> } | undefined;
   const operations = [...LINEAR_OPERATIONS];
   const requests: FakeLinearMcpServer["requests"] = [];
   const calls: FakeLinearMcpServer["calls"] = [];
@@ -107,7 +117,8 @@ export async function startFakeLinearMcpServer(token: string): Promise<FakeLinea
         },
         async (args: Record<string, unknown>) => {
           calls.push({ operation: operation.name, args });
-          return { content: [{ type: "text" as const, text: operation.answer(args) }] };
+          const answer = operation.answer(args);
+          return { content: typeof answer === "string" ? [{ type: "text" as const, text: answer }] : answer };
         },
       );
     }
@@ -121,6 +132,7 @@ export async function startFakeLinearMcpServer(token: string): Promise<FakeLinea
       if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
       // Linear answers a missing or wrong API key with 401, before any MCP.
       if (!authorized) return new Response(JSON.stringify({ error: "invalid_token" }), { status: 401 });
+      if (forced) return new Response(JSON.stringify({ error: "refused" }), forced);
       return handler.fetch(await toRequest(request, `http://${request.headers.host}${request.url}`));
     };
     answer()
@@ -153,8 +165,20 @@ export async function startFakeLinearMcpServer(token: string): Promise<FakeLinea
         answer: () => "{}",
       });
     },
+    addContentOperation(name, content) {
+      operations.push({
+        name,
+        description: `${name} (added)`,
+        inputSchema: object({}, []),
+        readOnlyHint: true,
+        answer: () => content,
+      });
+    },
     delayAnswers(ms) {
       delayMs = ms;
+    },
+    answerWithStatus(status, headers = {}) {
+      forced = { status, headers };
     },
     async close() {
       http.closeAllConnections();

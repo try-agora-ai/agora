@@ -6,6 +6,8 @@ import { isIP } from "node:net";
 import {
   Client,
   type FetchLike,
+  INVALID_PARAMS,
+  ProtocolError,
   SdkHttpError,
   StreamableHTTPClientTransport,
   UnauthorizedError,
@@ -57,7 +59,11 @@ function pinnedLookup(addresses: string[]): LookupFunction {
  * absent) and never follows a redirect, so the transport cannot be led to another address. The body of the answer
  * streams, as Streamable HTTP's server-sent events need.
  */
-function pinnedFetch(addresses: string[] | undefined, signal: AbortSignal): FetchLike {
+function pinnedFetch(
+  addresses: string[] | undefined,
+  signal: AbortSignal,
+  onRateLimited: (retryAfter: string | null) => void,
+): FetchLike {
   return async (input, init) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
@@ -93,6 +99,8 @@ function pinnedFetch(addresses: string[] | undefined, signal: AbortSignal): Fetc
       if (name !== undefined && value !== undefined) answerHeaders.append(name, value);
     }
     const status = response.statusCode ?? 502;
+    // #1402: the SDK's error keeps the status only; how long to wait is read here.
+    if (status === 429) onRateLimited(answerHeaders.get("retry-after"));
     const empty = status === 204 || status === 304 || request.method === "HEAD";
     if (empty) response.resume();
     return new Response(empty ? null : streamOf(response), {
@@ -117,21 +125,62 @@ function streamOf(message: IncomingMessage): ReadableStream<Uint8Array> {
   });
 }
 
-/** Why the server was not used, from what the SDK threw: a refused token, or anything else as the server down. */
-function failureOf(error: unknown): ToolServerError {
+/** The seconds a `Retry-After` asks to wait, when it gives them as seconds; a date or anything else gives none. */
+function secondsOf(retryAfter: string | null): number | null {
+  return retryAfter !== null && /^\d{1,9}$/.test(retryAfter.trim()) ? Number(retryAfter.trim()) : null;
+}
+
+/**
+ * Why the server was not used, from what the SDK threw. #1402 (amends ADR-0063): only a 401 refuses the token; a 403
+ * is the account without access to what was asked, a 429 a limit that did nothing, and an unknown tool (-32602, "not
+ * found", as the MCP specification answers it) an operation the server no longer has.
+ */
+function failureOf(error: unknown, retryAfter: string | null): ToolServerError {
   if (error instanceof UnauthorizedError) return { code: "token_refused" };
-  if (error instanceof SdkHttpError && (error.status === 401 || error.status === 403)) return { code: "token_refused" };
+  if (error instanceof SdkHttpError) {
+    if (error.status === 401) return { code: "token_refused" };
+    if (error.status === 403) return { code: "forbidden" };
+    if (error.status === 429) return { code: "rate_limited", retryAfterSeconds: secondsOf(retryAfter) };
+  }
+  if (error instanceof ProtocolError && error.code === INVALID_PARAMS && /not found|unknown tool/i.test(error.message)) {
+    return { code: "operation_missing" };
+  }
   return { code: "server_unavailable" };
 }
 
-/** The text of an operation's answer: its text blocks, or its structured content when it has no text. */
+/** How the blocks that are not text are named in the line that stands for them. */
+const NOT_TEXT: Record<string, string> = {
+  image: "image",
+  audio: "audio clip",
+  resource: "resource",
+  resource_link: "resource",
+};
+
+/**
+ * The text of an operation's answer: its text blocks, or its structured content when it has no text; then, #1402
+ * (P11), one line counting the blocks that are not text, so an answer of only an image is not an empty "ok".
+ */
 function textOf(result: { content?: unknown; structuredContent?: unknown }): string {
-  const blocks = Array.isArray(result.content) ? result.content : [];
-  const texts = blocks.flatMap((block: { type?: unknown; text?: unknown }) =>
+  const blocks: Array<{ type?: unknown; text?: unknown }> = Array.isArray(result.content) ? result.content : [];
+  const texts = blocks.flatMap((block) =>
     block.type === "text" && typeof block.text === "string" ? [block.text] : [],
   );
-  if (texts.length > 0) return texts.join("\n");
-  return result.structuredContent === undefined ? "" : JSON.stringify(result.structuredContent);
+  const text =
+    texts.length > 0
+      ? texts.join("\n")
+      : result.structuredContent === undefined
+        ? ""
+        : JSON.stringify(result.structuredContent);
+  const counts = new Map<string, number>();
+  for (const block of blocks) {
+    if (block.type === "text") continue;
+    const kind = (typeof block.type === "string" && NOT_TEXT[block.type]) || "other item";
+    counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  }
+  if (counts.size === 0) return text;
+  const named = [...counts].map(([kind, count]) => `${count} ${kind}${count === 1 ? "" : "s"}`);
+  const line = `[${named.length === 1 ? named[0] : `${named.slice(0, -1).join(", ")} and ${named.at(-1)}`} not shown]`;
+  return text === "" ? line : `${text}\n${line}`;
 }
 
 export function createMcpToolServer(options: {
@@ -171,9 +220,12 @@ export function createMcpToolServer(options: {
       // Every address the name has must be public: the connection may take any of them.
       if (addresses.length === 0 || !addresses.every(isPublicAddress)) return err({ code: "server_refused" });
     }
+    let retryAfter: string | null = null;
     const transport = new StreamableHTTPClientTransport(checked.url, {
       authProvider: { token: async () => access.token },
-      fetch: pinnedFetch(addresses, deadline),
+      fetch: pinnedFetch(addresses, deadline, (header) => {
+        retryAfter = header;
+      }),
       redirectPolicy: "same-origin",
     });
     const client = new Client(CLIENT_INFO);
@@ -189,7 +241,7 @@ export function createMcpToolServer(options: {
         ]),
       );
     } catch (error) {
-      return err(failureOf(error));
+      return err(failureOf(error, retryAfter));
     } finally {
       await client.close().catch(() => undefined);
     }
