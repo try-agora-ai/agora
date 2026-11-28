@@ -211,6 +211,49 @@ it("has no failure once we close the session", async () => {
   expect(session.failure()).toBeNull();
 });
 
+// fails if: the names of the call's agents do not reach gpt-live-transcribe as keywords, so a short name opening a
+// line is heard as an ordinary word ("Caio" as "Hi", "Bia" as "Ia", #1394) and called_only answers no one; or a name
+// the API rejects (`<`, `>`, a line break) is sent and the session update fails for every person; or a call with no
+// names sends `keywords`, which the API refuses when the list is empty
+it("gives the transcription the call's agent names as keywords, and drops a name the API would reject", async () => {
+  const named = fakeSocket();
+  await createOpenAiLiveTranscriber({
+    apiKey: "sk-test",
+    model: "gpt-live-transcribe",
+    languages: ["pt"],
+    connect: () => named.socket,
+  }).open({ vocabulary: ["Caio", "Bia", "A<B>", "C>D", "E\nF"] });
+
+  expect(named.sent[0]?.body).toEqual({
+    type: "session.update",
+    session: {
+      type: "transcription",
+      audio: {
+        input: {
+          format: { type: "audio/pcm", rate: 24_000 },
+          transcription: {
+            model: "gpt-live-transcribe",
+            delay: "minimal",
+            languages: ["pt"],
+            prompt: "Caio, Bia, A<B>, C>D, E\nF",
+            keywords: ["Caio", "Bia"],
+          },
+          turn_detection: null,
+        },
+      },
+    },
+  });
+
+  const unnamed = fakeSocket();
+  await createOpenAiLiveTranscriber({
+    apiKey: "sk-test",
+    model: "gpt-live-transcribe",
+    languages: ["pt"],
+    connect: () => unnamed.socket,
+  }).open({});
+  expect(JSON.stringify(unnamed.sent[0]?.body)).not.toContain("keywords");
+});
+
 // fails if: the names of the call's agents do not reach the transcription as its prompt, so "Atlas" is heard as
 // "Atualus" and the call never calls the agent by name (#1219, measured on pt-BR speech); or a session with no names
 // sends an empty prompt
