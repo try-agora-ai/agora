@@ -6,14 +6,16 @@ import { holdActiveRole } from "../identity/index.ts";
 import { canManageLibrary } from "../policy/index.ts";
 import { type CollectionItemInput, type ItemRefusal, resolveItems } from "./collection-items.ts";
 import { type CollectionView, toCollectionView } from "./collection-view.ts";
+import type { GroupNotFound } from "./group-access.ts";
+import { grantNewCollectionToGroups, holdGroupsForNewCollection } from "./group-grants.ts";
 import { insertCollection, insertItems, isCollectionNameConflict, isCollectionNameTaken } from "./library.repo.ts";
 import { logCollectionChange } from "./library-log.ts";
 
-type CreateCollectionError = { code: "forbidden" } | { code: "collection_name_taken" } | ItemRefusal;
+type CreateCollectionError = { code: "forbidden" } | { code: "collection_name_taken" } | ItemRefusal | GroupNotFound;
 
 /**
  * An Owner creates a Collection with a name and the items they chose (#245). `name` comes already in the format of
- * the contract (trimmed, within the limits).
+ * the contract (trimmed, within the limits). #1409: a restricted one can be given to groups in the same step.
  */
 export async function createCollection(
   deps: Pick<Deps, "db" | "clock" | "logger" | "libraryIndex">,
@@ -23,6 +25,8 @@ export async function createCollection(
     items: CollectionItemInput[];
     description?: string | undefined;
     audience?: "open" | "restricted" | undefined;
+    /** #1409: groups that read it from its creation; the contract takes them only for a restricted one. */
+    groupIds?: string[] | undefined;
   },
 ): Promise<Result<CollectionView, CreateCollectionError>> {
   // A person who cannot create learns it before the Core is asked about the items.
@@ -40,6 +44,8 @@ export async function createCollection(
       if (!role || !canManageLibrary({ role })) return err({ code: "forbidden" as const });
       // A readable answer; the unique index is what guarantees it under concurrency.
       if (await isCollectionNameTaken(tx, auth, input.name)) return err({ code: "collection_name_taken" as const });
+      const groups = await holdGroupsForNewCollection(tx, auth, input.groupIds ?? []);
+      if (!groups.ok) return groups;
       await insertCollection(tx, auth, { id, name: input.name, description, audience, now });
       await insertItems(
         tx,
@@ -48,6 +54,7 @@ export async function createCollection(
         items.value.map((item) => ({ ...item, id: uuidv7(now) })),
         now,
       );
+      await grantNewCollectionToGroups(tx, auth, { collectionId: id, groupIds: groups.value, now });
       return ok(
         toCollectionView(
           { id, name: input.name, description, audience, createdAt: now, isCompany: false },
