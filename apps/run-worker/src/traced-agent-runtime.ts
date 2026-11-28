@@ -64,10 +64,12 @@ export function tracedAgentRuntime(
                 timing(event);
                 input.onModelTiming?.(event);
               },
-              onToolsLoaded: (count) => {
-                loaded += count;
-                input.onToolsLoaded?.(count);
-              },
+              ...(mayLoad && {
+                onToolsLoaded: (count: number) => {
+                  loaded += count;
+                  input.onToolsLoaded?.(count);
+                },
+              }),
             })
             .finally(() => {
               if (mayLoad) recordToolsLoaded(input.model, loaded);
