@@ -1337,7 +1337,7 @@ model {
   agora.runWorker.toolGateway -> agora.runWorker.gate.g2 'rotula ou retém cada tool result (durante o G3)'
   agora.runWorker.toolGateway -> mcpExterno 'operações das Tools por Streamable HTTP, com o token da conta da Tool: a leitura no laço (#384), a escrita aprovada uma vez (#386)'
   agora.runWorker.toolGateway -> agora.oauth 'lê o token de uma Tool (provedor mcp) com o token run-worker, a cada chamada (#384, ADR-0063)'
-  agora.runWorker.toolGateway -> mcpExterno 'lista as operações de uma Tool por OAuth para a API, com o token que só ele lê (#642, ADR-0077)'
+  agora.runWorker.toolGateway -> mcpExterno 'lista as operações de uma Tool por OAuth para a API, com o token que só ele lê (#642, ADR-0077), e relê a lista de cada Tool ativa uma vez por dia (#1407, ADR-0063 emendado)'
   agora.runWorker.toolGateway -[dados]-> agora.postgres 'Tools da agent version que valem na Room, com a versão das permissões; marca a Connection a reconectar no 401'
   agora.runWorker.retrievalTools -[dados]-> agora.postgres 'recortes das Collections permitidas'
   agora.runWorker.retrievalTools -> agora.core.search 'busca com as Collections permitidas do run (obrigatórias), com traceparent e o id do run no baggage (#332)'
