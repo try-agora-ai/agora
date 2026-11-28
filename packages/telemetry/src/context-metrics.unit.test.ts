@@ -38,9 +38,9 @@ it("cut conversations count by model, with nothing else", async () => {
   ]);
 });
 
-// fails if: the tools a reply loaded are not measured once per reply, by model only, or a reply with nothing loaded is
-// left out of the distribution (#1403, ADR-0167, ADR-0014)
-it("the tools each reply loaded are a distribution by model, with nothing else", async () => {
+// fails if: the tools a run loaded are not measured once per call, by model only, or a run with nothing loaded is left
+// out of the distribution (#1403, ADR-0167, ADR-0014)
+it("the tools each run loaded are a distribution by model, with nothing else", async () => {
   recordToolsLoaded("gpt-6-luna", 3);
   recordToolsLoaded("gpt-6-luna", 0);
 

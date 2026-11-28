@@ -101,29 +101,30 @@ it("counts the replies that sent a cut conversation, by model, and keeps the mod
   expect([runtime.contextWindow("gpt-5"), runtime.contextWindow("unknown")]).toEqual([400_000, undefined]);
 });
 
-// fails if: the deferred tools a reply loaded are not measured once per reply, by model, or a reply without deferred
-// tools enters the distribution (#1403, ADR-0167)
-it("measures how many deferred tools each reply with deferred tools loaded, by model", async () => {
+// fails if: a Run paused for an approval and resumed is measured twice, or without what it loaded before the pause, or
+// a Run without deferred tools enters the distribution (#1403, ADR-0167)
+it("measures once per Run how many deferred tools it loaded, a pause and its resume included, by model", async () => {
   const counted = recordMetricsInMemory();
-  // A runtime that loads twice in one reply, as the pi adapter tells it, step by step.
+  const usage = {
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    totalTokens: 0,
+    costUsd: 0,
+  };
+  // As the pi adapter tells it: the first reply loads one tool and pauses; the resume loads two more, step by step.
   const loading: AgentRuntime = {
     readsImages: () => false,
     contextWindow: () => undefined,
     reply: async (input) => {
+      if (input.resume === undefined) {
+        input.onToolsLoaded?.(1);
+        return { kind: "paused", usage, transcript: { messages: [], pausedCallId: "c1", loaded: ["a"] } };
+      }
       input.onToolsLoaded?.(2);
-      input.onToolsLoaded?.(1);
-      return {
-        kind: "finished",
-        text: "Done.",
-        usage: {
-          inputTokens: 0,
-          outputTokens: 0,
-          cacheReadTokens: 0,
-          cacheWriteTokens: 0,
-          totalTokens: 0,
-          costUsd: 0,
-        },
-      };
+      input.onToolsLoaded?.(0);
+      return { kind: "finished", text: "Done.", usage };
     },
   };
   const runtime = tracedAgentRuntime(loading);
@@ -144,7 +145,9 @@ it("measures how many deferred tools each reply with deferred tools loaded, by m
     onProgress: () => undefined,
   };
 
-  await runtime.reply({ ...input, tools: [operation] });
+  const paused = await runtime.reply({ ...input, tools: [operation] });
+  if (paused.kind !== "paused") throw new Error("the first reply did not pause");
+  await runtime.reply({ ...input, tools: [operation], resume: { transcript: paused.transcript, result: "Done." } });
   await runtime.reply({ ...input, tools: [{ ...operation, deferred: undefined }] });
 
   const points = (await counted("agora.run.tools.loaded.count")).flatMap((metric) => metric.points);

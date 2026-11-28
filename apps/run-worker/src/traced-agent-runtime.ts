@@ -30,7 +30,7 @@ function tracedTool(tool: AgentTool): AgentTool {
  * The agent runtime with its reply in the span of the call to the model (#173): the model, the tokens, the cost and
  * the duration, in the trace of the run's activity. A reply sums every call to the model it made, as its usage does.
  * #250: and each call of one of its tools in a span of its own, with the tool and how many results it gave. #315: and
- * the tokens of the section of the run's context. #1403: and how many deferred tools the reply loaded, when it had any.
+ * the tokens of the section of the run's context. #1403: and how many deferred tools the Run loaded, when it had any.
  */
 export function tracedAgentRuntime(
   runtime: AgentRuntime,
@@ -49,10 +49,13 @@ export function tracedAgentRuntime(
       // a Run that began on a model since retired (#1309), goes to OpenAI directly.
       const catalog = catalogModel(input.model);
       const throughGateway = !subscription && routing.gateway && catalog !== undefined;
-      // #1403 (ADR-0167): one measure per reply that could load, none loaded included; a reply without deferred tools
-      // says nothing of loading.
+      // #1403 (ADR-0167): one measure per Run that could load, none loaded included, taken when it ends; a pause is not
+      // its end, and the resume starts from what the paused transcript loaded. A Run without deferred tools says nothing.
       const mayLoad = input.tools?.some((tool) => tool.deferred) === true;
-      let loaded = 0;
+      let loaded = input.resume?.transcript.loaded?.length ?? 0;
+      const measure = () => {
+        if (mayLoad) recordToolsLoaded(input.model, loaded);
+      };
       return traceModelCall(
         input.model,
         (timing) =>
@@ -71,9 +74,16 @@ export function tracedAgentRuntime(
                 },
               }),
             })
-            .finally(() => {
-              if (mayLoad) recordToolsLoaded(input.model, loaded);
-            }),
+            .then(
+              (reply) => {
+                if (reply.kind !== "paused") measure();
+                return reply;
+              },
+              (error: unknown) => {
+                measure();
+                throw error;
+              },
+            ),
         {
           contextSectionTokens: input.contextSectionTokens,
           contextBandTokens: input.contextBandTokens,

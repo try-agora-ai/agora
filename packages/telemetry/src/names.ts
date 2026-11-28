@@ -447,7 +447,7 @@ export const ATTR_AGORA_WORK_SEARCH_RESULT = "agora.work_search.result";
 export const METRIC_RUN_CONTEXT_CUT = "agora.run.context.cut";
 
 /**
- * #1403 (ADR-0167): the deferred tools one reply of a run loaded, a distribution by model: a count, never a tool's name,
+ * #1403 (ADR-0167): the deferred tools a run loaded, a distribution by model: a count, never a tool's name,
  * the Room nor the run.
  */
 export const METRIC_RUN_TOOLS_LOADED_COUNT = "agora.run.tools.loaded.count";

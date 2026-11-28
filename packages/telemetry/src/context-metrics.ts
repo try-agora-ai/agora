@@ -20,13 +20,14 @@ export function recordContextCut(model: string): void {
 }
 
 /**
- * #1403 (ADR-0167): how many deferred tools one reply of a run loaded, by the model's id, recorded once per reply that
- * had deferred tools, none loaded included. Never the tools' names, the workspace, the Room nor the run.
+ * #1403 (ADR-0167): how many deferred tools a run loaded, by the model's id, recorded once when a run that had deferred
+ * tools ends (a pause and its resume are one run), none loaded included. Never the tools' names, the workspace, the
+ * Room nor the run.
  */
 export function recordToolsLoaded(model: string, count: number): void {
   loads ??= meter().createHistogram(METRIC_RUN_TOOLS_LOADED_COUNT, {
     unit: "{tool}",
-    description: "Deferred tools loaded by one reply of a run, by model",
+    description: "Deferred tools loaded by a run, by model",
     advice: { explicitBucketBoundaries: [0, 1, 2, 5, 10, 20, 50, 100] },
   });
   loads.record(count, { [ATTR_GEN_AI_REQUEST_MODEL]: model });
