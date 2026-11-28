@@ -28,7 +28,7 @@ export function recordContextCut(model: string): void {
 export function recordToolsLoaded(model: string, count: number): void {
   loads ??= meter().createHistogram(METRIC_RUN_TOOLS_LOADED_COUNT, {
     unit: "{tool}",
-    description: "Deferred tools loaded by a run, by model",
+    description: "Deferred tools loaded by an attempt of generation of a run that ended without a pause, by model",
     advice: { explicitBucketBoundaries: [0, 1, 2, 5, 10, 20, 50, 100] },
   });
   loads.record(count, { [ATTR_GEN_AI_REQUEST_MODEL]: model });
