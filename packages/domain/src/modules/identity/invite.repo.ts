@@ -1,5 +1,5 @@
 import { and, asc, eq, sql } from "drizzle-orm";
-import type { AuthContext } from "../../platform/auth-context.ts";
+import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
@@ -222,7 +222,7 @@ export function isSecondWorkspaceRefusal(error: unknown): boolean {
 }
 
 /** Launch pack: whether the workspace invited someone or has a second person, for "Invite a teammate". */
-export async function hasTeammates(db: Db | Tx, auth: AuthContext): Promise<boolean> {
+export async function hasTeammates(db: Db | Tx, auth: WorkspaceScope): Promise<boolean> {
   const [invites, members] = await Promise.all([
     db.$count(invite, inWorkspace(invite.workspaceId, auth)),
     db.$count(workspaceMember, inWorkspace(workspaceMember.workspaceId, auth)),

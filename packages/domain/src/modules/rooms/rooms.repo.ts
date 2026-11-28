@@ -1184,6 +1184,33 @@ export async function findPermissionsVersion(
   return row?.permissionsVersion;
 }
 
+/**
+ * #1414 (ADR-0174): of the events at `triggers` (a Room and a seq each, as a Run's trigger), the ones a person wrote
+ * themselves: not an agent's, not the Room's, and not a Routine's firing (a message marked with `payload.routine`).
+ * Answers them as `<roomId>:<seq>`.
+ */
+export async function findTriggersByPeople(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  triggers: Array<{ roomId: string; seq: number }>,
+): Promise<Set<string>> {
+  if (triggers.length === 0) return new Set();
+  const rows = await db
+    .select({ roomId: roomEvent.roomId, seq: roomEvent.seq })
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, scope),
+        inArray(roomEvent.roomId, [...new Set(triggers.map((trigger) => trigger.roomId))]),
+        inArray(roomEvent.seq, [...new Set(triggers.map((trigger) => trigger.seq))]),
+        eq(roomEvent.authorType, "user"),
+        sql`${roomEvent.payload} -> 'routine' is null`,
+      ),
+    );
+  const asked = new Set(triggers.map((trigger) => `${trigger.roomId}:${trigger.seq}`));
+  return new Set(rows.map((row) => `${row.roomId}:${row.seq}`).filter((key) => asked.has(key)));
+}
+
 export async function findLastSeq(db: Db | Tx, auth: AuthContext, roomId: string): Promise<number> {
   const [row] = await db
     .select({ lastSeq: room.lastSeq })

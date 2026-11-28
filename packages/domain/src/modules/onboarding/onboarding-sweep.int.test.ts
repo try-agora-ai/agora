@@ -1,0 +1,294 @@
+import { randomUUID } from "node:crypto";
+import { expect, it } from "vitest";
+import { createLogMailer } from "../../adapters/log-mailer/log-mailer.ts";
+import type { AuthContext } from "../../platform/auth-context.ts";
+import { directSignInOf, makeTestDeps } from "../../testing/deps.ts";
+import { joinRoom } from "../../testing/join-room.ts";
+import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
+import { ATLAS, mentionOf } from "../../testing/runs.ts";
+import { createAgent } from "../agents/index.ts";
+import { setWorkspacePlan } from "../billing/index.ts";
+import { addRoomAgent, listRooms, postMessage } from "../rooms/index.ts";
+import { changeRunState, postRunReply, queueRuns } from "../runs/index.ts";
+import { createWorkspaceWithOnboarding } from "./onboarding.ts";
+import { sweepOnboarding } from "./onboarding-sweep.ts";
+
+// #1414 (ADR-0174): the lifecycle emails to the Owners, once per workspace and kind, and the activation signals, once
+// per workspace, by the run worker's sweep.
+
+type TestDeps = ReturnType<typeof makeTestDeps>;
+
+const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
+const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
+const linus = { subject: "google-linus", email: "linus@globex.test", name: "Linus" };
+const zoe = { subject: "google-zoe", email: "zoe@initech.test", name: "Zoe" };
+
+const START = new Date("2027-01-10T09:00:00.000Z");
+const TRIAL_END = new Date("2027-02-09T09:00:00.000Z");
+const HOUR = 60 * 60_000;
+const DAY = 24 * HOUR;
+const after = (ms: number) => new Date(START.getTime() + ms);
+
+function movableDeps() {
+  let now = START;
+  const deps = makeTestDeps({ clock: { now: () => now } });
+  return { deps, moveTo: (at: Date) => (now = at) };
+}
+
+/** `account` signs up and creates a workspace on the web, as its Owner: the workspace starts on the Trial. */
+async function ownerOf(deps: TestDeps, account: typeof ada, name: string): Promise<AuthContext> {
+  const { userId } = await directSignInOf(deps).createPerson(account);
+  const created = await createWorkspaceWithOnboarding(deps, { user: { id: userId } }, { name });
+  if (!created.ok) throw new Error(created.error.code);
+  return { userId, workspaceId: created.value.id, role: "owner" };
+}
+
+/** Atlas in the workspace's default Room; the function it answers asks Atlas and has the Run answered. */
+async function atlasIn(deps: TestDeps, owner: AuthContext) {
+  const [room] = await listRooms(deps, owner);
+  if (!room) throw new Error("the workspace has no default Room");
+  const agent = await createAgent(deps, owner, ATLAS);
+  if (!agent.ok) throw new Error(agent.error.code);
+  const added = await addRoomAgent(deps, owner, { roomId: room.id, eventId: randomUUID(), agentId: agent.value.id });
+  if (!added.ok) throw new Error(added.error.code);
+  const ask = async (asker: AuthContext, { routine = false } = {}) => {
+    const text = "@Atlas sum it up";
+    const message = await postMessage(deps, asker, {
+      roomId: room.id,
+      eventId: randomUUID(),
+      text,
+      ...mentionOf(text, agent.value.id),
+      ...(routine && { routine: { id: randomUUID(), name: "Daily summary" } }),
+    });
+    if (!message.ok) throw new Error(message.error.code);
+    const [queued] = await queueRuns(deps, asker, {
+      roomId: room.id,
+      triggerSeq: message.value.event.seq,
+      agentIds: [agent.value.id],
+    });
+    if (!queued) throw new Error("no run was queued");
+    const working = await changeRunState(deps, asker, { runId: queued.runId, status: "working" });
+    if (!working.ok) throw new Error(working.error.code);
+    const posted = await postRunReply(deps, asker, { runId: queued.runId, text: "Done." });
+    if (!posted.ok) throw new Error(posted.error.code);
+  };
+  return Object.assign(ask, { roomId: room.id });
+}
+
+const sent = (deps: TestDeps) => deps.mailer.sent.map((email) => [email.to, email.kind]);
+
+// fails if: the welcome does not reach each workspace's Owner, reaches someone who is not an Owner, or goes out twice
+// when the sweep runs twice
+it("each workspace's Owners get the welcome once, however many times the sweep runs", async () => {
+  const { deps, moveTo } = movableDeps();
+  const acme = await ownerOf(deps, ada, "Acme");
+  await personIn(deps, acme.workspaceId, bea, "member");
+  await ownerOf(deps, linus, "Globex");
+
+  moveTo(after(5 * 60_000));
+  const first = await sweepOnboarding(deps);
+  const second = await sweepOnboarding(deps);
+
+  expect(sent(deps)).toEqual([
+    ["ada@acme.test", "welcome"],
+    ["linus@globex.test", "welcome"],
+  ]);
+  expect(first.emails).toEqual([
+    { kind: "welcome", outcome: "sent" },
+    { kind: "welcome", outcome: "sent" },
+  ]);
+  expect(second.emails).toEqual([]);
+  expect(deps.mailer.sent[0]?.subject).toBe("Welcome to Ágora: Acme is ready");
+  expect(deps.mailer.sent[0]?.text).toBe(
+    [
+      "Acme is ready, and its free Trial has started: it ends on February 9, 2027.",
+      "Your agents are in General. Mention one there with a first task, and it answers in the Room.",
+      "Invite the people you work with from People, so they can work with the agents too.",
+    ].join("\n"),
+  );
+});
+
+// fails if: two sweeps at the same time race past the claim and send the welcome twice
+it("three sweeps at the same time send the welcome once", async () => {
+  const { deps } = movableDeps();
+  await ownerOf(deps, ada, "Acme");
+
+  const results = await Promise.all([sweepOnboarding(deps), sweepOnboarding(deps), sweepOnboarding(deps)]);
+
+  expect(sent(deps)).toEqual([["ada@acme.test", "welcome"]]);
+  expect(results.flatMap((result) => result.emails)).toEqual([{ kind: "welcome", outcome: "sent" }]);
+});
+
+// fails if: a sweep that comes late (a deploy, a worker down) still sends a welcome days after the workspace was
+// created, or a workspace not created on the web (no Trial, no onboarding) gets lifecycle emails
+it("a late sweep sends no welcome, and a workspace not created on the web gets none", async () => {
+  const { deps, moveTo } = movableDeps();
+  const acme = await ownerOf(deps, ada, "Acme");
+  await atlasIn(deps, acme).then((ask) => ask(acme));
+  await ownerOfNewWorkspace(deps, linus, "Globex");
+
+  moveTo(after(2 * DAY));
+  await sweepOnboarding(deps);
+
+  expect(sent(deps)).toEqual([]);
+});
+
+// fails if: the first-task nudge goes to a workspace whose person already got an answer, or a Routine's answered Run
+// counts as a person's first task
+it("a day without an answer to a person, the Owners are nudged to ask a first task; a Routine's Run does not count", async () => {
+  const { deps, moveTo } = movableDeps();
+  await ownerOf(deps, ada, "Acme");
+  const globex = await ownerOf(deps, linus, "Globex");
+  const initech = await ownerOf(deps, zoe, "Initech");
+  await atlasIn(deps, globex).then((ask) => ask(globex));
+  await atlasIn(deps, initech).then((ask) => ask(initech, { routine: true }));
+  await sweepOnboarding(deps);
+  deps.mailer.sent.length = 0;
+
+  moveTo(after(DAY - 60_000));
+  await sweepOnboarding(deps);
+  moveTo(after(DAY + HOUR));
+  await sweepOnboarding(deps);
+  await sweepOnboarding(deps);
+
+  expect(sent(deps)).toEqual([
+    ["ada@acme.test", "first_task_nudge"],
+    ["zoe@initech.test", "first_task_nudge"],
+  ]);
+});
+
+// fails if: the invite nudge goes to a workspace that already has a second person, or before the third day
+it("on the third day alone, the Owner is nudged to invite; a workspace with a second person is not", async () => {
+  const { deps, moveTo } = movableDeps();
+  await ownerOf(deps, ada, "Acme");
+  const globex = await ownerOf(deps, linus, "Globex");
+  await personIn(deps, globex.workspaceId, bea, "member");
+
+  moveTo(after(3 * DAY - 60_000));
+  await sweepOnboarding(deps);
+  deps.mailer.sent.length = 0;
+  moveTo(after(3 * DAY));
+  await sweepOnboarding(deps);
+  await sweepOnboarding(deps);
+
+  expect(sent(deps)).toEqual([["ada@acme.test", "invite_nudge"]]);
+  expect(deps.mailer.sent[0]?.subject).toBe("Invite the people you work with to Acme");
+});
+
+// fails if: a Trial email goes out twice, out of its window, or to a workspace that already left the Trial
+it("the Trial's end is emailed 5 days and 1 day before and when it ended, once each, and not after a plan was set", async () => {
+  const { deps, moveTo } = movableDeps();
+  await ownerOf(deps, ada, "Acme");
+  const globex = await ownerOf(deps, linus, "Globex");
+  await setWorkspacePlan(deps, globex, { plan: "starter", actor: "operator:test" });
+  const trialEmails = () => sent(deps).filter(([, kind]) => kind?.startsWith("trial_"));
+
+  for (const at of [
+    TRIAL_END.getTime() - 5 * DAY - HOUR,
+    TRIAL_END.getTime() - 5 * DAY,
+    TRIAL_END.getTime() - 2 * DAY,
+    TRIAL_END.getTime() - DAY,
+    TRIAL_END.getTime() - HOUR,
+    TRIAL_END.getTime(),
+    TRIAL_END.getTime() + DAY,
+  ]) {
+    moveTo(new Date(at));
+    await sweepOnboarding(deps);
+  }
+
+  expect(trialEmails()).toEqual([
+    ["ada@acme.test", "trial_ending_5_days"],
+    ["ada@acme.test", "trial_ending_1_day"],
+    ["ada@acme.test", "trial_ended"],
+  ]);
+  expect(deps.mailer.sent.find((email) => email.kind === "trial_ended")?.text).toBe(
+    [
+      "Acme's free Trial ended on February 9, 2027.",
+      "Agents don't start new requests until there is a plan.",
+      "An Owner picks a plan in Manage → Billing.",
+    ].join("\n"),
+  );
+});
+
+// fails if: without an email provider the email is retried at each sweep, or not recorded as not sent
+it("without an email provider the email is recorded as not sent, and not tried again", async () => {
+  const { deps } = movableDeps();
+  await ownerOf(deps, ada, "Acme");
+  const noProvider = { ...deps, mailer: createLogMailer(deps.logger) };
+
+  const first = await sweepOnboarding(noProvider);
+  const second = await sweepOnboarding(noProvider);
+
+  expect(first.emails).toEqual([{ kind: "welcome", outcome: "not_sent" }]);
+  expect(second.emails).toEqual([]);
+  expect(deps.logger.lines.filter((line) => line.msg === "lifecycle email").map((line) => line.outcome)).toEqual([
+    "not_sent",
+  ]);
+});
+
+// fails if: an email the provider refused is sent again at the next sweep, or not recorded as failed
+it("an email the provider refused is recorded as failed, and not sent again", async () => {
+  const { deps } = movableDeps();
+  await ownerOf(deps, ada, "Acme");
+  deps.mailer.failNext(new Error("refused"));
+
+  const first = await sweepOnboarding(deps);
+  const second = await sweepOnboarding(deps);
+
+  expect(first.emails).toEqual([{ kind: "welcome", outcome: "failed" }]);
+  expect(second.emails).toEqual([]);
+  expect(sent(deps)).toEqual([]);
+});
+
+// fails if: the first value is signalled twice, for a Routine's Run, for another workspace, or without its time since
+// the workspace was created
+it("the first value is signalled once per workspace, with the seconds since it was created", async () => {
+  const { deps, moveTo } = movableDeps();
+  const acme = await ownerOf(deps, ada, "Acme");
+  const globex = await ownerOf(deps, linus, "Globex");
+  const askAcme = await atlasIn(deps, acme);
+  const askGlobex = await atlasIn(deps, globex);
+
+  moveTo(after(4 * 60_000));
+  await askGlobex(globex, { routine: true });
+  const routineOnly = await sweepOnboarding(deps);
+  moveTo(after(7 * 60_000));
+  await askAcme(acme);
+  const first = await sweepOnboarding(deps);
+  moveTo(after(9 * 60_000));
+  await askAcme(acme);
+  const second = await sweepOnboarding(deps);
+
+  expect(routineOnly.firstValues).toEqual([]);
+  expect(first.firstValues).toEqual([{ seconds: 420 }]);
+  expect(second.firstValues).toEqual([]);
+});
+
+// fails if: "activated" is signalled before the rule holds, twice, or with a name, an email or a text in its line
+it("activated is signalled once, when 5 answered Runs on 2 days and a second person hold", async () => {
+  const { deps, moveTo } = movableDeps();
+  const acme = await ownerOf(deps, ada, "Acme");
+  const bob = await personIn(deps, acme.workspaceId, bea, "member");
+  const ask = await atlasIn(deps, acme);
+  await joinRoom(deps, bob.headers, ask.roomId);
+
+  for (const at of [HOUR, 2 * HOUR, 3 * HOUR, DAY + HOUR]) {
+    moveTo(after(at));
+    await ask(acme);
+  }
+  const four = await sweepOnboarding(deps);
+  moveTo(after(DAY + 2 * HOUR));
+  await ask(acme);
+  const alone = await sweepOnboarding(deps);
+  moveTo(after(DAY + 3 * HOUR));
+  await ask(bob.auth);
+  const results = [await sweepOnboarding(deps), await sweepOnboarding(deps)];
+
+  expect([four.activated, alone.activated, ...results.map((result) => result.activated)]).toEqual([0, 0, 1, 0]);
+  const signals = deps.logger.lines.filter((line) => String(line.msg).startsWith("onboarding "));
+  expect(signals.map((line) => Object.keys(line).filter((key) => !["level", "time", "msg"].includes(key)))).toEqual([
+    ["workspaceId", "secondsSinceCreated"],
+    ["workspaceId"],
+  ]);
+  expect(JSON.stringify(signals)).not.toMatch(/Acme|ada@|Ada|sum it up/);
+});

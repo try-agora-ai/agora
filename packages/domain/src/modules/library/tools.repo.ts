@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
-import type { AuthContext } from "../../platform/auth-context.ts";
+import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
@@ -627,7 +627,7 @@ export async function listToolUsers(
 }
 
 /** Launch pack: whether the workspace has an active Tool, for the checklist's "Connect a tool". */
-export async function hasActiveTool(db: Db | Tx, auth: AuthContext): Promise<boolean> {
+export async function hasActiveTool(db: Db | Tx, auth: WorkspaceScope): Promise<boolean> {
   const n = await db.$count(tool, and(inWorkspace(tool.workspaceId, auth), eq(tool.status, "active")));
   return n > 0;
 }

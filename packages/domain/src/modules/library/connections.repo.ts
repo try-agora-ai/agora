@@ -1,5 +1,5 @@
 import { and, asc, countDistinct, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
-import type { AuthContext } from "../../platform/auth-context.ts";
+import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
@@ -549,7 +549,7 @@ export async function listCollectionOrigins(
  * Launch pack: whether the Library has knowledge, for the checklist's "Add knowledge to the Library": an active
  * Connection other than a Tool's. The Files' one is created by the first file sent (#246).
  */
-export async function hasKnowledgeConnection(db: Db | Tx, auth: AuthContext): Promise<boolean> {
+export async function hasKnowledgeConnection(db: Db | Tx, auth: WorkspaceScope): Promise<boolean> {
   const n = await db.$count(
     connection,
     and(inWorkspace(connection.workspaceId, auth), eq(connection.status, "active"), ne(connection.kind, "mcp")),
