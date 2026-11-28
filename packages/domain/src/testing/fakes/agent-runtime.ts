@@ -4,6 +4,7 @@ import {
   AgentRuntimeError,
   type AgentRuntimeFailureReason,
   type AgentRuntimeInput,
+  type AgentTranscript,
   type AgentUsage,
 } from "../../ports/agent-runtime.ts";
 
@@ -43,6 +44,8 @@ type Step =
       write: (output: string) => string;
       before?: (() => Promise<void>) | undefined;
       after?: (() => Promise<void>) | undefined;
+      /** #1403: the deferred tools the reply loaded before the pause, kept in its transcript. */
+      loaded?: string[] | undefined;
     }
   /** #386: a paused reply that goes on: one call writes what `write` makes of the paused call's result. */
   | {
@@ -97,7 +100,14 @@ export class FakeAgentRuntime implements AgentRuntime {
   readonly calls: Array<
     Omit<
       AgentRuntimeInput,
-      "signal" | "afterModelCall" | "mayCallModelAgain" | "onProgress" | "onModelTiming" | "takeSteering" | "tools"
+      | "signal"
+      | "afterModelCall"
+      | "mayCallModelAgain"
+      | "onProgress"
+      | "onModelTiming"
+      | "takeSteering"
+      | "tools"
+      | "onToolsLoaded"
     >
   > = [];
   /** #250: the names of the tools each reply was offered. */
@@ -106,6 +116,8 @@ export class FakeAgentRuntime implements AgentRuntime {
   readonly toolsDescribed: Array<Array<{ name: string; description: string; write: boolean }>> = [];
   /** #386: what each resumed reply was given as the result of the call it paused on, in order. */
   readonly resumedWith: string[] = [];
+  /** #1403: the transcript each resumed reply went on from, in order, as it came through the run's workflow. */
+  readonly resumedFrom: AgentTranscript[] = [];
   /** ADR-0122: what each safe point of a steerable reply was given, in order, as the next call would read it. */
   readonly steersRead: string[][] = [];
   /** How many calls to the model every reply made in all, as `afterModelCall` was told (#20). */
@@ -190,7 +202,12 @@ export class FakeAgentRuntime implements AgentRuntime {
   willAskApproval(
     tool: string,
     args: Record<string, unknown>,
-    options: { otherwise?: (output: string) => string; before?: () => Promise<void>; after?: () => Promise<void> } = {},
+    options: {
+      otherwise?: (output: string) => string;
+      before?: () => Promise<void>;
+      after?: () => Promise<void>;
+      loaded?: string[];
+    } = {},
   ): this {
     this.steps.push({
       kind: "approval",
@@ -200,6 +217,7 @@ export class FakeAgentRuntime implements AgentRuntime {
       write: options.otherwise ?? ((output) => `No approval asked: ${output}`),
       before: options.before,
       after: options.after,
+      loaded: options.loaded,
     });
     return this;
   }
@@ -293,6 +311,7 @@ export class FakeAgentRuntime implements AgentRuntime {
       onModelTiming,
       takeSteering,
       onUnpostedText,
+      onToolsLoaded,
       tools = [],
       resume,
       ...received
@@ -360,7 +379,9 @@ export class FakeAgentRuntime implements AgentRuntime {
         const transcript = {
           messages: [{ asked: step.tool, args: step.args, answered: output.content }],
           pausedCallId: `call_${this.calls.length}`,
+          ...(step.loaded !== undefined && { loaded: step.loaded }),
         };
+        if (step.loaded !== undefined) onToolsLoaded?.(step.loaded.length);
         return { kind: "paused", usage: step.usage, transcript };
       }
       if (!mayCallModelAgain()) return { kind: "stopped", usage: step.usage };
@@ -384,6 +405,7 @@ export class FakeAgentRuntime implements AgentRuntime {
     }
     if (step.kind === "resume" && resume !== undefined) {
       this.resumedWith.push(resume.result);
+      this.resumedFrom.push(resume.transcript);
       callModel(1, step.usage);
       return { kind: "finished", text: step.write(resume.result), usage: step.usage };
     }
