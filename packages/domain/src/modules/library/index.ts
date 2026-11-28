@@ -84,6 +84,7 @@ export {
 export { readRoomKnowledge } from "./read-room-knowledge.ts";
 export { readableCollections } from "./readable-collections.ts";
 export { reconcileRoomAccess } from "./reconcile-room-access.ts";
+export { refreshToolOperations } from "./refresh-tool-operations.ts";
 export { removeCollection } from "./remove-collection.ts";
 export { removeCollectionFile } from "./remove-collection-file.ts";
 export { removeConnection } from "./remove-connection.ts";
@@ -115,6 +116,7 @@ export { startReconnection } from "./start-reconnection.ts";
 export { startToolOAuth, startToolReconnection } from "./start-tool-oauth.ts";
 export { toolAccountLabels } from "./tool-account-labels.ts";
 export { findToolCatalogId } from "./tool-mark.ts";
+export { listToolOperationChanges } from "./tool-operation-changes.ts";
 export { listToolUsers } from "./tool-users.ts";
 export type { ToolView } from "./tool-view.ts";
 export { findActiveToolNames, findToolAccountMode, hasActiveTool } from "./tools.repo.ts";

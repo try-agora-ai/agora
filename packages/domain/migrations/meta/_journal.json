@@ -813,6 +813,13 @@
       "when": 1795531195356,
       "tag": "0115_spend_pause",
       "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1795895901350,
+      "tag": "0116_furry_smiling_tiger",
+      "breakpoints": true
     }
   ]
 }
