@@ -3,6 +3,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { AgentTool, AgentToolOutput, ToolCallOutcome } from "../../ports/agent-runtime.ts";
 import { markToolNeedsReconnecting, type RoomTool, readRoomSearchScope } from "../library/index.ts";
+import { neutralizeTags } from "./neutralize-tags.ts";
 import { recordToolCall } from "./record-tool-call.ts";
 import { quoted, SEARCH_LIBRARY } from "./search-tool.ts";
 import type { RunToolsInput, ToolGatewayDeps } from "./tool-gateway.ts";
@@ -58,8 +59,8 @@ function cutToBytes(text: string, max: number): { text: string; cut: boolean } {
 
 /**
  * G2 with the origin `tool` (ADR-0059, ADR-0064): the result inside a tag naming the Tool, the operation and its audience,
- * the workspace or the Collection of the Room it is for. A closing tag inside the result is broken, so the server
- * cannot end the label and write outside it.
+ * the workspace or the Collection of the Room it is for. Any tag of the run inside the result is broken, in whatever
+ * disguise (#1402), so the server cannot end the label and write outside it, nor forge another.
  */
 export function labelled(
   tool: Pick<RoomTool, "name" | "audience">,
@@ -75,7 +76,7 @@ export function labelled(
     `audience="${quoted(audience)}"`,
     ...(result.isError ? ['status="error"'] : []),
   ];
-  const body = text.replaceAll("</tool_result", "<\\/tool_result");
+  const body = neutralizeTags(text);
   return `<tool_result ${attributes.join(" ")}>\n${body}${cut ? `\n${RESULT_CUT}` : ""}\n</tool_result>`;
 }
 

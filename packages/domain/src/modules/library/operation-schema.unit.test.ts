@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import { operationSchemaProblem } from "./operation-schema.ts";
+
+// #1402 (P7, P10): an operation whose input schema the run cannot offer is marked invalid, with the reason the Owner
+// reads on the Tool's page.
+
+describe("the input schema of an operation", () => {
+  // fails if: a schema the providers or the run's validator would refuse is taken as valid
+  it.each([
+    { name: "an array at the top", schema: { type: "array", items: { type: "string" } }, problem: "The input schema is not an object at the top." },
+    { name: "a string at the top", schema: { type: "string" }, problem: "The input schema is not an object at the top." },
+    { name: "a list of types at the top", schema: { type: ["object", "null"] }, problem: "The input schema is not an object at the top." },
+    { name: "a misspelled type at the top", schema: { type: "strng" }, problem: "The input schema is not an object at the top." },
+    {
+      name: "a misspelled type inside",
+      schema: { type: "object", properties: { title: { type: "strng" } } },
+      problem: 'The input schema has an unknown type "strng".',
+    },
+    {
+      name: "a broken reference",
+      schema: { type: "object", properties: { team: { $ref: "#/$defs/Team" } } },
+      problem: 'The input schema refers to "#/$defs/Team", which it does not define.',
+    },
+    {
+      name: "a reference outside the schema",
+      schema: { type: "object", properties: { team: { $ref: "https://example.com/team.json" } } },
+      problem: 'The input schema refers to "https://example.com/team.json", which it does not define.',
+    },
+    {
+      name: "properties that are not an object",
+      schema: { type: "object", properties: ["title"] },
+      problem: "The input schema has properties that are not an object.",
+    },
+    {
+      name: "a property schema that is not an object",
+      schema: { type: "object", properties: { title: "string" } },
+      problem: "The input schema has a property schema that is not an object.",
+    },
+    {
+      name: "required that is not a list of names",
+      schema: { type: "object", required: "title" },
+      problem: "The input schema has a required list that is not a list of names.",
+    },
+  ])("refuses $name", ({ schema, problem }) => {
+    expect(operationSchemaProblem(schema)).toBe(problem);
+  });
+
+  // fails if: a schema the run offers today is refused
+  it.each([
+    { name: "an empty schema", schema: {} },
+    { name: "an object without properties", schema: { type: "object" } },
+    {
+      name: "nested objects, arrays and unions",
+      schema: {
+        type: "object",
+        properties: {
+          title: { type: "string", description: "The title" },
+          labels: { type: "array", items: { type: "string" } },
+          due: { anyOf: [{ type: "string", format: "date" }, { type: "null" }] },
+          priority: { type: ["integer", "null"], enum: [0, 1, 2, null] },
+          team: { $ref: "#/$defs/Team" },
+        },
+        required: ["title"],
+        additionalProperties: false,
+        $defs: { Team: { type: "object", properties: { key: { type: "string" } } } },
+      },
+    },
+    {
+      name: "a reference to the whole schema",
+      schema: { type: "object", properties: { parent: { $ref: "#" } } },
+    },
+  ])("takes $name", ({ schema }) => {
+    expect(operationSchemaProblem(schema)).toBeNull();
+  });
+});
