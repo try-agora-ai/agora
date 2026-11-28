@@ -813,6 +813,13 @@
       "when": 1795531195356,
       "tag": "0115_spend_pause",
       "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1795896203538,
+      "tag": "0116_perpetual_garia",
+      "breakpoints": true
     }
   ]
 }

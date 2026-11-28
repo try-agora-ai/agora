@@ -12,7 +12,8 @@ export function canRunAnswerFor(requester: AuthContext, facts: RoomReadFacts): b
 }
 
 /**
- * ADR-0086: Metis belongs only to personal conversations; catalog agents answer only in their Rooms. ADR-0135: no agent
+ * ADR-0086: Metis belongs only to personal conversations; catalog agents answer in their Rooms. ADR-0169: and in a
+ * personal conversation opened with them, where `inRoom` is whether the agent is the conversation's. ADR-0135: no agent
  * answers in a direct message between two people.
  */
 export function canAgentAnswer(
@@ -24,7 +25,7 @@ export function canAgentAnswer(
   },
 ): boolean {
   const byKind: Record<RoomKind, boolean> = {
-    personal: facts.origin === "agora",
+    personal: facts.origin === "agora" || (facts.origin === "workspace" && facts.inRoom),
     room: facts.origin === "workspace" && facts.inRoom,
     direct: false,
   };

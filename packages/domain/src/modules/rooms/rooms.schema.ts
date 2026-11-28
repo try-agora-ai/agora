@@ -76,10 +76,22 @@ export const room = pgTable(
      * the group, in the chat and in its calls; `called_only`: only when called by name or @mention.
      */
     turnTaking: text("turn_taking").notNull().default("natural"),
+    /**
+     * ADR-0169: the catalog agent a personal conversation was opened with, who answers its messages in place of Metis;
+     * `null` for a conversation with Metis and for any other kind.
+     */
+    agentId: uuid("agent_id"),
   },
   (table) => [
     // The target of room_member's composite foreign key: a member row always sits in its Room's workspace.
     unique("room_workspace_id_id_key").on(table.workspaceId, table.id),
+    // ADR-0169: the conversation's agent is of its workspace, and only a personal conversation has one.
+    foreignKey({
+      name: "room_agent_id_fk",
+      columns: [table.workspaceId, table.agentId],
+      foreignColumns: [agent.workspaceId, agent.id],
+    }),
+    check("room_agent_id_check", sql`${table.agentId} is null or ${table.kind} = 'personal'`),
     // One default Room per workspace, also when two transactions try at once.
     uniqueIndex("room_workspace_id_default_key").on(table.workspaceId).where(sql`${table.isDefault}`),
     // #439 (decision 4 of epic #437): the default Room is never archived.

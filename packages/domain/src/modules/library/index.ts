@@ -1,6 +1,17 @@
 export { withAgentLibrary } from "./agent-library.ts";
 export { agentReturns } from "./agent-return.ts";
 export { listAgentSkillChoices } from "./agent-skill-choices.ts";
+export {
+  getTalkAudience,
+  listOwnConversations,
+  listTalkableAgents,
+  mayTalkToAgent,
+  openConversation,
+  type SetTalkAudienceError,
+  setTalkAudience,
+  startConversation,
+  type TalkAudienceView,
+} from "./agent-talk.ts";
 export { listAgentToolChoices } from "./agent-tool-choices.ts";
 export { AGORA_HELP, BUILD_AGENTS_AND_SKILLS } from "./agora-skills.ts";
 export { archiveSkill } from "./archive-skill.ts";

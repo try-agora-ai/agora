@@ -3,8 +3,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { errorFields } from "../../platform/logger.ts";
-import { isAgoraAgent } from "../agents/index.ts";
-import { findLastPersonMessageSeqAfter } from "../rooms/index.ts";
+import { findLastPersonMessageSeqAfter, isPersonalConversation } from "../rooms/index.ts";
 import { logRunCreated, queueRunsIn } from "./queue-runs.ts";
 import { findQueuedRunsOfRoom, findTriggerSeqBefore } from "./runs.repo.ts";
 
@@ -22,7 +21,7 @@ export async function queueNextPersonalRun(
   auth: AuthContext,
   ended: EndedRun,
 ): Promise<void> {
-  if (!(await isAgoraAgent(tx, auth, ended.agentId))) return;
+  if (!(await isPersonalConversation(tx, auth, ended.roomId))) return;
   const answered = await findTriggerSeqBefore(tx, auth, ended.roomId);
   const triggerSeq = await findLastPersonMessageSeqAfter(tx, auth, ended.roomId, answered);
   if (triggerSeq === undefined) return;
@@ -39,7 +38,7 @@ export async function launchQueuedPersonalRun(
   auth: AuthContext,
   ended: EndedRun,
 ): Promise<void> {
-  if (!(await isAgoraAgent(deps.db, auth, ended.agentId))) return;
+  if (!(await isPersonalConversation(deps.db, auth, ended.roomId))) return;
   for (const run of await findQueuedRunsOfRoom(deps.db, auth, ended.roomId)) {
     try {
       await deps.runLauncher.launch({

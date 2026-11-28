@@ -147,6 +147,7 @@ export {
   listCallUtterances,
   listEvents,
   listMembers as listActiveRoomMembers,
+  isPersonalConversation,
   listMessageAuthorsUpTo,
   listMessagesBetween,
   listMessagesUpTo,
