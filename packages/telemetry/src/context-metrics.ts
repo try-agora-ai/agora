@@ -20,8 +20,9 @@ export function recordContextCut(model: string): void {
 }
 
 /**
- * #1403 (ADR-0167): how many deferred tools a run loaded, by the model's id, recorded once when a run that had deferred
- * tools ends (a pause and its resume are one run), none loaded included. Never the tools' names, the workspace, the
+ * #1403 (ADR-0167): how many deferred tools a run loaded, by the model's id, recorded when an attempt of generation that
+ * had deferred tools ends without a pause (a pause and its resume add up), none loaded included. A retried attempt is
+ * recorded again, and a run stopped while it waits for an approval is not. Never the tools' names, the workspace, the
  * Room nor the run.
  */
 export function recordToolsLoaded(model: string, count: number): void {

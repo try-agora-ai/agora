@@ -30,7 +30,7 @@ function tracedTool(tool: AgentTool): AgentTool {
  * The agent runtime with its reply in the span of the call to the model (#173): the model, the tokens, the cost and
  * the duration, in the trace of the run's activity. A reply sums every call to the model it made, as its usage does.
  * #250: and each call of one of its tools in a span of its own, with the tool and how many results it gave. #315: and
- * the tokens of the section of the run's context. #1403: and how many deferred tools the Run loaded, when it had any.
+ * the tokens of the section of the run's context. #1403: and how many deferred tools it loaded, when it had any.
  */
 export function tracedAgentRuntime(
   runtime: AgentRuntime,
@@ -49,8 +49,9 @@ export function tracedAgentRuntime(
       // a Run that began on a model since retired (#1309), goes to OpenAI directly.
       const catalog = catalogModel(input.model);
       const throughGateway = !subscription && routing.gateway && catalog !== undefined;
-      // #1403 (ADR-0167): one measure per Run that could load, none loaded included, taken when it ends; a pause is not
-      // its end, and the resume starts from what the paused transcript loaded. A Run without deferred tools says nothing.
+      // #1403 (ADR-0167), the orchestrator's decision on the issue: one measure per attempt of generation that ends without
+      // a pause, none loaded included; the resume starts from what the paused transcript loaded. So a retried attempt
+      // measures again, and a Run stopped while it waits for an approval is not measured. No deferred tools, no measure.
       const mayLoad = input.tools?.some((tool) => tool.deferred) === true;
       let loaded = input.resume?.transcript.loaded?.length ?? 0;
       const measure = () => {
