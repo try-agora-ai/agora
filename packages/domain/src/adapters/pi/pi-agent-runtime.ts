@@ -393,7 +393,12 @@ function promptOf(
  * the model an error result with a fixed text: the error's message may quote what the tool read, and the reply goes on
  * without it.
  */
-function piToolOf(tool: AgentTool, fallback: AbortSignal, onPaused: (toolCallId: string) => void): PiTool {
+function piToolOf(
+  tool: AgentTool,
+  fallback: AbortSignal,
+  onPaused: (toolCallId: string) => void,
+  onLoad: (names: string[]) => void,
+): PiTool {
   const run = async (toolCallId: string, params: unknown, signal: AbortSignal | undefined) => {
     const given = typeof params === "object" && params !== null ? params : {};
     try {
@@ -407,6 +412,8 @@ function piToolOf(tool: AgentTool, fallback: AbortSignal, onPaused: (toolCallId:
             );
       // #386: a write that asked for an approval: the reply pauses on this call once its batch ends.
       if ("inputSchema" in tool && tool.write && output.outcome === "needs_approval") onPaused(toolCallId);
+      // #1403 (ADR-0167): the deferred tools this result loads, declared from the next call on.
+      if (output.load !== undefined && output.load.length > 0) onLoad(output.load);
       return { content: [{ type: "text" as const, text: output.content }], details: undefined };
     } catch {
       return { content: [{ type: "text" as const, text: "The tool failed." }], details: undefined, isError: true };
@@ -525,6 +532,30 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
       const writes = new Set(
         (input.tools ?? []).flatMap((tool) => ("inputSchema" in tool && tool.write ? [tool.name] : [])),
       );
+      // #1403 (ADR-0167): the deferred tools, declared only once a result loads them, and only by adding: what is
+      // loaded stays for the rest of the Run, so the provider's cached prefix survives. A resume declares from its first
+      // call what was loaded before the pause; `toLoad` holds what the last step loaded, until the next call.
+      const deferred = new Map((input.tools ?? []).flatMap((tool) => (tool.deferred ? [[tool.name, tool]] : [])));
+      const loaded = [...new Set(input.resume?.transcript.loaded ?? [])].filter((name) => deferred.has(name));
+      const toLoad = new Set<string>();
+      const piTool = (tool: AgentTool) =>
+        piToolOf(
+          tool,
+          input.signal,
+          (toolCallId) => {
+            pausedCallId = toolCallId;
+          },
+          (names) => {
+            for (const name of names) if (deferred.has(name) && !loaded.includes(name)) toLoad.add(name);
+          },
+        );
+      const takeLoaded = (): string[] => {
+        const names = [...toLoad];
+        toLoad.clear();
+        loaded.push(...names);
+        if (names.length > 0) input.onToolsLoaded?.(names.length);
+        return names;
+      };
       // ADR-0036: pi runs a call's tools before its finishTurn, so a call that asks for tools is counted as its first
       // tool is prepared, and the run's answer decides whether any of them runs; finishTurn does not count it again.
       const heard = new Map<AssistantMessage, boolean>();
@@ -585,11 +616,7 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
           // the nearest level it can (pi's Anthropic client would send thinking to any model it is asked to).
           thinkingLevel: clampThinkingLevel(model, input.reasoningLevel ?? "off"),
           tools: [
-            ...(input.tools ?? []).map((tool) =>
-              piToolOf(tool, input.signal, (toolCallId) => {
-                pausedCallId = toolCallId;
-              }),
-            ),
+            ...(input.tools ?? []).filter((tool) => !tool.deferred || loaded.includes(tool.name)).map(piTool),
             ...(adapting
               ? [
                   cannotFollowTool((text) => {
@@ -661,6 +688,18 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
         getApiKey: () => (subscription ? undefined : (gateway?.apiKey ?? options.apiKey)),
         // ADR-0122: every steer read at a step goes to the model before its next call, not one per call.
         steeringMode: "all",
+        // #1403 (ADR-0167): before the next call, the tools the last step loaded join the executable set; pi declares
+        // the difference in the transcript, and pi-ai sends it in each provider's way (OpenAI's `additional_tools`,
+        // Anthropic's `tool_addition`, the whole list where the provider has neither).
+        prepareNextTurnWithContext: ({ context }) => {
+          const names = takeLoaded();
+          if (names.length === 0) return undefined;
+          const added = names.flatMap((name) => {
+            const tool = deferred.get(name);
+            return tool === undefined ? [] : [piTool(tool)];
+          });
+          return { context: { ...context, tools: [...(context.tools ?? []), ...added] } };
+        },
         beforeToolCall: async ({ assistantMessage, toolCall, args }) => {
           if (!hear(assistantMessage)) return { block: true, reason: "The run reached its limit.", terminate: true };
           // #1113 (ADR-0136): once a call of the batch answered the reason, the batch's other calls do not run.
@@ -785,6 +824,8 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
         }));
       if (pausedCallId !== undefined) {
         const messages = agent.state.messages.filter((message) => message.role !== "system");
+        // #1403: what the paused step loaded counts as loaded: the reply that goes on is its next call.
+        takeLoaded();
         return {
           kind: "paused",
           usage,
@@ -793,6 +834,7 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
             pausedCallId,
             ...(contextSuffixIndex !== undefined && { contextSuffixIndex }),
             ...(kept.length > 0 && { kept }),
+            ...(loaded.length > 0 && { loaded }),
           },
         };
       }
