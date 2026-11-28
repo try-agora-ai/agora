@@ -101,9 +101,9 @@ it("counts the replies that sent a cut conversation, by model, and keeps the mod
   expect([runtime.contextWindow("gpt-5"), runtime.contextWindow("unknown")]).toEqual([400_000, undefined]);
 });
 
-// fails if: a Run paused for an approval and resumed is measured twice, or without what it loaded before the pause, or
+// fails if: a pause is measured, the resume is measured without what was loaded before the pause, or
 // a Run without deferred tools enters the distribution (#1403, ADR-0167)
-it("measures once per Run how many deferred tools it loaded, a pause and its resume included, by model", async () => {
+it("measures once per generation that ends without a pause, adding what was loaded before the pause, by model", async () => {
   const counted = recordMetricsInMemory();
   const usage = {
     inputTokens: 0,
