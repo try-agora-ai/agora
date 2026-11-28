@@ -1,4 +1,5 @@
-import { pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { check, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { workspace } from "../identity/index.ts";
 
 /**
@@ -23,7 +24,56 @@ export const workspaceOnboarding = pgTable(
     /** When the Owner left the optional invite step, with or without inviting. */
     inviteStepDoneAt: timestamp("invite_step_done_at", { withTimezone: true }),
     checklistDismissedAt: timestamp("checklist_dismissed_at", { withTimezone: true }),
+    /** #1414 (ADR-0174): when the first value was signalled: the first Run a person asked for that was answered. */
+    firstValueAt: timestamp("first_value_at", { withTimezone: true }),
+    /** #1414 (ADR-0174): when the workspace was signalled activated, once (`isActivated`). */
+    activatedAt: timestamp("activated_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [unique("workspace_onboarding_workspace_id_key").on(table.workspaceId)],
+);
+
+/** #1414 (ADR-0174): the lifecycle emails to a workspace's Owners; the closed list `lifecycle_email_kind_check` repeats. */
+export const LIFECYCLE_EMAIL_KINDS = [
+  "welcome",
+  "first_task_nudge",
+  "invite_nudge",
+  "trial_ending_5_days",
+  "trial_ending_1_day",
+  "trial_ended",
+] as const;
+export type LifecycleEmailKind = (typeof LIFECYCLE_EMAIL_KINDS)[number];
+
+/** What came of a lifecycle email: sent to every Owner, not sent (no provider), or failed for one Owner at least. */
+export const LIFECYCLE_EMAIL_OUTCOMES = ["sent", "not_sent", "failed"] as const;
+export type LifecycleEmailOutcome = (typeof LIFECYCLE_EMAIL_OUTCOMES)[number];
+
+/**
+ * #1414 (ADR-0174): each lifecycle email a workspace got, once per kind. The sweep writes the row before it sends, with
+ * `ON CONFLICT DO NOTHING`: only the sweep that wrote it sends, so two sweeps at once send one email. Never the address
+ * nor the text.
+ */
+export const lifecycleEmail = pgTable(
+  "lifecycle_email",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<LifecycleEmailKind>().notNull(),
+    /** `null` while the sweep that wrote it is sending. */
+    outcome: text("outcome").$type<LifecycleEmailOutcome>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("lifecycle_email_workspace_id_kind_key").on(table.workspaceId, table.kind),
+    check(
+      "lifecycle_email_kind_check",
+      sql`${table.kind} in ('welcome', 'first_task_nudge', 'invite_nudge', 'trial_ending_5_days', 'trial_ending_1_day', 'trial_ended')`,
+    ),
+    check(
+      "lifecycle_email_outcome_check",
+      sql`${table.outcome} is null or ${table.outcome} in ('sent', 'not_sent', 'failed')`,
+    ),
+  ],
 );
