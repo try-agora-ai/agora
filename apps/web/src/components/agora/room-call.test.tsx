@@ -222,6 +222,21 @@ it("says why the person could not join", async () => {
   screen.getByRole("button", { name: "Join call" });
 });
 
+// fails if: the tab the server replaced stays in the call, leaves with no word of the other tab, or joins again on its own
+it("says this tab left because the call was joined from another tab, and does not rejoin", async () => {
+  const { call } = openRoom(
+    { [ACTIVE]: always(WITH_SCOUT("in_call")), [JOIN_URL]: always({ status: 200, body: JOIN }) },
+    { admin: false, events: [started(1, BRUNO)] },
+  );
+  fireEvent.click(await within(await header()).findByRole("button", { name: "Join call" }));
+  await waitFor(() => expect(call.open()).toBe(1));
+  act(() => call.gone("moved"));
+  expect(screen.getByRole("alert")).toHaveTextContent("You joined this call from another tab.");
+  expect(call.open()).toBe(0);
+  expect(within(await header()).getByRole("button", { name: "Join call" })).toBeVisible();
+  expect(call.open()).toBe(0);
+});
+
 // fails if: a failure of the media server to take the person in leaves them shown in the call
 it("says the audio could not connect, and lets the person try again", async () => {
   const { call } = openRoom(

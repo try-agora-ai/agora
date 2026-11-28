@@ -48,6 +48,6 @@ export function fakeCallAudio() {
     session: () => session,
     update,
     /** The media server lets the person go, or fails to take them in. */
-    gone: (reason: "left" | "failed") => onGone?.(reason),
+    gone: (reason: "left" | "failed" | "moved") => onGone?.(reason),
   };
 }

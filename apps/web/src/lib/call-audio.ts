@@ -30,8 +30,11 @@ export type CallAudioSession = {
 export type CallAudioProps = {
   url: string;
   token: string;
-  /** The media server let the person go (`left`: the call's channel closed) or could not take them in (`failed`). */
-  onGone: (reason: "left" | "failed") => void;
+  /**
+   * The media server let the person go (`left`: the call's channel closed), could not take them in (`failed`), or
+   * replaced this tab (`moved`: the same person joined the call from another tab).
+   */
+  onGone: (reason: "left" | "failed" | "moved") => void;
   children: (session: CallAudioSession) => ReactNode;
 };
 
