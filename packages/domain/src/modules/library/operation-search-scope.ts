@@ -14,7 +14,7 @@ import { listRoomTools, type RoomTool } from "./room-tools.ts";
 import { listToolOperationRecords, listToolRecords } from "./tools.repo.ts";
 
 /** #1404: an operation of a Tool of the agent version that the run cannot call in the Room now, and why. */
-export type UnavailableRoomOperation = {
+type UnavailableRoomOperation = {
   toolName: string;
   prefix: string;
   operation: string;

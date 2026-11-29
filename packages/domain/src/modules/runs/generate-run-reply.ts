@@ -266,11 +266,13 @@ async function generate(
   const definitionTokens = () =>
     tokensOf(
       JSON.stringify(
-        tools.filter((tool) => !tool.deferred).map((tool) => ({
-          name: tool.name,
-          description: tool.description,
-          parameters: "inputSchema" in tool ? tool.inputSchema : tool.parameters,
-        })),
+        tools
+          .filter((tool) => !tool.deferred)
+          .map((tool) => ({
+            name: tool.name,
+            description: tool.description,
+            parameters: "inputSchema" in tool ? tool.inputSchema : tool.parameters,
+          })),
       ),
     );
   const reservedTokens = () =>
