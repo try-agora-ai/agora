@@ -198,6 +198,32 @@ describe("tools loaded in the middle of a Run", () => {
 
   // fails if: a resume after an approval forgets what was loaded before the pause (the model calls a tool it no longer
   // has), declares it twice, or the transcript does not keep the names through JSON (Temporal's history)
+  // #1404 (ADR-0167): fails if a second pause forgets a name loaded before the first one whose tool left meanwhile, so
+  // a later resume could load past the Run's limit
+  it("a second pause keeps every name loaded in the Run, one the tools no longer have included", async () => {
+    const { runtime, fake } = await directRuntime();
+    fake.willAnswer(
+      { kind: "tool_call", name: "find_operations", args: { query: "issues" }, usage: { input: 100, output: 10 } },
+      { kind: "tool_call", name: CREATE_ISSUE, args: { team: "ENG" }, usage: { input: 200, output: 10 } },
+      { kind: "tool_call", name: CREATE_ISSUE, args: { team: "OPS" }, usage: { input: 300, output: 10 } },
+    );
+    const received: Array<{ name: string; args: Record<string, unknown> }> = [];
+    const tools = toolsOfRun(received, [CREATE_ISSUE, LIST_ISSUES]);
+    const first = await runtime.reply({ ...input("gpt-6-luna"), tools });
+    if (first.kind !== "paused") throw new Error("the reply did not pause");
+
+    const second = await runtime.reply({
+      ...input("gpt-6-luna"),
+      tools: tools.filter((tool) => tool.name !== LIST_ISSUES),
+      resume: { transcript: JSON.parse(JSON.stringify(first.transcript)), result: "ENG-2 was created." },
+    });
+
+    if (second.kind !== "paused") throw new Error("the resumed reply did not pause");
+    expect(second.transcript.loaded).toEqual([CREATE_ISSUE, LIST_ISSUES]);
+    const declared = [...topToolsOf(fake.requests[2]?.body), ...additionalToolsOf(fake.requests[2]?.body)];
+    expect(declared).not.toContain(LIST_ISSUES);
+  });
+
   it("a resume after an approval keeps the tools loaded before the pause, declared from its first call", async () => {
     const { runtime, fake } = await directRuntime();
     fake.willAnswer(

@@ -537,7 +537,8 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
       // loaded stays for the rest of the Run, so the provider's cached prefix survives. A resume declares from its first
       // call what was loaded before the pause; `toLoad` holds what the last step loaded, until the next call.
       const deferred = new Map((input.tools ?? []).flatMap((tool) => (tool.deferred ? [[tool.name, tool]] : [])));
-      const loaded = [...new Set(input.resume?.transcript.loaded ?? [])].filter((name) => deferred.has(name));
+      const loadedBefore = [...new Set(input.resume?.transcript.loaded ?? [])];
+      const loaded = loadedBefore.filter((name) => deferred.has(name));
       const toLoad = new Set<string>();
       const piTool = (tool: AgentTool) =>
         piToolOf(
@@ -849,6 +850,9 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
         const messages = agent.state.messages.filter((message) => message.role !== "system");
         // #1403: what the paused step loaded counts as loaded: the reply that goes on is its next call.
         takeLoaded();
+        // #1404 (ADR-0167): the transcript keeps every name loaded in the Run, those the current tools no longer have
+        // included, so a later resume still counts them in the Run's limit; only the declared set is filtered.
+        const everLoaded = [...new Set([...loadedBefore, ...loaded])];
         return {
           kind: "paused",
           usage,
@@ -857,7 +861,7 @@ export function createPiAgentRuntime(options: PiAgentRuntimeOptions): AgentRunti
             pausedCallId,
             ...(contextSuffixIndex !== undefined && { contextSuffixIndex }),
             ...(kept.length > 0 && { kept }),
-            ...(loaded.length > 0 && { loaded }),
+            ...(everLoaded.length > 0 && { loaded: everLoaded }),
           },
         };
       }
