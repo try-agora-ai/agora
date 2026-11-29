@@ -244,6 +244,7 @@ export {
   replaceToolToken,
   requestAccess,
   requestAgentAccess,
+  requestToolForAgent,
   restoreSkill,
   retireRoomCollections,
   retireTool,
