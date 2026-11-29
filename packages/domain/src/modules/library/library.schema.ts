@@ -475,10 +475,9 @@ export const tool = pgTable(
   (table) => [
     // The target of the composite foreign key of the operations.
     unique("tool_workspace_id_id_key").on(table.workspaceId, table.id),
-    // #1401: two active Tools of a workspace never share a prefix; a retired one's may be taken again.
-    uniqueIndex("tool_workspace_id_prefix_active_key")
-      .on(table.workspaceId, table.prefix)
-      .where(sql`${table.status} = 'active'`),
+    // #1401 (ADR-0166): no two Tools of a workspace share a prefix, a retired one's included: an old name in a transcript,
+    // a memory or a resumed run never reaches another account.
+    unique("tool_workspace_id_prefix_key").on(table.workspaceId, table.prefix),
     // One Tool per Connection: the Connection is created with it and retired with it.
     unique("tool_connection_id_key").on(table.connectionId),
     foreignKey({

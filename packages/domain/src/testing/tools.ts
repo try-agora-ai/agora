@@ -18,9 +18,9 @@ import type { FakeLinearMcpServer } from "./fake-linear-mcp-server.ts";
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 
-/** #384: the real client of the Tools, allowed to reach the fake Linear on this machine over plain HTTP. */
-export const toolServerFor = (linear: FakeLinearMcpServer): ToolServer =>
-  createMcpToolServer({ allowedHosts: [linear.host] });
+/** #384: the real client of the Tools, allowed to reach the fake Linears on this machine over plain HTTP. */
+export const toolServerFor = (...linears: FakeLinearMcpServer[]): ToolServer =>
+  createMcpToolServer({ allowedHosts: linears.map((linear) => linear.host) });
 
 /**
  * #384: a Tool of `owner`'s workspace bound to the fake Linear with `token`, its audience the workspace or the

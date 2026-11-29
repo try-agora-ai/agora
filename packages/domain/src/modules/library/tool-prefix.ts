@@ -1,13 +1,13 @@
 import { catalogIdOf } from "./tool-catalog.ts";
 
 // #1401 (ADR-0166): a Tool's prefix, `<service>_<alias>`, names its actions as `<prefix>__<operation>`. Chosen once, when
-// the Tool is created, unique among the workspace's active Tools, and never changed: an old name keeps its owner.
+// the Tool is created, unique in the workspace (a retired Tool keeps its own), and never changed: an old name keeps its
+// owner.
 
 /** The longest prefix, so an action's name (`<prefix>__<operation>`, up to 64) keeps the operation. */
 const TOOL_PREFIX_MAX = 24;
 /** The service part of a suggestion, so the account still fits. */
 const SERVICE_MAX = 12;
-
 
 /** Mail services whose domain says nothing of the account: their address is named by its local part. */
 const MAIL_SERVICES = new Set([
@@ -51,7 +51,7 @@ export function suggestToolPrefix(tool: { name: string; serverUrl: string; accou
   return trimmed(base, TOOL_PREFIX_MAX);
 }
 
-/** `wanted`, or `wanted_2`, `wanted_3`… cut to fit, the first that no active Tool of the workspace has in `taken`. */
+/** `wanted`, or `wanted_2`, `wanted_3`… cut to fit, the first that no Tool of the workspace has in `taken`. */
 export function freeToolPrefix(wanted: string, taken: ReadonlySet<string>): string {
   for (let n = 1; ; n++) {
     const suffix = n === 1 ? "" : `_${n}`;

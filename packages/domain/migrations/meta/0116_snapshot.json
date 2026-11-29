@@ -1,5 +1,5 @@
 {
-  "id": "ad6cc9f1-862e-4d5f-ac4d-c6b5a61ec8da",
+  "id": "fbf0ede2-baaf-49f5-8d61-b8b5291e559a",
   "prevId": "af89a4e3-9d7e-4770-9331-4184926e3ae9",
   "version": "7",
   "dialect": "postgresql",
@@ -6417,28 +6417,6 @@
         }
       },
       "indexes": {
-        "tool_workspace_id_prefix_active_key": {
-          "name": "tool_workspace_id_prefix_active_key",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "prefix",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"tool\".\"status\" = 'active'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "tool_workspace_id_idx": {
           "name": "tool_workspace_id_idx",
           "columns": [
@@ -6511,6 +6489,14 @@
           "columns": [
             "workspace_id",
             "id"
+          ]
+        },
+        "tool_workspace_id_prefix_key": {
+          "name": "tool_workspace_id_prefix_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "workspace_id",
+            "prefix"
           ]
         },
         "tool_connection_id_key": {

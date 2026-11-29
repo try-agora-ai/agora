@@ -1,8 +1,9 @@
 ALTER TABLE "tool" ADD COLUMN "prefix" text;--> statement-breakpoint
-CREATE UNIQUE INDEX "tool_workspace_id_prefix_active_key" ON "tool" USING btree ("workspace_id","prefix") WHERE "tool"."status" = 'active';--> statement-breakpoint
+ALTER TABLE "tool" ADD CONSTRAINT "tool_workspace_id_prefix_key" UNIQUE("workspace_id","prefix");
+--> statement-breakpoint
 -- #1401 (ADR-0166): each Tool that exists gets a prefix derived as `suggestToolPrefix` does (tool-prefix.ts), with the
--- catalog's id of its server or its name, then the organisation of its account, numbered _2, _3… among the active
--- Tools of its workspace, the oldest first. Accents become `_` here, unlike the code: a derived prefix, never compared.
+-- catalog's id of its server or its name, then the organisation of its account, numbered _2, _3… among all the
+-- Tools of its workspace, retired ones included (their prefix stays reserved), the oldest first. Accents become `_` here, unlike the code: a derived prefix, never compared.
 DO $$
 DECLARE
 	t record;
@@ -13,7 +14,7 @@ DECLARE
 	n int;
 BEGIN
 	FOR t IN
-		SELECT tool.id, tool.workspace_id, tool.name, tool.server_url, tool.status, connection.account_name
+		SELECT tool.id, tool.workspace_id, tool.name, tool.server_url, connection.account_name
 		FROM tool
 		JOIN connection ON connection.workspace_id = tool.workspace_id AND connection.id = tool.connection_id
 		ORDER BY tool.workspace_id, tool.created_at, tool.id
@@ -47,10 +48,7 @@ BEGIN
 		END;
 		candidate := base;
 		n := 1;
-		WHILE t.status = 'active' AND EXISTS (
-			SELECT 1 FROM tool other
-			WHERE other.workspace_id = t.workspace_id AND other.status = 'active' AND other.prefix = candidate
-		) LOOP
+		WHILE EXISTS (SELECT 1 FROM tool other WHERE other.workspace_id = t.workspace_id AND other.prefix = candidate) LOOP
 			n := n + 1;
 			candidate := rtrim(left(base, 24 - length('_' || n)), '_') || '_' || n;
 		END LOOP;

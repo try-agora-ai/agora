@@ -565,3 +565,21 @@ it.each([
   expect(within(card).queryByRole("button", { name: "Decline" }) !== null).toBe(decides);
   expect(within(card).queryByText(/only they approve or decline it/) !== null).toBe(!decides);
 });
+
+// fails if (#1401): a write with a person's own account names on the card another account than the one that acts,
+// such as the Owner's that connected the personal Tool
+it.each([
+  { name: "another member's", owner: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3b5", label: "as someone's own account" },
+  { name: "the viewer's own", owner: ANA.id, label: "as your own account" },
+])("a write with $name account names that account on the card", async ({ owner, label }) => {
+  const own = {
+    ...requested,
+    payload: { ...requested.payload, accountOwner: owner, toolAccountName: "owner-of-the-tool@acme.com" },
+  };
+  setup({ routes: { [`/api/rooms/${ROOM}/events`]: { status: 200, body: { events: [own], lastSeq: 1 } } } });
+  await screen.findByText("create_issue");
+  const card = screen.getByRole("article", { name: "Atlas approval request" });
+
+  expect(within(card).getByText(label)).toBeVisible();
+  expect(within(card).queryByText("as owner-of-the-tool@acme.com")).toBeNull();
+});

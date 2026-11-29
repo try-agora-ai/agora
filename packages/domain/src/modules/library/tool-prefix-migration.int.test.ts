@@ -48,9 +48,9 @@ async function workspaceOf(client: pg.Client, slug: string) {
   };
 }
 
-// fails if: a Tool that exists before #1401 is left without a prefix, two active ones of a workspace share one, the
-// numbering crosses workspaces or counts a retired Tool, or the derivation differs from the code's suggestion
-it("the migration gives each existing Tool a derived prefix, numbered among the active ones of its workspace", async () => {
+// fails if: a Tool that exists before #1401 is left without a prefix, two of a workspace share one (a retired one
+// included), the numbering crosses workspaces, or the derivation differs from the code's suggestion
+it("the migration gives each existing Tool a derived prefix, numbered among the Tools of its workspace", async () => {
   const databaseUrl = await createScratchDatabase();
   const source = fileURLToPath(new URL("../../../migrations/", import.meta.url));
   const old = mkdtempSync(join(tmpdir(), "agora-tool-prefix-legacy-"));
@@ -77,8 +77,8 @@ it("the migration gives each existing Tool a derived prefix, numbered among the 
     const prefixes = new Map(rows.map((row) => [row.id, row.prefix]));
     expect([retired, first, second, oauth, gmail, theirs].map((id) => prefixes.get(id))).toEqual([
       "linear_acme",
-      "linear_acme",
       "linear_acme_2",
+      "linear_acme_3",
       "linear",
       "notion_ana_lima",
       "linear_acme",

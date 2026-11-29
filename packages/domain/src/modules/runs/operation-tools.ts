@@ -1,10 +1,11 @@
+import { createHash } from "node:crypto";
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { AgentTool, AgentToolOutput, ToolCallOutcome } from "../../ports/agent-runtime.ts";
 import { markToolNeedsReconnecting, type RoomTool, readRoomSearchScope } from "../library/index.ts";
 import { recordToolCall } from "./record-tool-call.ts";
-import { quoted, SEARCH_LIBRARY } from "./search-tool.ts";
+import { quoted } from "./search-tool.ts";
 import type { RunToolsInput, ToolGatewayDeps } from "./tool-gateway.ts";
 
 // #384: the operations of the Tools the agent version was given that apply in the Room (ADR-0064), as tools of the
@@ -63,6 +64,20 @@ const RESULT_CUT = "[The result was cut at 16 KB.]";
 /** A tool's name as the providers take it: letters, digits, `_` and `-`, up to 64. */
 const NAME_MAX = 64;
 const nameSafe = (text: string) => text.replace(/[^A-Za-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "");
+/** The room an operation has in a name after the longest prefix (24) and `__`. */
+const OPERATION_MAX = NAME_MAX - 24 - 2;
+
+/**
+ * #1401 (ADR-0166): an operation as the end of an action's name, by its own name only: as the server gives it when it
+ * fits and is safe, otherwise made safe, cut, and ended by 6 hex of a hash of the server's name, so two operations
+ * that would read the same never do, and each keeps its alias whatever else the Tool offers.
+ */
+function operationAlias(operation: string): string {
+  const safe = nameSafe(operation) || "operation";
+  if (safe === operation && safe.length <= OPERATION_MAX) return safe;
+  const hash = createHash("sha256").update(operation).digest("hex").slice(0, 6);
+  return `${safe.slice(0, OPERATION_MAX - 7).replace(/_+$/, "")}_${hash}`;
+}
 
 /** `text` cut to its first `max` bytes in UTF-8, never in the middle of a character, and whether it was cut. */
 function cutToBytes(text: string, max: number): { text: string; cut: boolean } {
@@ -98,8 +113,9 @@ export function labelled(
 }
 
 /**
- * Each operation of `tools` as a tool of the run, named `<prefix>__<operation>` (#1401, ADR-0166), each name once. A
- * name over 64 cuts the prefix, never the operation, unless the operation alone does not fit.
+ * Each operation of `tools` as a tool of the run, named `<prefix>__<operation alias>` (#1401, ADR-0166): unique by
+ * construction, since a prefix has no `__` and is the workspace's only, and stable, since nothing in it depends on
+ * the other Tools or their order.
  */
 export function operationTools(
   deps: Pick<Deps, "db" | "logger" | "clock"> & ToolGatewayDeps,
@@ -108,24 +124,19 @@ export function operationTools(
   agentToolIds: string[],
   tools: RoomTool[],
 ): AgentTool[] {
-  const taken = new Set<string>([SEARCH_LIBRARY]);
-  const uniqueName = (base: string) => {
-    for (let n = 1; ; n++) {
-      const suffix = n === 1 ? "" : `_${n}`;
-      const name = `${base.slice(0, NAME_MAX - suffix.length)}${suffix}`;
-      if (!taken.has(name)) {
-        taken.add(name);
-        return name;
-      }
-    }
-  };
-  return tools.flatMap((tool) =>
-    tool.operations.map((operation) => {
-      const action = (nameSafe(operation.name) || "operation").slice(0, NAME_MAX - 3);
-      const name = uniqueName(`${tool.prefix.slice(0, NAME_MAX - 2 - action.length)}__${action}`);
+  const prefixes = new Set<string>();
+  return tools.flatMap((tool) => {
+    // Only a Tool an API from before the prefix created during the deploy, read with the suggestion, can clash: it is
+    // told apart by its own id, never by the order.
+    const prefix = prefixes.has(tool.prefix)
+      ? `${tool.prefix.slice(0, 17)}_${createHash("sha256").update(tool.id).digest("hex").slice(0, 6)}`
+      : tool.prefix;
+    prefixes.add(prefix);
+    return tool.operations.map((operation) => {
+      const name = `${prefix}__${operationAlias(operation.name)}`;
       return operationTool(deps, auth, input, agentToolIds, { tool, operation: operation.name, name });
-    }),
-  );
+    });
+  });
 }
 
 /**

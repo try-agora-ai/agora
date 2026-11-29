@@ -474,7 +474,8 @@ it("two Linear Tools give actions named and described by their own accounts", as
 
   await generate(deps, runtime, owner, runId);
 
-  expect(runtime.toolsOffered).toEqual([
+  // Both Tools are created in the same instant of the test's clock, so their order is not the question here.
+  expect(runtime.toolsOffered.map((names) => [...names].sort())).toEqual([
     [
       "linear_acme__create_issue",
       "linear_acme__get_issue",
@@ -497,26 +498,32 @@ it("two Linear Tools give actions named and described by their own accounts", as
   expect(prompt).toContain("- linear_parygon: Linear, account bot@parygon.test, shared");
 });
 
-// fails if (P8): retiring a Tool renames the actions of another Tool of the same service, so an old name changes owner
-it("retiring the first of two Linear Tools does not rename the actions of the other", async () => {
+// fails if (P8): retiring a Tool renames the actions of another Tool of the same service, or gives its prefix to a
+// Tool created after, so an old name in a transcript, a memory or a resumed run changes account
+it("retiring the first of two Linear Tools renames nothing, and a Tool created after never takes its prefix", async () => {
   const { deps, linear } = await withLinear();
-  let first = "";
+  let [first, second] = ["", ""];
   const { owner, roomId, agentId, runId } = await runWithTools(deps, async (auth) => {
     first = await workspaceLinear(deps, auth, linear);
-    return [first, await workspaceLinear(deps, auth, linear)];
+    second = await workspaceLinear(deps, auth, linear);
+    return [first, second];
   });
   const runtime = new FakeAgentRuntime().willReply("Open.").willReply("Open.");
 
   await generate(deps, runtime, owner, runId);
   const retired = await retireTool(deps, owner, { toolId: first });
   if (!retired.ok) throw new Error(retired.error.code);
+  const third = await workspaceLinear(deps, owner, linear);
+  await giveAtlasTools(deps, owner, agentId, [second, third]);
   await generate(deps, runtime, owner, await runOf(deps, owner, roomId, agentId));
 
-  expect(runtime.toolsOffered[1]).toEqual([
+  expect(runtime.toolsOffered[1]?.filter((name) => name.includes("__")).sort()).toEqual([
     "linear_acme_2__create_issue",
     "linear_acme_2__get_issue",
     "linear_acme_2__list_issues",
-    "wait_for_run",
+    "linear_acme_3__create_issue",
+    "linear_acme_3__get_issue",
+    "linear_acme_3__list_issues",
   ]);
 });
 
@@ -551,4 +558,45 @@ it("two workspaces each name their own Linear Tool with the same prefix", async 
   await generate(deps, runtime, owner, runId);
 
   expect(runtime.toolsOffered).toEqual([[...LINEAR_OPERATIONS, "wait_for_run"]]);
+});
+
+// fails if: an operation of up to 128 characters (the contract's) is cut out of the 64 of a name or loses its own
+// ending, two operations that read the same once cut or made safe share a name, or a name depends on the others
+it("operations too long or unsafe for a name get stable aliases of their own, never by order", async () => {
+  const toolServer = new FakeToolServer();
+  const url = "https://mcp.linear.test/mcp";
+  const operation = (name: string) => ({
+    name,
+    description: null,
+    inputSchema: { type: "object" },
+    readOnlyHint: true,
+  });
+  toolServer.serve(url, TOKEN, [
+    operation(`create_${"x".repeat(121)}`),
+    operation(`create_${"x".repeat(120)}y`),
+    operation("get.issue"),
+    operation("get_issue"),
+  ]);
+  const deps = makeTestDeps({ toolServer });
+  const { owner, runId } = await runWithTools(deps, async (auth) => {
+    const created = await createTool(deps, auth, {
+      name: "Linear",
+      serverUrl: url,
+      token: TOKEN,
+      accountName: "agora-bot@acme.test",
+      audienceCollectionId: null,
+    });
+    if (!created.ok) throw new Error(created.error.code);
+    return [created.value.id];
+  });
+  const runtime = new FakeAgentRuntime().willReply("Nothing.");
+
+  await generate(deps, runtime, owner, runId);
+
+  expect(runtime.toolsOffered[0]?.filter((name) => name.includes("__")).sort()).toEqual([
+    `linear_acme__create_${"x".repeat(24)}_c9748a`,
+    `linear_acme__create_${"x".repeat(24)}_e971e0`,
+    "linear_acme__get_issue",
+    "linear_acme__get_issue_e799ff",
+  ]);
 });

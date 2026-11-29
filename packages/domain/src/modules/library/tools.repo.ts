@@ -234,11 +234,9 @@ export async function insertTool(
     prefix?: string;
   },
 ): Promise<void> {
-  // #1401 (ADR-0166): the caller holds the workspace row (ADR-0026), so two Tools created at once take turns here.
-  const taken = await tx
-    .select({ prefix: tool.prefix })
-    .from(tool)
-    .where(and(inWorkspace(tool.workspaceId, auth), isActiveTool));
+  // #1401 (ADR-0166): the caller holds the workspace row (ADR-0026), so two Tools created at once take turns here. A
+  // retired Tool's prefix stays taken: an old name never reaches another account.
+  const taken = await tx.select({ prefix: tool.prefix }).from(tool).where(inWorkspace(tool.workspaceId, auth));
   const prefix = freeToolPrefix(
     row.prefix ?? suggestToolPrefix(row),
     new Set(taken.flatMap((each) => (each.prefix === null ? [] : [each.prefix]))),

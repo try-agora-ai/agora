@@ -10,7 +10,7 @@ const AccountName = z.string().trim().min(1).max(255);
 
 /**
  * #1401 (ADR-0166): the prefix of a Tool's actions, `<service>_<alias>`, as the Owner gives it at creation: lowercase
- * words joined by one `_`, up to 24. A prefix another active Tool has takes the next number; it never changes after.
+ * words joined by one `_`, up to 24. A prefix another Tool of the workspace has, a retired one included, takes the next number; it never changes after.
  */
 const ToolPrefix = z
   .string()
