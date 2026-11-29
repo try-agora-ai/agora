@@ -6,7 +6,7 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import type { AgentRuntime, AgentTranscript, AgentUsage, BillingPath } from "../../ports/agent-runtime.ts";
 import { creditsOf, runCreditsOf } from "../billing/index.ts";
 import { matchesMemorySource, type RecalledMemory } from "../memory/index.ts";
-import { listGateEntries, type RunLimit } from "../rooms/index.ts";
+import { findEventBySeq, listGateEntries, type RunLimit } from "../rooms/index.ts";
 import { markedSources, type RetrievedSource } from "./citations.ts";
 import { modelSteps } from "./model-steps.ts";
 import { readRunMemory } from "./read-run-memory.ts";
@@ -243,6 +243,9 @@ async function generate(
     onProgress: input.onProgress,
     // #986: the history's tools reach what the context left out.
     historyCut: context.value.contextCut,
+    // #1404 (ADR-0167): what the reply loaded before its pause counts in the run's limit when it goes on.
+    loadedBefore: resume?.transcript.loaded ?? [],
+    byRoutine: await isRoutineRequest(deps, auth, run),
     onPermissionsChanged: (current) => {
       permissionsChangedTo = current;
     },
@@ -259,10 +262,11 @@ async function generate(
     },
   };
   let { tools, instructions } = await runTools(deps, auth, toolInput);
+  // #1404 (ADR-0167): a deferred tool is not declared until loaded, so it takes no room in the context.
   const definitionTokens = () =>
     tokensOf(
       JSON.stringify(
-        tools.map((tool) => ({
+        tools.filter((tool) => !tool.deferred).map((tool) => ({
           name: tool.name,
           description: tool.description,
           parameters: "inputSchema" in tool ? tool.inputSchema : tool.parameters,
@@ -467,3 +471,13 @@ function stopped(
 /** #876: an emoji-only final answer is an intent to react to this run's triggering message. */
 const SOCIAL_CLOSURE =
   "For social closure only (thanks, greetings, congratulations or goodbye), you may replace your entire reply with exactly one of 👍 🙏 🎉 👋. It becomes a reaction to the message that requested this run, not a message. Do not use this for a task, a substantive question, or anything needing an answer. Never use a reaction after your own question or while an approval is pending. Otherwise answer normally. Reactions never call another agent.";
+
+/** #1404 (ADR-0123): whether a Routine sent the request the run answers, so nobody in the conversation asked for it. */
+async function isRoutineRequest(
+  deps: Pick<Deps, "db">,
+  auth: AuthContext,
+  run: { roomId: string; triggerSeq: number },
+): Promise<boolean> {
+  const trigger = await findEventBySeq(deps.db, auth, run.roomId, run.triggerSeq);
+  return trigger?.type === "message.posted" && trigger.payload.routine !== undefined;
+}

@@ -77,7 +77,7 @@ const HASHED = new RegExp(`_[0-9a-f]{${HASH_HEX}}$`);
  * safe, fits and does not end like a hashed alias; otherwise made safe, cut, and ended by `_` and 12 hex of a hash of
  * the server's name. So an alias is never a kept name, and it never changes with the other operations of the Tool.
  */
-function operationAlias(operation: string): string {
+export function operationAlias(operation: string): string {
   if (nameSafe(operation) === operation && operation.length <= OPERATION_MAX && !HASHED.test(operation))
     return operation;
   const safe = (nameSafe(operation) || "operation").slice(0, OPERATION_MAX - HASH_HEX - 1).replace(/_+$/, "");

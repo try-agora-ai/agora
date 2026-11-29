@@ -4,6 +4,8 @@ import {
   AgentRuntimeError,
   type AgentRuntimeFailureReason,
   type AgentRuntimeInput,
+  type AgentTool,
+  type AgentToolOutput,
   type AgentTranscript,
   type AgentUsage,
 } from "../../ports/agent-runtime.ts";
@@ -46,6 +48,8 @@ type Step =
       after?: (() => Promise<void>) | undefined;
       /** #1403: the deferred tools the reply loaded before the pause, kept in its transcript. */
       loaded?: string[] | undefined;
+      /** #1404: calls the reply makes before the write, one call to the model each, as a search that loads it. */
+      first?: ToolCall[] | undefined;
     }
   /** #386: a paused reply that goes on: one call writes what `write` makes of the paused call's result. */
   | {
@@ -112,6 +116,13 @@ export class FakeAgentRuntime implements AgentRuntime {
   > = [];
   /** #250: the names of the tools each reply was offered. */
   readonly toolsOffered: string[][] = [];
+  /**
+   * #1404: the names of the tools each reply declared to the model from its first call, as the pi adapter does: every
+   * tool but the deferred ones, and those a paused reply had loaded.
+   */
+  readonly toolsDeclared: string[][] = [];
+  /** #1404: the deferred tools each reply loaded, in order, as a result's `load` named them. */
+  readonly toolsLoaded: string[][] = [];
   /** #626: how each reply was offered each tool: what the model reads of it, and whether a call pauses the reply. */
   readonly toolsDescribed: Array<Array<{ name: string; description: string; write: boolean }>> = [];
   /** #386: what each resumed reply was given as the result of the call it paused on, in order. */
@@ -207,6 +218,7 @@ export class FakeAgentRuntime implements AgentRuntime {
       before?: () => Promise<void>;
       after?: () => Promise<void>;
       loaded?: string[];
+      first?: ToolCall[];
     } = {},
   ): this {
     this.steps.push({
@@ -218,6 +230,7 @@ export class FakeAgentRuntime implements AgentRuntime {
       before: options.before,
       after: options.after,
       loaded: options.loaded,
+      first: options.first,
     });
     return this;
   }
@@ -321,6 +334,33 @@ export class FakeAgentRuntime implements AgentRuntime {
     this.toolsDescribed.push(
       tools.map((tool) => ({ name: tool.name, description: tool.description, write: "write" in tool })),
     );
+    // #1404: as the pi adapter, a deferred tool is declared once a result loads it; a paused reply had some loaded.
+    const loaded = new Set(
+      (resume?.transcript.loaded ?? []).filter((name) => tools.some((tool) => tool.name === name)),
+    );
+    const loadedNow: string[] = [];
+    this.toolsDeclared.push(tools.filter((tool) => !tool.deferred || loaded.has(tool.name)).map((tool) => tool.name));
+    this.toolsLoaded.push(loadedNow);
+    const heard = (output: AgentToolOutput) => {
+      for (const name of output.load ?? []) {
+        if (loaded.has(name) || !tools.some((tool) => tool.name === name && tool.deferred)) continue;
+        loaded.add(name);
+        loadedNow.push(name);
+      }
+      return output;
+    };
+    // As pi does: a deferred tool not loaded yet is unknown, unless the runtime answers its call by name (`whenUndeclared`).
+    const callTool = async (tool: AgentTool, args: Record<string, unknown>): Promise<AgentToolOutput> => {
+      if (tool.deferred && !loaded.has(tool.name)) {
+        if (tool.whenUndeclared === undefined) return { content: `Tool ${tool.name} not found`, resultCount: 0 };
+        return heard(await tool.whenUndeclared());
+      }
+      return heard(
+        "inputSchema" in tool
+          ? await tool.execute(args, signal)
+          : await tool.execute(Object.fromEntries(Object.entries(args).map(([k, v]) => [k, String(v)])), signal),
+      );
+    };
     for (const notify of this.started) notify();
     const step = this.steps.shift();
     if (!step) throw new Error("FakeAgentRuntime: unscripted call");
@@ -355,7 +395,7 @@ export class FakeAgentRuntime implements AgentRuntime {
         this.modelCalls++;
         for (const notify of this.modelCalled) notify();
         if (!afterModelCall(step.usage)) return { kind: "stopped", usage: times(step.usage, index + 1) };
-        outputs.push((await tool.execute(call.args, signal)).content);
+        outputs.push((await callTool(tool, call.args)).content);
         await call.after?.();
         if (!mayCallModelAgain()) return { kind: "stopped", usage: times(step.usage, index + 1) };
       }
@@ -363,6 +403,15 @@ export class FakeAgentRuntime implements AgentRuntime {
       return { kind: "finished", text: step.write(outputs), usage: times(step.usage, step.calls.length + 1) };
     }
     if (step.kind === "approval") {
+      for (const call of step.first ?? []) {
+        const first = tools.find((offered) => offered.name === call.tool);
+        if (!first) throw new Error(`FakeAgentRuntime: the tool ${call.tool} was not offered`);
+        this.tellRequest(onModelTiming);
+        this.modelCalls++;
+        for (const notify of this.modelCalled) notify();
+        if (!afterModelCall(step.usage)) return { kind: "stopped", usage: step.usage };
+        await callTool(first, call.args);
+      }
       const tool = tools.find((offered) => offered.name === step.tool);
       if (!tool) throw new Error(`FakeAgentRuntime: the tool ${step.tool} was not offered`);
       await step.before?.();
@@ -370,18 +419,17 @@ export class FakeAgentRuntime implements AgentRuntime {
       this.modelCalls++;
       for (const notify of this.modelCalled) notify();
       if (!afterModelCall(step.usage)) return { kind: "stopped", usage: step.usage };
-      const output =
-        "inputSchema" in tool
-          ? await tool.execute(step.args, signal)
-          : await tool.execute(Object.fromEntries(Object.entries(step.args).map(([k, v]) => [k, String(v)])), signal);
+      const output = await callTool(tool, step.args);
       await step.after?.();
       if (output.outcome === "needs_approval") {
+        const kept = step.loaded ?? (loaded.size > 0 ? [...loaded] : undefined);
         const transcript = {
           messages: [{ asked: step.tool, args: step.args, answered: output.content }],
           pausedCallId: `call_${this.calls.length}`,
-          ...(step.loaded !== undefined && { loaded: step.loaded }),
+          ...(kept !== undefined && { loaded: kept }),
         };
         if (step.loaded !== undefined) onToolsLoaded?.(step.loaded.length);
+        else if (loadedNow.length > 0) onToolsLoaded?.(loadedNow.length);
         return { kind: "paused", usage: step.usage, transcript };
       }
       if (!mayCallModelAgain()) return { kind: "stopped", usage: step.usage };

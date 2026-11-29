@@ -137,6 +137,12 @@ type AgentToolBase = {
    * stays declared for the rest of the Run, a resume included. Nothing loaded is ever withdrawn in a Run.
    */
   deferred?: true | undefined;
+  /**
+   * #1404 (ADR-0167): what a call of this deferred tool answers while it is not declared yet, the model having called it
+   * by its exact name from the run's instructions: the runtime answers this instead of an unknown tool, and declares
+   * what its `load` names from the next call on. Without it, such a call answers as for an unknown tool.
+   */
+  whenUndeclared?: (() => Promise<AgentToolOutput>) | undefined;
 };
 
 type TextAgentTool = AgentToolBase & {
@@ -167,7 +173,7 @@ export type AgentToolOutput = {
   resultCount: number;
   search?: { topK: number; cutByTime: boolean } | undefined;
   dropped?: number | undefined;
-  outcome?: ToolCallOutcome | WaitOutcome | undefined;
+  outcome?: ToolCallOutcome | WaitOutcome | OperationSearchOutcome | undefined;
   waitedMs?: number | undefined;
   /** #986: the call read the Room's own history (`agora.memory.recall`), counted by how many messages it gave. */
   recall?: true | undefined;
@@ -181,6 +187,13 @@ export type AgentToolOutput = {
    */
   load?: string[] | undefined;
 };
+
+/**
+ * #1404 (ADR-0167): how a search of operations ended: `loaded` (it loaded at least one), `none` (nothing matched),
+ * `limit_reached` (what matched would pass the run's limit of loaded operations, or the run's step limit), or
+ * `not_available` (what matched exists and is not available in the Room, or the Room's permissions changed).
+ */
+export type OperationSearchOutcome = "loaded" | "none" | "limit_reached" | "not_available";
 
 /**
  * #385: how a wait for another run ended: `answered` (its reply was posted), `ended` (it ended without one), `timeout`

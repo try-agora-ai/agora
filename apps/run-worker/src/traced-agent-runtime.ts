@@ -16,9 +16,13 @@ function tracedTool(tool: AgentTool): AgentTool {
         traceToolCall(tool.name, () => tool.execute(args, signal)),
     };
   }
-  const { trace } = tool;
+  const { trace, whenUndeclared } = tool;
   return {
     ...tool,
+    // #1404 (ADR-0167): a deferred operation called by its name is a search of it by `select:`, measured as one.
+    ...(whenUndeclared !== undefined && {
+      whenUndeclared: () => traceToolCall("find_operations", whenUndeclared),
+    }),
     execute: (args: Record<string, unknown>, signal: AbortSignal) =>
       trace === undefined
         ? traceToolCall(tool.name, () => tool.execute(args, signal))
