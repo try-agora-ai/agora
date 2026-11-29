@@ -61,7 +61,11 @@ type ApprovalLine =
   | "approval.declined"
   | "approval.expired"
   | "action.finished"
-  | "approval.cancelled";
+  | "approval.cancelled"
+  // #1405: a request for a Tool reads as its card, which shows its decision too.
+  | "tool_request.created"
+  | "tool_request.accepted"
+  | "tool_request.declined";
 
 /**
  * What a change of members (#14), of agents (#17), of Collections (#248) or of the Room's name (#115) reads as in the
