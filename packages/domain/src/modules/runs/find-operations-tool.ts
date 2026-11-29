@@ -233,7 +233,7 @@ export function deferredInstructions(groups: Array<{ prefix: string; operations:
     [
       `To use one, load it with ${FIND_OPERATIONS}: by words, or by exact names with select:<name>,<name>.`,
       "What it loads is callable from your next call. Calling a listed name directly also loads it, for the call after.",
-      `At most ${LOADED_MAX} operations load in a run.`,
+      `At most ${LOADED_MAX} operations load in one reply.`,
     ].join(" "),
   ].join("\n");
 }

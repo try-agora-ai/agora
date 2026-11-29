@@ -512,5 +512,6 @@ it("a generation that starts over declares nothing an earlier one loaded, and it
   expect(textOf(reply)).toBe(
     "- linear_acme__list_issues: List the issues of a team. (Read)\nLoaded: available from your next call.",
   );
-  expect(steps.at(-1)).toBeGreaterThan(10);
+  // The 10 the Run spent before, the two calls to the model, and the search itself.
+  expect(steps.at(-1)).toBe(13);
 });
