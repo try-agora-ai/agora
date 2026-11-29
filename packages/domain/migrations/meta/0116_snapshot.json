@@ -1,5 +1,5 @@
 {
-  "id": "fbf0ede2-baaf-49f5-8d61-b8b5291e559a",
+  "id": "dbb18e33-a805-43b0-a998-18b522f3e39c",
   "prevId": "af89a4e3-9d7e-4770-9331-4184926e3ae9",
   "version": "7",
   "dialect": "postgresql",
@@ -6413,7 +6413,7 @@
           "name": "prefix",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         }
       },
       "indexes": {

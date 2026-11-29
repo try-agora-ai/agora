@@ -561,7 +561,8 @@ it("two workspaces each name their own Linear Tool with the same prefix", async 
 });
 
 // fails if: an operation of up to 128 characters (the contract's) is cut out of the 64 of a name or loses its own
-// ending, two operations that read the same once cut or made safe share a name, or a name depends on the others
+// ending, two operations that read the same once cut or made safe share a name (a kept one ending like a hashed alias
+// included), or a name depends on the others
 it("operations too long or unsafe for a name get stable aliases of their own, never by order", async () => {
   const toolServer = new FakeToolServer();
   const url = "https://mcp.linear.test/mcp";
@@ -576,6 +577,7 @@ it("operations too long or unsafe for a name get stable aliases of their own, ne
     operation(`create_${"x".repeat(120)}y`),
     operation("get.issue"),
     operation("get_issue"),
+    operation("get_issue_e799ff"),
   ]);
   const deps = makeTestDeps({ toolServer });
   const { owner, runId } = await runWithTools(deps, async (auth) => {
@@ -598,5 +600,6 @@ it("operations too long or unsafe for a name get stable aliases of their own, ne
     `linear_acme__create_${"x".repeat(24)}_e971e0`,
     "linear_acme__get_issue",
     "linear_acme__get_issue_e799ff",
+    "linear_acme__get_issue_e799ff_a6d28d",
   ]);
 });

@@ -79,16 +79,8 @@ const toolColumns = {
 
 type ToolRow = Omit<
   ToolRecord,
-  | "credentialId"
-  | "credentialGrant"
-  | "accountName"
-  | "connectedBy"
-  | "connectedAt"
-  | "authMethod"
-  | "accountMode"
-  | "prefix"
+  "credentialId" | "credentialGrant" | "accountName" | "connectedBy" | "connectedAt" | "authMethod" | "accountMode"
 > & {
-  prefix: string | null;
   authMethod: string;
   accountMode: string;
   credentialId: string | null;
@@ -122,8 +114,6 @@ function toToolRecord(row: ToolRow): ToolRecord {
     accountName,
     connectedBy,
     connectedAt,
-    // #1401: only a Tool an API from before the prefix created during the deploy has none; the run numbers a clash.
-    prefix: row.prefix ?? suggestToolPrefix({ ...row, accountName }),
   };
 }
 
@@ -237,10 +227,7 @@ export async function insertTool(
   // #1401 (ADR-0166): the caller holds the workspace row (ADR-0026), so two Tools created at once take turns here. A
   // retired Tool's prefix stays taken: an old name never reaches another account.
   const taken = await tx.select({ prefix: tool.prefix }).from(tool).where(inWorkspace(tool.workspaceId, auth));
-  const prefix = freeToolPrefix(
-    row.prefix ?? suggestToolPrefix(row),
-    new Set(taken.flatMap((each) => (each.prefix === null ? [] : [each.prefix]))),
-  );
+  const prefix = freeToolPrefix(row.prefix ?? suggestToolPrefix(row), new Set(taken.map((each) => each.prefix)));
   await tx.insert(connection).values({
     id: row.connectionId,
     workspaceId: auth.workspaceId,

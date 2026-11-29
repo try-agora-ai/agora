@@ -468,9 +468,9 @@ export const tool = pgTable(
     accountMode: text("account_mode").notNull().default("shared"),
     /**
      * #1401 (ADR-0166): `<service>_<alias>`, which names the Tool's actions `<prefix>__<operation>`; chosen at creation
-     * and never changed. Nullable only until every running API writes it: a later migration makes it NOT NULL.
+     * and never changed. A trigger of migration 0116 fills it for a Tool an API from before writes during the deploy.
      */
-    prefix: text("prefix"),
+    prefix: text("prefix").notNull(),
   },
   (table) => [
     // The target of the composite foreign key of the operations.

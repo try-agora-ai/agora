@@ -49,8 +49,9 @@ async function workspaceOf(client: pg.Client, slug: string) {
 }
 
 // fails if: a Tool that exists before #1401 is left without a prefix, two of a workspace share one (a retired one
-// included), the numbering crosses workspaces, or the derivation differs from the code's suggestion
-it("the migration gives each existing Tool a derived prefix, numbered among the Tools of its workspace", async () => {
+// included), the numbering crosses workspaces, the derivation differs from the code's suggestion, or a name kept from
+// before (`linear__get_issue`, the oldest active Linear's) reaches another Tool
+it("the migration keeps the old names with their Tool and gives every other Tool a derived, numbered prefix", async () => {
   const databaseUrl = await createScratchDatabase();
   const source = fileURLToPath(new URL("../../../migrations/", import.meta.url));
   const old = mkdtempSync(join(tmpdir(), "agora-tool-prefix-legacy-"));
@@ -64,24 +65,30 @@ it("the migration gives each existing Tool a derived prefix, numbered among the 
     const acme = await workspaceOf(client, "acme");
     const globex = await workspaceOf(client, "globex");
     const custom = "https://mcp.linear.test/mcp";
+    const linearApp = "https://mcp.linear.app/mcp";
     const retired = await acme.tool("Linear", custom, "bot@acme.com", "retired");
     const first = await acme.tool("Linear", custom, "bot@acme.com");
+    const oauth = await acme.tool("Linear", linearApp, "Linear");
     const second = await acme.tool("Linear", custom, "ops@acme.com");
-    const oauth = await acme.tool("Our Linear", "https://mcp.linear.app/mcp", "Our Linear");
-    const gmail = await acme.tool("Notion", custom, "Ana.Lima@gmail.com");
+    const ours = await acme.tool("Our Linear", linearApp, "Our Linear");
+    const long = await acme.tool("Notion workspace of the support team", custom, "Ana.Lima@gmail.com");
     const theirs = await globex.tool("Linear", custom, "bot@acme.com");
 
     await applyMigrations({ databaseUrl });
+    // An API from before #1401, still running during the deploy, creates a Tool without a prefix.
+    const during = await acme.tool("Linear", custom, "bot@acme.com");
 
     const { rows } = await client.query<{ id: string; prefix: string }>("select id, prefix from tool");
     const prefixes = new Map(rows.map((row) => [row.id, row.prefix]));
-    expect([retired, first, second, oauth, gmail, theirs].map((id) => prefixes.get(id))).toEqual([
+    expect([retired, first, oauth, second, ours, long, theirs, during].map((id) => prefixes.get(id))).toEqual([
       "linear_acme",
-      "linear_acme_2",
-      "linear_acme_3",
       "linear",
-      "notion_ana_lima",
-      "linear_acme",
+      "linear_2",
+      "linear_acme_2",
+      "our_linear",
+      "notion_works_ana_lima",
+      "linear",
+      "linear_acme_3",
     ]);
   } finally {
     await client.end();
