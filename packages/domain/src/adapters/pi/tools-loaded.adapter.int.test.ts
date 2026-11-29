@@ -141,8 +141,89 @@ describe("tools loaded in the middle of a Run", () => {
     expect(additionalToolsOf(third)).toEqual([LIST_ISSUES]);
   });
 
+  // #1404 (ADR-0167): pi answers a call of an undeclared tool as unknown, before any hook; the adapter gives that call
+  // the domain's answer for a deferred tool with one, which loads it.
+  // fails if: a deferred tool called by its exact name stays unknown, runs before it is declared, or the model is told
+  // "not found" instead of the domain's answer
+  it("a deferred tool called by its exact name loads, and is callable from the next call on", async () => {
+    const { runtime, fake } = await directRuntime();
+    fake.willAnswer(
+      { kind: "tool_call", name: LIST_ISSUES, args: { team: "ENG" }, usage: { input: 100, output: 10 } },
+      { kind: "tool_call", name: LIST_ISSUES, args: { team: "ENG" }, usage: { input: 200, output: 10 } },
+      { kind: "reply", text: "ENG-1 is open.", usage: { input: 300, output: 5 } },
+    );
+    const received: Array<{ name: string; args: Record<string, unknown> }> = [];
+    const tools = toolsOfRun(received).map((tool) =>
+      tool.name === LIST_ISSUES
+        ? {
+            ...tool,
+            whenUndeclared: async () => ({
+              content: `Loaded ${LIST_ISSUES}: call it again to use it.`,
+              resultCount: 1,
+              load: [LIST_ISSUES],
+            }),
+          }
+        : tool,
+    );
+    const loaded: number[] = [];
+
+    const reply = await runtime.reply({ ...input("gpt-6-luna"), tools, onToolsLoaded: (count) => loaded.push(count) });
+
+    expect(reply).toMatchObject({ kind: "finished", text: "ENG-1 is open." });
+    expect(received).toEqual([{ name: LIST_ISSUES, args: { team: "ENG" } }]);
+    expect(loaded).toEqual([1]);
+    const [first, second] = fake.requests.map((request) => request.body);
+    expect(additionalToolsOf(first)).toEqual([]);
+    expect(additionalToolsOf(second)).toEqual([LIST_ISSUES]);
+    expect(JSON.stringify(second)).toContain(`Loaded ${LIST_ISSUES}: call it again to use it.`);
+    expect(JSON.stringify(second)).not.toContain("not found");
+  });
+
+  // fails if: a deferred tool without an answer of its own, called by name, is loaded anyway
+  it("a deferred tool without an answer for a call by name stays unknown", async () => {
+    const { runtime, fake } = await directRuntime();
+    fake.willAnswer(
+      { kind: "tool_call", name: LIST_ISSUES, args: { team: "ENG" }, usage: { input: 100, output: 10 } },
+      { kind: "reply", text: "I cannot.", usage: { input: 200, output: 5 } },
+    );
+    const received: Array<{ name: string; args: Record<string, unknown> }> = [];
+
+    await runtime.reply({ ...input("gpt-6-luna"), tools: toolsOfRun(received) });
+
+    const second = fake.requests[1]?.body;
+    expect(additionalToolsOf(second)).toEqual([]);
+    expect(JSON.stringify(second)).toContain(`Tool ${LIST_ISSUES} not found`);
+    expect(received).toEqual([]);
+  });
+
   // fails if: a resume after an approval forgets what was loaded before the pause (the model calls a tool it no longer
   // has), declares it twice, or the transcript does not keep the names through JSON (Temporal's history)
+  // #1404 (ADR-0167): fails if a second pause forgets a name loaded before the first one whose tool left meanwhile, so
+  // a later resume could load past the Run's limit
+  it("a second pause keeps every name loaded in the Run, one the tools no longer have included", async () => {
+    const { runtime, fake } = await directRuntime();
+    fake.willAnswer(
+      { kind: "tool_call", name: "find_operations", args: { query: "issues" }, usage: { input: 100, output: 10 } },
+      { kind: "tool_call", name: CREATE_ISSUE, args: { team: "ENG" }, usage: { input: 200, output: 10 } },
+      { kind: "tool_call", name: CREATE_ISSUE, args: { team: "OPS" }, usage: { input: 300, output: 10 } },
+    );
+    const received: Array<{ name: string; args: Record<string, unknown> }> = [];
+    const tools = toolsOfRun(received, [CREATE_ISSUE, LIST_ISSUES]);
+    const first = await runtime.reply({ ...input("gpt-6-luna"), tools });
+    if (first.kind !== "paused") throw new Error("the reply did not pause");
+
+    const second = await runtime.reply({
+      ...input("gpt-6-luna"),
+      tools: tools.filter((tool) => tool.name !== LIST_ISSUES),
+      resume: { transcript: JSON.parse(JSON.stringify(first.transcript)), result: "ENG-2 was created." },
+    });
+
+    if (second.kind !== "paused") throw new Error("the resumed reply did not pause");
+    expect(second.transcript.loaded).toEqual([CREATE_ISSUE, LIST_ISSUES]);
+    const declared = [...topToolsOf(fake.requests[2]?.body), ...additionalToolsOf(fake.requests[2]?.body)];
+    expect(declared).not.toContain(LIST_ISSUES);
+  });
+
   it("a resume after an approval keeps the tools loaded before the pause, declared from its first call", async () => {
     const { runtime, fake } = await directRuntime();
     fake.willAnswer(

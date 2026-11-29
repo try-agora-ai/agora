@@ -247,7 +247,7 @@ export const workspaceFeature = pgTable(
     ),
     // The closed list of the `policy` module (ADR-0132): a new feature is added here and to `WORKSPACE_FEATURES`
     // together; `workspace-feature.unit.test.ts` compares them.
-    check("workspace_feature_feature_check", sql`${table.feature} in ('subscription_models')`),
+    check("workspace_feature_feature_check", sql`${table.feature} in ('subscription_models', 'operation_search')`),
   ],
 );
 
