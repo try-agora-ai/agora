@@ -222,7 +222,7 @@ it("the reply that goes on after an approval gets the paused transcript with the
   const { deps, linear } = await withLinear();
   const { request, owner, member } = await queuedRun(deps, linear);
   const runtime = new FakeAgentRuntime()
-    .willAskApproval("linear__create_issue", ISSUE, { loaded: ["linear__get_issue"] })
+    .willAskApproval("linear_acme__create_issue", ISSUE, { loaded: ["linear_acme__get_issue"] })
     .willResume(() => "Filed ENG-2.");
   const worker = await runWorkerFor(env, runtime, { deps });
 
@@ -234,7 +234,7 @@ it("the reply that goes on after an approval gets the paused transcript with the
   });
 
   expect(end).toEqual({ outcome: "posted" });
-  expect(runtime.resumedFrom.map((transcript) => transcript.loaded)).toEqual([["linear__get_issue"]]);
+  expect(runtime.resumedFrom.map((transcript) => transcript.loaded)).toEqual([["linear_acme__get_issue"]]);
 });
 
 const DECLINED_WITHOUT_REASON =
