@@ -109,8 +109,11 @@ const ToolOperationResponse = z.strictObject({
 export const ToolResponse = z.strictObject({
   id: ToolId,
   name: z.string(),
-  /** #1401 (ADR-0166): the stable start of the names of its actions, `<prefix>__<operation>`. */
-  prefix: z.string(),
+  /**
+   * #1401 (ADR-0166): the stable start of the names of its actions, `<prefix>__<operation>`. Always sent; optional only
+   * so a web published first still reads an API from before it.
+   */
+  prefix: z.string().optional(),
   serverUrl: z.string(),
   audience: z.strictObject({ collectionId: CollectionId, name: z.string() }).nullable(),
   account: z.strictObject({ name: z.string() }),
