@@ -17,6 +17,7 @@ import {
   RoomId,
   RunId,
   ToolId,
+  ToolRequestId,
   UserId,
   WorkspaceId,
 } from "./ids.ts";
@@ -285,6 +286,10 @@ export const RoomEventType = z.enum([
   "call.nothing_to_summarize",
   "call.out_of_credits",
   "call.agents_idle",
+  // #1405: an agent's run asked the Owners for a Tool it was not given, and an Owner's decision; ids only.
+  "tool_request.created",
+  "tool_request.accepted",
+  "tool_request.declined",
 ]);
 
 /** #905: expression only; never feedback to an agent or a command. */
@@ -875,6 +880,30 @@ const CreationDeclined = z.lazy(() =>
 );
 
 /**
+ * #1405: an agent's run asked the Owners for a Tool of the workspace it was not given. Only the request's id: the
+ * Tool's name and the reason are read through `GET /tool-requests/room/:roomId`, by who may see them, at each read.
+ */
+const ToolRequestCreated = z.strictObject({
+  seq: z.number().int().positive(),
+  eventId: EventId,
+  type: z.literal("tool_request.created"),
+  author: z.strictObject({ type: z.literal("agent"), id: AgentId }),
+  payload: z.strictObject({ toolRequestId: ToolRequestId }),
+  createdAt: z.iso.datetime(),
+});
+
+/** #1405: an Owner gave the agent the Tool, or declined; the system writes it, `decidedBy` is the Owner. */
+const toolRequestDecision = <T extends "tool_request.accepted" | "tool_request.declined">(type: T) =>
+  z.strictObject({
+    seq: z.number().int().positive(),
+    eventId: EventId,
+    type: z.literal(type),
+    author: z.strictObject({ type: z.literal("system") }),
+    payload: z.strictObject({ toolRequestId: ToolRequestId, decidedBy: UserId }),
+    createdAt: z.iso.datetime(),
+  });
+
+/**
  * #988 (ADR-0110): the events of the Room's memory carry ids, the kind, who acted and the seqs it came from; never the
  * statement nor the rationale, which live in the item and can be deleted permanently.
  */
@@ -1071,6 +1100,9 @@ export const RoomEvent = z.discriminatedUnion("type", [
   CallNothingToSummarize,
   CallOutOfCredits,
   CallAgentsIdle,
+  ToolRequestCreated,
+  toolRequestDecision("tool_request.accepted"),
+  toolRequestDecision("tool_request.declined"),
 ]);
 export type RoomEvent = z.infer<typeof RoomEvent>;
 
