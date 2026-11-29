@@ -214,3 +214,21 @@ const deferredOf = (tools: Array<Pick<RoomTool, "id" | "prefix" | "operations">>
       operation: operation.name,
     })),
   );
+
+/**
+ * #1404 (ADR-0167): the tokens of the definitions the run's first call sends: every tool but the deferred ones, and
+ * of those the ones a paused reply had loaded (`restored`), which the runtime declares from its first call on.
+ */
+export function declaredDefinitionTokens(tools: AgentTool[], restored: readonly string[]): number {
+  return tokensOf(
+    JSON.stringify(
+      tools
+        .filter((tool) => !tool.deferred || restored.includes(tool.name))
+        .map((tool) => ({
+          name: tool.name,
+          description: tool.description,
+          parameters: "inputSchema" in tool ? tool.inputSchema : tool.parameters,
+        })),
+    ),
+  );
+}

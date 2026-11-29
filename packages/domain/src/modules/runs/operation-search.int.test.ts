@@ -339,13 +339,17 @@ it("a run a Routine asked for is told of no Tool the agent lacks", async () => {
 });
 
 // fails if: a paused reply that goes on may load past the run's limit, its loads before the pause not counted
-it("the operations loaded before a pause count in the run's limit of 40 when it goes on", async () => {
+it("the operations loaded before a pause count in the run's limit of 40 when it goes on, even one that left the Tool", async () => {
   const { deps, owner, roomId, agentId } = await setUp();
   const posted = await postMessage(deps, owner, { roomId, eventId: randomUUID(), text: "Go on" });
   if (!posted.ok) throw new Error(posted.error.code);
   const [run] = await queueRuns(deps, owner, { roomId, triggerSeq: posted.value.event.seq, agentIds: [agentId] });
   if (!run) throw new Error("no run was queued");
-  const loadedBefore = Array.from({ length: 40 }, (_, index) => `linear_acme__operation_${index + 1}`);
+  // 39 that the Tool still offers, and one that left it after the pause: all 40 were loaded in this Run.
+  const loadedBefore = [
+    ...Array.from({ length: 39 }, (_, index) => `linear_acme__operation_${index + 1}`),
+    "linear_acme__operation_that_left",
+  ];
   const { tools } = await runTools(deps, owner, {
     runId: run.runId,
     roomId,
@@ -445,4 +449,28 @@ it("an operation of a Tool for a Collection the Room lacks is never named by the
 
   expect(textOf(reply)).not.toContain("Payroll");
   expect(textOf(reply)).not.toContain("payroll_");
+});
+
+// fails if: select: loads more than the search's limit, 5 by default and the one asked for
+it.each([
+  ["no limit", {}, 5],
+  ["a limit of 1", { limit: "1" }, 1],
+  ["a limit of 50", { limit: "50" }, 6],
+])("select: with six names and %s loads at most the limit", async (_, extra, expected) => {
+  const { deps, owner, roomId, agentId } = await setUp();
+  const names = Array.from({ length: 6 }, (_, index) => `linear_acme__operation_${index + 1}`);
+  const runtime = new FakeAgentRuntime().willCallTool(
+    "find_operations",
+    { query: `select:${names.join(",")}`, ...extra },
+    (output) => output,
+  );
+
+  const { reply } = await generate(deps, owner, roomId, agentId, runtime);
+
+  expect(runtime.toolsLoaded).toEqual([names.slice(0, expected)]);
+  expect(
+    textOf(reply)
+      .split("\n")
+      .filter((line) => line.startsWith("- ")),
+  ).toHaveLength(expected);
 });

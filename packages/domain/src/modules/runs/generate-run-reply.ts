@@ -27,6 +27,7 @@ import { takeRunSteering } from "./run-steering.ts";
 import { attemptUsageRecorder, type RunUsageEvents } from "./run-usage-events.ts";
 import { findRun, recordRunSpent } from "./runs.repo.ts";
 import {
+  declaredDefinitionTokens,
   type PendingAction,
   type RunToolsInput,
   type RunWait,
@@ -262,19 +263,8 @@ async function generate(
     },
   };
   let { tools, instructions } = await runTools(deps, auth, toolInput);
-  // #1404 (ADR-0167): a deferred tool is not declared until loaded, so it takes no room in the context.
-  const definitionTokens = () =>
-    tokensOf(
-      JSON.stringify(
-        tools
-          .filter((tool) => !tool.deferred)
-          .map((tool) => ({
-            name: tool.name,
-            description: tool.description,
-            parameters: "inputSchema" in tool ? tool.inputSchema : tool.parameters,
-          })),
-      ),
-    );
+  // #1404 (ADR-0167): a deferred tool takes room in the context only once declared: loaded before the pause, or later.
+  const definitionTokens = () => declaredDefinitionTokens(tools, resume?.transcript.loaded ?? []);
   const reservedTokens = () =>
     definitionTokens() + tokensOf(["", ...(instructions === null ? [] : [instructions]), SOCIAL_CLOSURE].join("\n\n"));
   // #1028: tools count in A too. Only reread C when they consume the total's remaining space; a newly cut

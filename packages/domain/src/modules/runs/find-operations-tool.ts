@@ -63,8 +63,9 @@ export function findOperationsTool(
   deferred: DeferredOperation[],
   fixedCount: number,
 ): { tool: AgentTool; loadByName: (name: string) => () => Promise<AgentToolOutput> } {
-  const byName = new Map(deferred.map((each) => [each.name, each]));
-  const loaded = new Set((input.loadedBefore ?? []).filter((name) => byName.has(name)));
+  // Every name loaded before a pause counts in the limit, even one whose operation left the Tool since: it was loaded
+  // in this Run, and forgetting it would let the Run load past LOADED_MAX.
+  const loaded = new Set(input.loadedBefore ?? []);
   const budget = Math.min(LOADED_MAX, DECLARED_MAX - fixedCount);
   const ended = (content: string, outcome: OperationSearchOutcome, found: number, load: string[] = []) => ({
     content,
@@ -95,12 +96,13 @@ export function findOperationsTool(
       reason: each.reason,
     }));
     const parsed = parseOperationQuery(query);
+    // The limit of a search holds for exact names too: only the first `limit` names are read.
+    const selected = parsed.kind === "select" ? parsed.names.slice(0, limit) : [];
     const found =
       parsed.kind === "select"
-        ? parsed.names.flatMap((name) => available.filter((each) => each.name === name)).slice(0, RESULTS_MAX)
+        ? selected.flatMap((name) => available.filter((each) => each.name === name))
         : rankOperations(parsed.terms, available, limit);
-    const missing =
-      parsed.kind === "select" ? parsed.names.filter((name) => !available.some((each) => each.name === name)) : [];
+    const missing = selected.filter((name) => !available.some((each) => each.name === name));
     const notAvailable =
       parsed.kind === "select"
         ? unavailable.filter((each) => missing.includes(each.name))
