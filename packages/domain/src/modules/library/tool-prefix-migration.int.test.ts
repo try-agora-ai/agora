@@ -50,7 +50,8 @@ async function workspaceOf(client: pg.Client, slug: string) {
 
 // fails if: a Tool that exists before #1401 is left without a prefix, two of a workspace share one (a retired one
 // included), the numbering crosses workspaces, the derivation differs from the code's suggestion, or a name kept from
-// before (`linear__get_issue`, the oldest active Linear's) reaches another Tool
+// before (`linear__get_issue`, the oldest active Linear's, or `linear_2__get_issue`, a retired Tool's) reaches another
+// Tool
 it("the migration keeps the old names with their Tool and gives every other Tool a derived, numbered prefix", async () => {
   const databaseUrl = await createScratchDatabase();
   const source = fileURLToPath(new URL("../../../migrations/", import.meta.url));
@@ -73,6 +74,8 @@ it("the migration keeps the old names with their Tool and gives every other Tool
     const ours = await acme.tool("Our Linear", linearApp, "Our Linear");
     const long = await acme.tool("Notion workspace of the support team", custom, "Ana.Lima@gmail.com");
     const theirs = await globex.tool("Linear", custom, "bot@acme.com");
+    // Its actions were `linear_2__<operation>`, a name no other account may take.
+    const retiredNamed = await acme.tool("Linear_2", custom, "bot@acme.com", "retired");
 
     await applyMigrations({ databaseUrl });
     // An API from before #1401, still running during the deploy, creates a Tool without a prefix.
@@ -80,15 +83,18 @@ it("the migration keeps the old names with their Tool and gives every other Tool
 
     const { rows } = await client.query<{ id: string; prefix: string }>("select id, prefix from tool");
     const prefixes = new Map(rows.map((row) => [row.id, row.prefix]));
-    expect([retired, first, oauth, second, ours, long, theirs, during].map((id) => prefixes.get(id))).toEqual([
+    expect(
+      [retired, first, oauth, second, ours, long, theirs, during, retiredNamed].map((id) => prefixes.get(id)),
+    ).toEqual([
       "linear_acme",
       "linear",
-      "linear_2",
+      "linear_3",
       "linear_acme_2",
       "our_linear",
       "notion_works_ana_lima",
       "linear",
       "linear_acme_3",
+      "linear_2",
     ]);
   } finally {
     await client.end();

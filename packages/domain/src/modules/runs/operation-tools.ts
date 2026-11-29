@@ -67,31 +67,21 @@ const nameSafe = (text: string) => text.replace(/[^A-Za-z0-9_-]+/g, "_").replace
 /** The room an operation has in a name after the longest prefix (24) and `__`. */
 const OPERATION_MAX = NAME_MAX - 24 - 2;
 
+/** Hex of the hash an alias ends with: fixed, so an alias depends on its operation alone (2^-48 for two to match). */
+const HASH_HEX = 12;
 /** The ending of an alias made from a hash, which a name kept as the server gives it never has. */
-const HASHED = /_[0-9a-f]{6}$/;
+const HASHED = new RegExp(`_[0-9a-f]{${HASH_HEX}}$`);
 
 /**
  * #1401 (ADR-0166): an operation as the end of an action's name, by its own name only: as the server gives it when it is
- * safe, fits and does not end like a hashed alias; otherwise made safe, cut, and ended by `_` and hex of a hash of the
- * server's name, 6 or, for one that would match another's, 12. So an alias is never a kept name, two operations never
- * share one, and none depends on the order of the others.
+ * safe, fits and does not end like a hashed alias; otherwise made safe, cut, and ended by `_` and 12 hex of a hash of
+ * the server's name. So an alias is never a kept name, and it never changes with the other operations of the Tool.
  */
-function operationAliases(operations: string[]): Map<string, string> {
-  const hashed = (operation: string, hex: number) => {
-    const safe = (nameSafe(operation) || "operation").slice(0, OPERATION_MAX - hex - 1).replace(/_+$/, "");
-    return `${safe}_${createHash("sha256").update(operation).digest("hex").slice(0, hex)}`;
-  };
-  const short = new Map(
-    operations.map((operation) => {
-      const kept = nameSafe(operation) === operation && operation.length <= OPERATION_MAX && !HASHED.test(operation);
-      return [operation, kept ? operation : hashed(operation, 6)];
-    }),
-  );
-  const counts = new Map<string, number>();
-  for (const alias of short.values()) counts.set(alias, (counts.get(alias) ?? 0) + 1);
-  return new Map(
-    [...short].map(([operation, alias]) => [operation, (counts.get(alias) ?? 0) > 1 ? hashed(operation, 12) : alias]),
-  );
+function operationAlias(operation: string): string {
+  if (nameSafe(operation) === operation && operation.length <= OPERATION_MAX && !HASHED.test(operation))
+    return operation;
+  const safe = (nameSafe(operation) || "operation").slice(0, OPERATION_MAX - HASH_HEX - 1).replace(/_+$/, "");
+  return `${safe}_${createHash("sha256").update(operation).digest("hex").slice(0, HASH_HEX)}`;
 }
 
 /** `text` cut to its first `max` bytes in UTF-8, never in the middle of a character, and whether it was cut. */
@@ -139,13 +129,12 @@ export function operationTools(
   agentToolIds: string[],
   tools: RoomTool[],
 ): AgentTool[] {
-  return tools.flatMap((tool) => {
-    const aliases = operationAliases(tool.operations.map((operation) => operation.name));
-    return tool.operations.map((operation) => {
-      const name = `${tool.prefix}__${aliases.get(operation.name)}`;
+  return tools.flatMap((tool) =>
+    tool.operations.map((operation) => {
+      const name = `${tool.prefix}__${operationAlias(operation.name)}`;
       return operationTool(deps, auth, input, agentToolIds, { tool, operation: operation.name, name });
-    });
-  });
+    }),
+  );
 }
 
 /**

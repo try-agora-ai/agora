@@ -596,10 +596,56 @@ it("operations too long or unsafe for a name get stable aliases of their own, ne
   await generate(deps, runtime, owner, runId);
 
   expect(runtime.toolsOffered[0]?.filter((name) => name.includes("__")).sort()).toEqual([
-    `linear_acme__create_${"x".repeat(24)}_c9748a`,
-    `linear_acme__create_${"x".repeat(24)}_e971e0`,
+    `linear_acme__create_${"x".repeat(18)}_c9748adfb038`,
+    `linear_acme__create_${"x".repeat(18)}_e971e03b7d12`,
     "linear_acme__get_issue",
     "linear_acme__get_issue_e799ff",
-    "linear_acme__get_issue_e799ff_a6d28d",
+    "linear_acme__get_issue_e799ff3e0989",
+  ]);
+});
+
+// fails if: an operation's alias depends on the other operations the Tool offers, so updating the list renames it or
+// gives its old name to another operation (two that match in 6 hex of their hash, as found in review)
+it("an operation keeps its alias whatever else its Tool offers", async () => {
+  const toolServer = new FakeToolServer();
+  const operation = (name: string) => ({
+    name,
+    description: null,
+    inputSchema: { type: "object" },
+    readOnlyHint: true,
+  });
+  const [alone, together] = ["https://mcp.alone.test/mcp", "https://mcp.together.test/mcp"];
+  toolServer.serve(alone, TOKEN, [operation("list_issues_by_account_and_project_status_1290")]);
+  toolServer.serve(together, TOKEN, [
+    operation("list_issues_by_account_and_project_status_1290"),
+    operation("list_issues_by_account_and_project_status_1703"),
+  ]);
+  const deps = makeTestDeps({ toolServer });
+  const { owner, runId } = await runWithTools(deps, async (auth) =>
+    Promise.all(
+      [
+        ["Alone", alone],
+        ["Together", together],
+      ].map(async ([name = "", serverUrl = ""]) => {
+        const created = await createTool(deps, auth, {
+          name,
+          serverUrl,
+          token: TOKEN,
+          accountName: "agora-bot@acme.test",
+          audienceCollectionId: null,
+        });
+        if (!created.ok) throw new Error(created.error.code);
+        return created.value.id;
+      }),
+    ),
+  );
+  const runtime = new FakeAgentRuntime().willReply("Nothing.");
+
+  await generate(deps, runtime, owner, runId);
+
+  expect(runtime.toolsOffered[0]?.filter((name) => name.includes("__")).sort()).toEqual([
+    "alone_acme__list_issues_by_account_an_4dbbc33ce623",
+    "together_acme__list_issues_by_account_an_4dbbc30a632a",
+    "together_acme__list_issues_by_account_an_4dbbc33ce623",
   ]);
 });

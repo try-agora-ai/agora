@@ -62,13 +62,16 @@ CREATE TRIGGER "tool_prefix_filled" BEFORE INSERT ON "tool"
 	FOR EACH ROW WHEN (NEW."prefix" IS NULL) EXECUTE FUNCTION "tool_prefix_filled"();--> statement-breakpoint
 -- The Tools that exist. First, the names a transcript, a memory or a paused reply kept from before keep their Tool: the
 -- unsuffixed `<name>__<operation>` of ADR-0064 was the oldest active Tool's of that name, which keeps that name as its
--- prefix when it is a valid one. Then every other Tool, the oldest first, gets its suggestion, numbered.
+-- prefix when it is a valid one; then each retired Tool keeps its own the same way when it is still free, reserved, so
+-- no other account takes a name it had. Then every other Tool, the oldest first, gets its suggestion, numbered.
 DO $$
 DECLARE
 	t record;
 	legacy text;
 BEGIN
-	FOR t IN SELECT "id", "workspace_id", "name" FROM "tool" WHERE "status" = 'active' ORDER BY "workspace_id", "created_at", "id"
+	FOR t IN
+		SELECT "id", "workspace_id", "name" FROM "tool"
+		ORDER BY "status" <> 'active', "workspace_id", "created_at", "id"
 	LOOP
 		legacy := coalesce(nullif(lower(btrim(regexp_replace(t."name", '[^A-Za-z0-9_-]+', '_', 'g'), '_')), ''), 'tool');
 		IF legacy ~ '^[a-z0-9]+(_[a-z0-9]+)*$' AND length(legacy) <= 24 AND NOT EXISTS (
