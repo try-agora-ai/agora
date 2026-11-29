@@ -228,7 +228,6 @@ export {
   previewCollectionAudience,
   previewGroupRemoval,
   previewRoomAgentEntry,
-  type RoomToolRequestView,
   readableCollections,
   readRoomKnowledge,
   reconcileRoomAccess,

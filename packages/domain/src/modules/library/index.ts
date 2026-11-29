@@ -120,7 +120,6 @@ export {
   decideToolRequest,
   listPendingToolRequests,
   listRoomToolRequests,
-  type RoomToolRequestView,
   requestToolForAgent,
 } from "./tool-requests.ts";
 export { listToolUsers } from "./tool-users.ts";

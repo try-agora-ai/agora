@@ -213,7 +213,7 @@ export async function decideToolRequest(
 }
 
 /** A request as the card in the Room shows it to who may see it. */
-export type RoomToolRequestView = {
+type RoomToolRequestView = {
   id: string;
   agent: { id: string; name: string };
   tool: { id: string; name: string };
