@@ -166,7 +166,7 @@ it("a Tool of the Skill is offered only where the Room allows it", async () => {
   await generate(deps, runtime, owner, runId);
 
   expect(runtime.toolsOffered).toEqual([
-    ["tracker__create_issue", "tracker__get_issue", "tracker__list_issues", "wait_for_run"],
+    ["tracker_acme__create_issue", "tracker_acme__get_issue", "tracker_acme__list_issues", "wait_for_run"],
   ]);
 });
 

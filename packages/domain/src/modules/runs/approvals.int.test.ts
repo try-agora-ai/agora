@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, onTestFinished } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err } from "../../platform/result.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
@@ -11,7 +11,7 @@ import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { memberOfRoom, roomWithAgent } from "../../testing/runs.ts";
 import { giveAtlasTools, linearTool, toolServerFor } from "../../testing/tools.ts";
 import { testWorker } from "../../testing/worker.ts";
-import { createCollection, grantAccess } from "../library/index.ts";
+import { createCollection, grantAccess, retireTool } from "../library/index.ts";
 import { listApprovalEntries, listRoomEvents } from "../rooms/index.ts";
 import { findApproval, transitionApproval } from "./approvals.repo.ts";
 import { beginGeneration } from "./begin-generation.ts";
@@ -252,6 +252,37 @@ it("the approved action calls the server once with the request's arguments, howe
   expect(answered).toHaveLength(1);
   expect(third.ok && third.value.status).toBe("executed");
   expect((await typesOf(deps, run.owner, run.roomId)).filter((type) => type === "action.finished")).toHaveLength(1);
+});
+
+// fails if (#1401): a run resumed after its approval acts by the name it asked for instead of by the approval's Tool, so
+// another Tool of the same service, created and retired meanwhile, takes the action to another account
+it("the approved action runs on the approval's Tool, though another Linear Tool came and left meanwhile", async () => {
+  const ours = await startFakeLinearMcpServer(TOKEN);
+  linear = ours;
+  const other = await startFakeLinearMcpServer("lin_api_other-account");
+  onTestFinished(() => other.close());
+  const deps = makeTestDeps({ toolServer: toolServerFor(ours, other) });
+  const run = await pendingApproval(deps, ours);
+  const second = await linearTool(deps, run.owner, other, {
+    token: "lin_api_other-account",
+    accountName: "bot@globex.test",
+  });
+  const retired = await retireTool(deps, run.owner, { toolId: second });
+  if (!retired.ok) throw new Error(retired.error.code);
+  await linearTool(deps, run.owner, other, { token: "lin_api_other-account", accountName: "bot@globex.test" });
+
+  expect(codeOf(await decide(deps, run.member, run))).toBe("ok");
+  const resumed = await resumeAfterDecision(deps, run.owner, { runId: run.runId, approvalId: run.approvalId });
+  expect(resumed.ok && resumed.value.decision).toBe("approved");
+  const executed = await executeAction(deps, run.owner, {
+    runId: run.runId,
+    approvalId: run.approvalId,
+    permissionsVersion: run.permissionsVersion,
+  });
+
+  expect(executed.ok && executed.value.status).toBe("executed");
+  expect(ours.calls).toEqual([{ operation: "create_issue", args: ISSUE }]);
+  expect(other.calls).toEqual([]);
 });
 
 // fails if: the action runs once the Collection of the Tool's audience was unlinked from the Room between the approval
