@@ -20,7 +20,7 @@ import {
 import { postMessage } from "../rooms/index.ts";
 import { beginGeneration } from "./begin-generation.ts";
 import { changeRunState } from "./change-run-state.ts";
-import { generateRunReply } from "./generate-run-reply.ts";
+import { generateRunReply, type ResumedReply } from "./generate-run-reply.ts";
 import { queueRuns } from "./queue-runs.ts";
 import type { RunLimits } from "./run-budget.ts";
 import { findRun } from "./runs.repo.ts";
@@ -109,7 +109,12 @@ async function generate(
   roomId: string,
   agentId: string,
   runtime: FakeAgentRuntime,
-  options: { routine?: { id: string; name: string } } = {},
+  options: {
+    routine?: { id: string; name: string };
+    resume?: (permissionsVersion: number) => ResumedReply;
+    spentSteps?: number;
+    onSpent?: (steps: number) => void;
+  } = {},
 ) {
   const posted = await postMessage(deps, person, {
     roomId,
@@ -130,11 +135,12 @@ async function generate(
     searchTopK: { fallback: 8, byModel: {} },
     signal: new AbortController().signal,
     limits: LIMITS,
-    spent: { steps: 0, activeMs: 0, costMicroUsd: 0 },
-    onSpent: () => undefined,
+    spent: { steps: options.spentSteps ?? 0, activeMs: 0, costMicroUsd: 0 },
+    onSpent: (spent) => options.onSpent?.(spent.steps),
     unknownUsageCalls: 0,
     onProgress: () => undefined,
     pauseOnWrites: true,
+    ...(options.resume && { resume: options.resume(begun.value.permissionsVersion) }),
   });
   return { reply, runId: run.runId, permissionsVersion: begun.value.permissionsVersion };
 }
@@ -473,4 +479,38 @@ it.each([
       .split("\n")
       .filter((line) => line.startsWith("- ")),
   ).toHaveLength(expected);
+});
+
+// ADR-0167, the orchestrator's decision on #1404 (round 3): the limits of 40 and 128 hold per generation, over what is
+// declared to the model, since they bound the request; what the whole Run spends is bound by its accumulated steps.
+// fails if: a generation that starts over declares what an earlier one loaded, or its searches do not take the Run's
+// accumulated steps
+it("a generation that starts over declares nothing an earlier one loaded, and its search takes the Run's steps", async () => {
+  const { deps, owner, roomId, agentId } = await setUp();
+  const earlier = Array.from({ length: 40 }, (_, index) => `linear_acme__operation_${index + 1}`);
+  const runtime = new FakeAgentRuntime().willCallTool(
+    "find_operations",
+    { query: "select:linear_acme__list_issues" },
+    (output) => output,
+  );
+  const steps: number[] = [];
+
+  const { reply } = await generate(deps, owner, roomId, agentId, runtime, {
+    // A pause of another version of the Room's permissions: the generation starts over from the Room.
+    resume: (version) => ({
+      transcript: { messages: [], pausedCallId: "call_1", loaded: earlier },
+      result: "done",
+      sources: [],
+      permissionsVersion: version + 1,
+    }),
+    spentSteps: 10,
+    onSpent: (spent) => steps.push(spent),
+  });
+
+  expect(runtime.toolsDeclared).toEqual([FIXED]);
+  expect(runtime.toolsLoaded).toEqual([["linear_acme__list_issues"]]);
+  expect(textOf(reply)).toBe(
+    "- linear_acme__list_issues: List the issues of a team. (Read)\nLoaded: available from your next call.",
+  );
+  expect(steps.at(-1)).toBeGreaterThan(10);
 });
