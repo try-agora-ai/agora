@@ -216,6 +216,27 @@ it("approving runs the operation once, with the request's arguments, and the age
   expect(approvalTrail(events)).toEqual(["approval.requested", "approval.approved", "action.finished executed"]);
 });
 
+// fails if: the run's workflow, its history or the approval drops the deferred tools a paused reply loaded, so the
+// reply that goes on cannot declare them again (#1403, ADR-0167)
+it("the reply that goes on after an approval gets the paused transcript with the tools it had loaded", async () => {
+  const { deps, linear } = await withLinear();
+  const { request, owner, member } = await queuedRun(deps, linear);
+  const runtime = new FakeAgentRuntime()
+    .willAskApproval("linear__create_issue", ISSUE, { loaded: ["linear__get_issue"] })
+    .willResume(() => "Filed ENG-2.");
+  const worker = await runWorkerFor(env, runtime, { deps });
+
+  const end = await worker.runUntil(async () => {
+    await launcher.launch(request);
+    const asked = await requested(deps, owner, request.roomId);
+    expect((await decide(deps, member, asked, request.roomId, "approve")).ok).toBe(true);
+    return ended(request);
+  });
+
+  expect(end).toEqual({ outcome: "posted" });
+  expect(runtime.resumedFrom.map((transcript) => transcript.loaded)).toEqual([["linear__get_issue"]]);
+});
+
 const DECLINED_WITHOUT_REASON =
   "Bea declined this action: it was not done. They gave no reason: do not ask for this action again in this reply. Say that it was not done.";
 

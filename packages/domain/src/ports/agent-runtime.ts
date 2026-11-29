@@ -76,6 +76,11 @@ export type AgentRuntimeInput = {
   /** #250: what the agent may call while it replies; without it, or empty, the model only writes. */
   tools?: AgentTool[] | undefined;
   /**
+   * #1403 (ADR-0167): told how many deferred tools a step loaded, before the call that may use them; only the count
+   * reaches the telemetry.
+   */
+  onToolsLoaded?: ((count: number) => void) | undefined;
+  /**
    * #386: the reply goes on from where it paused (`paused`), with `result` as what the call it paused on gave back:
    * the runtime starts from `transcript`, not from `messages`, and makes the next call to the model.
    *
@@ -105,6 +110,11 @@ export type AgentTranscript = {
   contextSuffixIndex?: number | undefined;
   /** #1121: the text of the calls a steer made go on before the pause, which the reply that goes on posts first. */
   kept?: string[] | undefined;
+  /**
+   * #1403 (ADR-0167): the names of the deferred tools loaded before the pause, which the reply that goes on declares
+   * from its first call. Absent on transcripts from before #1403, and when nothing was loaded.
+   */
+  loaded?: string[] | undefined;
 };
 
 /**
@@ -122,6 +132,11 @@ type AgentToolBase = {
    * name, both of the workspace's configuration. Without it, the tool's `name` is a name of our code (`search_library`).
    */
   trace?: { kind: "mcp"; toolId: string; operation: string } | undefined;
+  /**
+   * #1403 (ADR-0167): not declared to the model until a result's `load` names it; from the call after that one on, it
+   * stays declared for the rest of the Run, a resume included. Nothing loaded is ever withdrawn in a Run.
+   */
+  deferred?: true | undefined;
 };
 
 type TextAgentTool = AgentToolBase & {
@@ -160,6 +175,11 @@ export type AgentToolOutput = {
   asOf?: boolean | undefined;
   /** ADR-0112: closed scope only; no source identifiers or content in metrics. */
   recallScope?: "room" | "my_rooms" | undefined;
+  /**
+   * #1403 (ADR-0167): the names of deferred tools of the Run to declare to the model from its next call on; a name of no
+   * deferred tool, or of one already declared, is ignored.
+   */
+  load?: string[] | undefined;
 };
 
 /**
