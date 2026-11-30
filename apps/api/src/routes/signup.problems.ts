@@ -20,6 +20,14 @@ const TEXTS: Record<Refusal, { title: string; detail: string }> = {
     title: "Confirm your email address",
     detail: "Sign in with a sign-in link sent to this address to confirm it, then create your workspace.",
   },
+  workspace_invite_pending: {
+    title: "You were invited to a workspace",
+    detail: "Someone invited this address to their workspace. Join it instead of creating another.",
+  },
+  trial_already_used: {
+    title: "This address already had a free trial",
+    detail: "Each email address gets one free trial. Ask a teammate to invite you to their workspace.",
+  },
 };
 
 export const signUpRefusal = (code: Refusal) => ({ code, ...TEXTS[code] });

@@ -536,3 +536,13 @@ export const ATTR_AGORA_PAYMENT_WEBHOOK_RESULT = "agora.payment.webhook.result";
 export const METRIC_PLAN_TRANSITION_COUNT = "agora.billing.plan.transition.count";
 export const ATTR_AGORA_PLAN_TRANSITION_SOURCE = "agora.billing.plan.transition.source";
 export const ATTR_AGORA_PLAN_STATUS = "agora.billing.plan.status";
+
+/**
+ * #1413 (ADR-0173): the people who got a workspace at sign-up, by path: `new`, their own on the Trial, or `invite`, the
+ * workspace that invited them. Never the address nor the person.
+ */
+export const METRIC_SIGNUP_COUNT = "agora.signup.count";
+export const ATTR_AGORA_SIGNUP_PATH = "agora.signup.path";
+/** #1413: the creations refused at sign-up, by reason, the code of the refusal. Never the address nor the person. */
+export const METRIC_SIGNUP_REFUSAL_COUNT = "agora.signup.refusal.count";
+export const ATTR_AGORA_SIGNUP_REFUSAL_REASON = "agora.signup.refusal_reason";

@@ -49,7 +49,7 @@ it("with a sign-up invite, POST /workspaces creates the workspace", async () => 
   const { deps, app } = byInvitation();
   await issueSignupInvite(deps, { email: ada.email, days: 7 });
   const session = await signIn(deps, "google", ada);
-  expect((await meOf(app, session)).signUp).toEqual({ status: "allowed", waitlisted: false });
+  expect((await meOf(app, session)).signUp).toEqual({ status: "allowed", waitlisted: false, invitedTo: [] });
 
   const created = await expectJson(
     await send(app, session, "POST", "/workspaces", { name: "Acme" }),
@@ -90,7 +90,7 @@ it("POST /me/waitlist keeps the request once, and refuses a person who has a wor
   expect(await expectJson(await send(app, session, "POST", "/me/waitlist"), 200, WaitlistResponse)).toEqual({
     alreadyWaiting: true,
   });
-  expect((await meOf(app, session)).signUp).toEqual({ status: "signup_invite_required", waitlisted: true });
+  expect((await meOf(app, session)).signUp).toEqual({ status: "signup_invite_required", waitlisted: true, invitedTo: [] });
 
   await issueSignupInvite(deps, { email: grace.email, days: 7 });
   const owner = await signIn(deps, "google", grace);
@@ -116,4 +116,89 @@ it("a person invited to an existing workspace joins it without a sign-up invite"
   );
 
   expect((await meOf(app, session)).workspace?.id).toBe(joined.id);
+});
+
+// #1413 (ADR-0173): open sign-up, through the routes the web calls.
+
+const openSignUp = (signUpLimits = { perIpPerDay: 5, perDay: 1000 }) => {
+  const deps = makeTestDeps({ signUp: "open", signUpLimits });
+  return { deps, app: createApp(deps) };
+};
+
+const from = (session: Headers, ip: string) => new Headers([...session, ["x-real-ip", ip]]);
+
+// fails if: open sign-up does not give a newcomer their own workspace, or tells them of an invite they do not have
+it("with open sign-up, a newcomer creates their own workspace", async () => {
+  const { deps, app } = openSignUp();
+  const session = await signIn(deps, "google", ada);
+  expect((await meOf(app, session)).signUp).toEqual({ status: "allowed", waitlisted: false, invitedTo: [] });
+
+  const created = await expectJson(
+    await send(app, from(session, "203.0.113.7"), "POST", "/workspaces", { name: "Acme" }),
+    201,
+    WorkspaceResponse,
+  );
+
+  expect((await meOf(app, session)).workspace?.id).toBe(created.id);
+});
+
+// fails if: an invited person can create a workspace of their own instead of joining, cannot join without the link,
+// or joins a workspace that did not invite them
+it("with open sign-up, an invited person joins the inviting workspace by POST /me/join and creates none", async () => {
+  const { deps, app } = openSignUp();
+  const owner = await signIn(deps, "google", ada);
+  const acme = await expectJson(
+    await send(app, owner, "POST", "/workspaces", { name: "Acme" }),
+    201,
+    WorkspaceResponse,
+  );
+  await expectJson(await send(app, owner, "POST", "/invites", { email: grace.email }), 201, InviteSentResponse);
+  const linus = await signIn(deps, "google", { subject: "google-linus", email: "linus@globex.test", name: "Linus" });
+  const globex = await expectJson(
+    await send(app, linus, "POST", "/workspaces", { name: "Globex" }),
+    201,
+    WorkspaceResponse,
+  );
+  const session = await signIn(deps, "google", grace);
+
+  expect((await meOf(app, session)).signUp).toEqual({
+    status: "workspace_invite_pending",
+    waitlisted: false,
+    invitedTo: [{ workspaceId: acme.id, workspaceName: "Acme" }],
+  });
+  expect(
+    await expectJson(await send(app, session, "POST", "/workspaces", { name: "Mine" }), 403, Problem),
+  ).toMatchObject({ code: "workspace_invite_pending" });
+  expect(
+    await expectJson(await send(app, session, "POST", "/me/join", { workspaceId: globex.id }), 404, Problem),
+  ).toMatchObject({ code: "not_found" });
+
+  const joined = await expectJson(
+    await send(app, session, "POST", "/me/join", { workspaceId: acme.id }),
+    200,
+    WorkspaceResponse,
+  );
+
+  expect(joined).toEqual(acme);
+  expect((await meOf(app, session)).workspace).toMatchObject({ id: acme.id, role: "member" });
+  expect(
+    await expectJson(await send(app, session, "POST", "/me/join", { workspaceId: acme.id }), 409, Problem),
+  ).toMatchObject({ code: "already_in_workspace" });
+});
+
+// fails if: one network address creates past its daily limit, or the refusal is not one the web can tell apart
+it("with open sign-up, a network address past its daily limit gets 429", async () => {
+  const { deps, app } = openSignUp({ perIpPerDay: 1, perDay: 1000 });
+  const first = await signIn(deps, "google", ada);
+  const second = await signIn(deps, "google", grace);
+  await expectJson(
+    await send(app, from(first, "203.0.113.7"), "POST", "/workspaces", { name: "Acme" }),
+    201,
+    WorkspaceResponse,
+  );
+
+  const res = await send(app, from(second, "203.0.113.7"), "POST", "/workspaces", { name: "Mine" });
+
+  expect(await expectJson(res, 429, Problem)).toMatchObject({ code: "rate_limited" });
+  expect((await meOf(app, second)).workspace).toBeNull();
 });

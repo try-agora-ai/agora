@@ -78,6 +78,8 @@ async function apiWithTelemetry(env: Record<string, string> = {}) {
         DEV_SIGN_IN: "true",
         // #1074: these tests create workspaces without a sign-up invite, as the rest of the suite does.
         SIGN_UP: "open",
+        // #1413 (ADR-0173): open sign-up starts only with the Trial's credits enforced.
+        BILLING_ENFORCEMENT: "on",
         BETTER_AUTH_SECRET: "a-secret-of-at-least-thirty-two-characters",
         BETTER_AUTH_URL: "http://127.0.0.1/api/auth",
         GOOGLE_CLIENT_ID: "unused",

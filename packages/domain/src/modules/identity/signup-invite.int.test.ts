@@ -53,7 +53,11 @@ it("a sign-up invite lets its address create one workspace, once", async () => {
 
   expect(await createOf(deps, viewer)).toBe("created");
   // Used, it no longer lets the address create a workspace: were the person to leave theirs, they would need another.
-  expect(await signUpStateOf(deps, viewer)).toEqual({ status: "signup_invite_required", waitlisted: false, invitedTo: [] });
+  expect(await signUpStateOf(deps, viewer)).toEqual({
+    status: "signup_invite_required",
+    waitlisted: false,
+    invitedTo: [],
+  });
   expect((await listSignupInvites(deps)).map(({ email, status }) => ({ email, status }))).toEqual([
     { email: "ada@acme.test", status: "used" },
   ]);
@@ -134,7 +138,11 @@ it("a person without a sign-up invite joins the waitlist once", async () => {
   expect(await joinWaitlist(deps, viewer)).toEqual({ ok: true, value: { alreadyWaiting: false } });
   expect(await joinWaitlist(deps, viewer)).toEqual({ ok: true, value: { alreadyWaiting: true } });
 
-  expect(await signUpStateOf(deps, viewer)).toEqual({ status: "signup_invite_required", waitlisted: true, invitedTo: [] });
+  expect(await signUpStateOf(deps, viewer)).toEqual({
+    status: "signup_invite_required",
+    waitlisted: true,
+    invitedTo: [],
+  });
   expect((await listWaitlist(deps)).map(({ email, name }) => ({ email, name }))).toEqual([
     { email: "ada@acme.test", name: "Ada" },
   ]);

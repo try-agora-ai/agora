@@ -505,6 +505,18 @@ it("BILLING_ENFORCEMENT is off or on, and the reservation of a Run is read in cr
   expect(() => loadConfig({ ...required, BILLING_RUN_RESERVE_CREDITS: "0" })).toThrow(ConfigError);
 });
 
+// fails if: the worker runs the Runs of open sign-up's Trials without stopping them when their credits end (#1413,
+// ADR-0173)
+it("refuses open sign-up without billing enforcement", () => {
+  expect(() => loadConfig({ ...required, SIGN_UP: "open" })).toThrow("SIGN_UP=open requires BILLING_ENFORCEMENT=on");
+  expect(() => loadConfig({ ...required, SIGN_UP: "open", BILLING_ENFORCEMENT: "off" })).toThrow(ConfigError);
+  expect(loadConfig({ ...required, SIGN_UP: "open", BILLING_ENFORCEMENT: "on" }).billingEnforcement.enforcement).toBe(
+    "on",
+  );
+  expect(() => loadConfig({ ...required, SIGN_UP: "true" })).toThrow(ConfigError);
+  expect(loadConfig({ ...required, BILLING_ENFORCEMENT: "off" }).billingEnforcement.enforcement).toBe("off");
+});
+
 // fails if: the limit of Runs working at once per workspace is not read, or a limit of none is accepted (ADR-0164)
 it("BILLING_WORKSPACE_MAX_WORKING_RUNS sets how many Runs of a workspace work at once, at least one", () => {
   const limit = (value: string) =>
