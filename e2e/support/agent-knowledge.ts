@@ -69,3 +69,34 @@ export async function changeAgentKnowledge(
     .click();
   await expect(page).toHaveURL(/\/library\/agents$/);
 }
+
+/**
+ * #1446: the agent `name` back to knowing nothing, as the demo data writes it: every capability of its editor taken
+ * out and saved. The journeys share one stack in the order of their files, and another journey may leave the agent
+ * knowing a Collection a person does not read, which hides the agent from that person (#945).
+ */
+export async function forgetAllKnowledge(page: Page, name: string) {
+  await page.goto("/library/agents");
+  await page
+    .getByRole("listitem", { name, exact: true })
+    .getByRole("button", { name: `Actions for ${name}` })
+    .click();
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+  const form = page.getByRole("form", { name: `Edit ${name}`, exact: true });
+  const list = form.getByRole("list", { name: "Capabilities of this agent", exact: true });
+  const known = list.getByRole("listitem");
+  // Once read, the block shows either what the agent knows or, when nothing, the providers' logos.
+  await expect(list.or(form.getByTestId("capabilities-logos"))).toBeVisible();
+  if ((await known.count()) === 0) return;
+  for (const item of await known.all()) {
+    const label = await item.getAttribute("aria-label");
+    await form.getByRole("button", { name: `Remove ${label}`, exact: true }).click();
+  }
+  await expect(known).toHaveCount(0);
+  await form.getByRole("button", { name: "Review changes", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Review changes", exact: true })
+    .getByRole("button", { name: "Save", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/library\/agents$/);
+}

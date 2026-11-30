@@ -4,6 +4,7 @@
   "composer-write-with-ai.spec.ts": 2,
   "cross-origin.spec.ts": 1,
   "editor-modal.spec.ts": 4,
+  "first-access-checkout.spec.ts": 5,
   "floating-surfaces.spec.ts": 4,
   "focus-indicator.spec.ts": 5,
   "library-na-room.spec.ts": 41,
