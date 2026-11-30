@@ -262,7 +262,10 @@ it("a list read while the Owner gives a new token is dropped, and the Tool keeps
 
   expect(await refreshing).toEqual({ tools: 0, added: 0, changed: 0, removed: 0, failed: 0 });
   expect((await operationsOf(deps, owner.auth, toolId)).map((each) => each.name)).toEqual(["get_issue", "list_issues"]);
-  expect(await changesOf(deps, owner.auth, toolId)).toEqual([]);
+  // Only the Owner's update is recorded (create_issue left); the dropped reading's removal of get_issue is not.
+  expect(
+    (await changesOf(deps, owner.auth, toolId)).map(({ operationName, change }) => [operationName, change]),
+  ).toEqual([["create_issue", "removed"]]);
 });
 
 // fails if: a Tool retired while its list was read gets the list applied or a change recorded
