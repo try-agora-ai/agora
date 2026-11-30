@@ -56,10 +56,10 @@ import {
 } from "@/lib/api.ts";
 import { formatCredits } from "@/lib/credits.ts";
 import { formatDate } from "@/lib/date-format.ts";
+import { PLAN_NAME } from "@/lib/plan-names.ts";
 import { TOOLS_PATH } from "@/lib/route.ts";
 import { cn } from "@/lib/utils.ts";
 import { InviteLink } from "./invite-link-dialog.tsx";
-import { PLAN_NAME } from "./workspace-billing.tsx";
 
 /** The steps the page asks, in order; the server says which one the workspace is at. */
 type Step = Exclude<OnboardingResponse["step"], "done">;
@@ -249,7 +249,7 @@ function StepFrame({
   return (
     <form aria-labelledby={titleId} onSubmit={submit} noValidate className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
-        <h1 id={titleId} className="text-2xl leading-tight font-semibold">
+        <h1 id={titleId} className="text-26 leading-9 font-semibold tracking-tight">
           {title}
         </h1>
         <p className="text-sm leading-normal text-muted-foreground">{description}</p>

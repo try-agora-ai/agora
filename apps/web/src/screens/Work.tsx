@@ -11,7 +11,6 @@ import { ConversationHome, type FirstMessage } from "@/components/agora/conversa
 import { ConversationList, NewConversationItem, UNTITLED_CONVERSATION } from "@/components/agora/conversation-list.tsx";
 import { CreditWarningBanner } from "@/components/agora/credit-warning-banner.tsx";
 import { DirectMessageList } from "@/components/agora/direct-message-list.tsx";
-import { FirstAccess } from "@/components/agora/first-access.tsx";
 import { FirstAgentButton } from "@/components/agora/first-agent-button.tsx";
 import { LoadError } from "@/components/agora/load-error.tsx";
 import { MessageSearch } from "@/components/agora/message-search.tsx";
@@ -120,6 +119,11 @@ const { Area: LibraryArea } = library;
 // #1287: Send feedback opens only from the profile menu, so its dialog downloads the first time it opens.
 const { Area: FeedbackDialog } = lazyArea("feedback-dialog", () =>
   import("@/components/agora/feedback-dialog.tsx").then((module) => module.FeedbackDialog),
+);
+
+// #1412 (ADR-0172): the first run's page is seen once per workspace, so it downloads only when it shows.
+const { Area: FirstAccess } = lazyArea("first-access", () =>
+  import("@/components/agora/first-access.tsx").then((module) => module.FirstAccess),
 );
 
 // ADR-0126: a decision sent from "Waiting on you" that finds the approval decided, expired or gone: nothing to say.
@@ -863,22 +867,24 @@ export function Work({
   if (chatHome && setup.onboarding !== null && setup.step !== null) {
     const teamOnly = setup.onboarding.step === "done";
     return (
-      <FirstAccess
-        key={setup.step}
-        client={client}
-        onboarding={{ ...setup.onboarding, step: setup.step }}
-        workspaceName={workspace.name}
-        onAnswered={(next) => {
-          setup.answered(next);
-          if (next.step === "done" && !teamOnly && next.landingRoomId !== null) go(roomPath(next.landingRoomId));
-        }}
-        onTeamCreated={() => setAgentsCreated((count) => count + 1)}
-        onRenamed={onSessionChanged}
-        onSignedOut={onSignedOut}
-        go={go}
-        checkoutOutcome={setup.checkoutOutcome}
-        {...(teamOnly ? { teamOnly: { onLeave: setup.close } } : {})}
-      />
+      <Suspense fallback={<AreaLoading className="m-7 h-13 animate-pulse rounded-md bg-muted" />}>
+        <FirstAccess
+          key={setup.step}
+          client={client}
+          onboarding={{ ...setup.onboarding, step: setup.step }}
+          workspaceName={workspace.name}
+          onAnswered={(next) => {
+            setup.answered(next);
+            if (next.step === "done" && !teamOnly && next.landingRoomId !== null) go(roomPath(next.landingRoomId));
+          }}
+          onTeamCreated={() => setAgentsCreated((count) => count + 1)}
+          onRenamed={onSessionChanged}
+          onSignedOut={onSignedOut}
+          go={go}
+          checkoutOutcome={setup.checkoutOutcome}
+          {...(teamOnly ? { teamOnly: { onLeave: setup.close } } : {})}
+        />
+      </Suspense>
     );
   }
 

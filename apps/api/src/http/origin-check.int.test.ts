@@ -185,6 +185,9 @@ const WRITE_ROUTES = [
   "POST /hooks/routines/:token",
   "POST /onboarding/checklist/dismiss",
   "POST /onboarding/invite/done",
+  // #1412 (ADR-0172): the knowledge and plan steps of the first run.
+  "POST /onboarding/knowledge/done",
+  "POST /onboarding/plan/done",
   "POST /push/subscriptions",
   "POST /routines",
   "POST /routines/:routineId/pause",
