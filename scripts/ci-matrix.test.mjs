@@ -315,7 +315,8 @@ test("the jobs that start Temporal's server prepare its binary in the cache dire
     [
       "tests",
       'run: eval "$COMMAND"',
-      "matrix.name == 'test:scripts' || matrix.name == 'test apps/run-worker' || matrix.name == 'test apps/connectors'",
+      // #1436: the job of the tests that start the run worker starts Temporal's server too (telemetry.int.test.ts).
+      "matrix.name == 'test:scripts' || matrix.name == 'test apps/run-worker' || matrix.name == 'start apps/run-worker' || matrix.name == 'test apps/connectors'",
     ],
     // #1086: each shard runs `bun run test:e2e` on its own specs.
     ["e2e", "bun run test:e2e $specs", undefined],
