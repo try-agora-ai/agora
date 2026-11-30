@@ -237,7 +237,7 @@ it("stopping during the generation posts nothing of what the model wrote, and th
 // after the stop is taken or runs the operation (P10)
 it("stopping a run that waits for a decision cancels the request, the run ends, and approving after is refused", async () => {
   const { deps, linear, owner, member, request } = await queuedRunWithLinear();
-  const runtime = new FakeAgentRuntime().willAskApproval("linear__create_issue", ISSUE);
+  const runtime = new FakeAgentRuntime().willAskApproval("linear_acme__create_issue", ISSUE);
   const worker = await runWorkerFor(env, runtime, { deps });
 
   const end = await worker.runUntil(async () => {
@@ -275,7 +275,7 @@ it("stopping during the approved action lets it end executed, lists it, and the 
   const { deps, linear, owner, member, request } = await queuedRunWithLinear();
   // The resumed reply is scripted: the run never asks for it once stopped.
   const runtime = new FakeAgentRuntime()
-    .willAskApproval("linear__create_issue", ISSUE)
+    .willAskApproval("linear_acme__create_issue", ISSUE)
     .willResume(() => `${CANARY} Filed it.`);
   const worker = await runWorkerFor(env, runtime, { deps });
 
@@ -320,7 +320,7 @@ it("stopping an approved run that waits for its place back runs no action, and t
   const { deps, linear, owner, member, request } = await queuedRunWithLinear();
   const otherDone = Promise.withResolvers<void>();
   const runtime = new FakeAgentRuntime()
-    .willAskApproval("linear__create_issue", ISSUE)
+    .willAskApproval("linear_acme__create_issue", ISSUE)
     .willReplyAfter(otherDone.promise, "Friday.");
   const worker = await runWorkerFor(env, runtime, { deps });
 
@@ -487,7 +487,9 @@ it.each(["resumeAfterDecision", "executeAction"] as const)(
   "a stop during %s prevents the approved action from starting",
   async (held) => {
     const { deps, linear, owner, member, request } = await queuedRunWithLinear();
-    const runtime = new FakeAgentRuntime().willAskApproval("linear__create_issue", ISSUE).willResume(() => "Filed.");
+    const runtime = new FakeAgentRuntime()
+      .willAskApproval("linear_acme__create_issue", ISSUE)
+      .willResume(() => "Filed.");
     const activities = createApprovalActivities({ ...deps, agentRuntime: runtime }, defaultSettings());
     const reached = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();

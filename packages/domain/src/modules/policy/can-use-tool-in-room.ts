@@ -1,5 +1,5 @@
 /** What decides whether an agent's run may use a Tool in a Room (#384), as read in one snapshot with the Room. */
-type ToolInRoomFacts = {
+export type ToolInRoomFacts = {
   tool: {
     status: "active" | "retired";
     audienceCollectionId: string | null;

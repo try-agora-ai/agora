@@ -466,10 +466,18 @@ export const tool = pgTable(
      * client and lists the operations.
      */
     accountMode: text("account_mode").notNull().default("shared"),
+    /**
+     * #1401 (ADR-0166): `<service>_<alias>`, which names the Tool's actions `<prefix>__<operation>`; chosen at creation
+     * and never changed. A trigger of migration 0116 fills it for a Tool an API from before writes during the deploy.
+     */
+    prefix: text("prefix").notNull(),
   },
   (table) => [
     // The target of the composite foreign key of the operations.
     unique("tool_workspace_id_id_key").on(table.workspaceId, table.id),
+    // #1401 (ADR-0166): no two Tools of a workspace share a prefix, a retired one's included: an old name in a transcript,
+    // a memory or a resumed run never reaches another account.
+    unique("tool_workspace_id_prefix_key").on(table.workspaceId, table.prefix),
     // One Tool per Connection: the Connection is created with it and retired with it.
     unique("tool_connection_id_key").on(table.connectionId),
     foreignKey({
@@ -672,6 +680,70 @@ export const agentVersionTool = pgTable(
 );
 
 /**
+ * #1405: an agent's request, from a run in a Room, for a Tool of the workspace its version was not given, with the
+ * reason the agent gave (Room content, read only in the Room). An Owner accepts it, which gives the agent a new version
+ * with the Tool, or declines it; the decision is kept, never deleted. One pending request per agent and Tool, in any
+ * Room: the unique index is what keeps a repeated request from making another card.
+ */
+export const toolRequest = pgTable(
+  "tool_request",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    roomId: uuid("room_id").notNull(),
+    agentId: uuid("agent_id").notNull(),
+    toolId: uuid("tool_id").notNull(),
+    /** Who asked for the run that asked. */
+    requestedBy: uuid("requested_by").notNull(),
+    reason: text("reason").notNull(),
+    /**
+     * The `seq` of its `tool_request.created` in the Room, which holds nothing else: the card finds the request by it.
+     * Written in the transaction of the event, right after it.
+     */
+    roomSeq: integer("room_seq"),
+    status: text("status").notNull(),
+    // Set from deps.clock, not by the database default: tests control it.
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    decidedBy: uuid("decided_by"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+  },
+  (table) => [
+    foreignKey({
+      name: "tool_request_room_fk",
+      columns: [table.workspaceId, table.roomId],
+      foreignColumns: [room.workspaceId, room.id],
+    }),
+    foreignKey({
+      name: "tool_request_agent_fk",
+      columns: [table.workspaceId, table.agentId],
+      foreignColumns: [agent.workspaceId, agent.id],
+    }),
+    foreignKey({
+      name: "tool_request_tool_fk",
+      columns: [table.workspaceId, table.toolId],
+      foreignColumns: [tool.workspaceId, tool.id],
+    }),
+    foreignKey({
+      name: "tool_request_requested_by_fk",
+      columns: [table.workspaceId, table.requestedBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    foreignKey({
+      name: "tool_request_decided_by_fk",
+      columns: [table.workspaceId, table.decidedBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    uniqueIndex("tool_request_pending_key")
+      .on(table.workspaceId, table.agentId, table.toolId)
+      .where(sql`${table.status} = 'pending'`),
+    index("tool_request_workspace_id_room_id_idx").on(table.workspaceId, table.roomId),
+    check("tool_request_status_check", sql`${table.status} in ('pending', 'accepted', 'declined')`),
+    check("tool_request_decided_at_check", sql`(${table.status} = 'pending') = (${table.decidedAt} is null)`),
+    check("tool_request_decided_by_check", sql`(${table.decidedAt} is null) = (${table.decidedBy} is null)`),
+  ],
+);
+
+/**
  * A Collection a Room uses (#248): the admin of the Room declares it, and only the Room's Collections feed the agent's
  * search in it. Linking and unlinking are written with `collection.added` and `collection.removed`, in the transaction
  * of the event. Unlinking marks the row (ADR-0024), and linking again inserts a new one.
@@ -742,6 +814,8 @@ export type PendingTool = {
   audienceCollectionId: string | null;
   /** #624: absent in a state kept before it, which made a shared Tool. */
   accountMode?: "shared" | "personal";
+  /** #1401: the prefix the Owner asked for; absent when they asked for none, or in a state kept before it. */
+  prefix?: string;
 };
 
 export const oauthState = pgTable(

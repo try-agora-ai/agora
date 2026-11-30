@@ -26,6 +26,11 @@ import {
 export type RoomTool = {
   id: string;
   name: string;
+  /** #1401 (ADR-0166): the stable start of the names of the Tool's actions, `<prefix>__<operation>`. */
+  prefix: string;
+  /** #1401: the shared account, as its Connection names it; on a personal Tool, the Owner's, never the requester's. */
+  accountName: string;
+  accountMode: ToolAccountMode;
   serverUrl: string;
   connectionId: string;
   credentialId: string;
@@ -43,8 +48,6 @@ export type RoomTool = {
   audience: { collectionId: string; name: string } | null;
   /** ADR-0168: the run's agent's level on the Tool: `ask` for a Tool only its version chose, as before ADR-0168. */
   level: ToolAccessLevel;
-  /** ADR-0168: whose account the Tool acts with, which decides whether a write may run without approval. */
-  accountMode: ToolAccountMode;
   /** ADR-0168: the Owner who set the level, in whose name a write runs without approval; null at the default `ask`. */
   levelGrantedBy: string | null;
   operations: Array<{
@@ -127,6 +130,9 @@ function toRoomTool(
   return {
     id: record.id,
     name: record.name,
+    prefix: record.prefix,
+    accountName: record.accountName,
+    accountMode: record.accountMode,
     serverUrl: record.serverUrl,
     connectionId: record.connectionId,
     credentialId: record.credentialId,
@@ -138,7 +144,6 @@ function toRoomTool(
         ? null
         : { collectionId: audienceCollectionId, name: collectionNames.get(audienceCollectionId) ?? "" },
     level,
-    accountMode: record.accountMode,
     levelGrantedBy: granted?.grantedBy ?? null,
     // ADR-0119: an operation the Owner turned off is never offered to a run, nor callable by one. ADR-0168: nor a
     // write at "Read only".

@@ -94,7 +94,7 @@ test("the five steps of archiving and restoring a Room", async ({ signIn }) => {
     // A run waiting for a decision frees Atlas: the next request works, held. ADR-0122: the one after it steers that
     // run instead of queueing; archive-room-stopping-runs.int.test.ts covers a queued run leaving the queue.
     model.willAnswer(
-      { kind: "tool_call", name: "linear__create_issue", args: { title: "Archive check", team: "ENG" } },
+      { kind: "tool_call", name: "linear_northwind__create_issue", args: { title: "Archive check", team: "ENG" } },
       { kind: "reply", text: HELD, after: runtime.hold().opened },
     );
     await askAtlas(ana.page, REQUEST);

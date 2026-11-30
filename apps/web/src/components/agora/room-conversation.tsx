@@ -44,6 +44,7 @@ import { ReplyQuote } from "./reply-quote.tsx";
 import { ReplyRating } from "./reply-rating.tsx";
 import { RunLabel } from "./run-label.tsx";
 import { type StopRetry, SystemLine } from "./system-line.tsx";
+import { ToolRequestCard } from "./tool-request-card.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
 import { type RunNotice, STEP_TEXT, type WorkingAgent, WorkingLine } from "./working-line.tsx";
 
@@ -433,6 +434,9 @@ export function RoomConversation({
       !(event.type === "creation.proposed" && !personal) &&
       event.type !== "creation.completed" &&
       event.type !== "creation.declined" &&
+      // #1405: a request's decision shows on its card.
+      event.type !== "tool_request.accepted" &&
+      event.type !== "tool_request.declined" &&
       // #988: a replacement reads once, on the line of its confirmation.
       event.type !== "memory.superseded" &&
       !(event.type === "memory.conflicted" && event.author.type === "system") &&
@@ -505,6 +509,11 @@ export function RoomConversation({
         )?.seq
       : undefined;
 
+  // #1405: a new decision on a request for a Tool reads the cards again.
+  const toolDecisions = log.events.filter(
+    (event) => event.type === "tool_request.accepted" || event.type === "tool_request.declined",
+  ).length;
+
   /** #467: what an item shows besides its event; the item is drawn again when one of them changes. */
   function depsOf(event: (typeof shown)[number]): unknown[] {
     switch (event.type) {
@@ -556,6 +565,8 @@ export function RoomConversation({
       }
       case "call.ended":
         return [platformOf(event.payload.callId), ...names.values()];
+      case "tool_request.created":
+        return [toolDecisions];
       default:
         return [...names.values()];
     }
@@ -578,6 +589,16 @@ export function RoomConversation({
 
   function itemOf(event: (typeof shown)[number]) {
     if (event.type === "creation.proposed") return proposalCard(event);
+    if (event.type === "tool_request.created")
+      return (
+        <ToolRequestCard
+          seq={event.seq}
+          roomId={roomId}
+          decisions={toolDecisions}
+          client={client}
+          onSignedOut={onSignedOut}
+        />
+      );
     if (event.type === "approval.requested")
       return (
         <ApprovalCard
@@ -729,7 +750,9 @@ export function RoomConversation({
       event.type === "approval.approved" ||
       event.type === "approval.declined" ||
       event.type === "approval.expired" ||
-      event.type === "approval.cancelled"
+      event.type === "approval.cancelled" ||
+      event.type === "tool_request.accepted" ||
+      event.type === "tool_request.declined"
     )
       return null;
     // #304: the system writes a suspension the reconciliation found; no line names it.

@@ -102,9 +102,24 @@ const SCOPE_TEXT = { room: "always allowed in this Room", everywhere: "always al
  * words with its exact name, the message as it will be sent when there is one, every other argument whole under a
  * readable label, and the raw JSON a click away.
  */
-function ActionPreview({ request }: { request: Request }) {
-  const { toolName, toolServer, operation, args, toolAccountName } = request.payload;
+function ActionPreview({
+  request,
+  names,
+  userId,
+}: {
+  request: Request;
+  names: ReadonlyMap<string, string>;
+  userId: string;
+}) {
+  const { toolName, toolServer, operation, args, toolAccountName, accountOwner } = request.payload;
   const preview = previewOf(args);
+  // #1401: the account that acts: on a personal Tool the requester's own, never the one that connected the Tool.
+  const account =
+    accountOwner === undefined
+      ? toolAccountName
+      : accountOwner === userId
+        ? "your own account"
+        : `${names.get(accountOwner) ?? "someone"}'s own account`;
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 text-13 leading-5">
@@ -115,8 +130,8 @@ function ActionPreview({ request }: { request: Request }) {
         <code className="rounded-sm bg-muted px-1 text-xs leading-normal text-muted-foreground wrap-anywhere">
           {operation}
         </code>
-        {toolAccountName !== undefined && (
-          <span className="text-xs leading-normal text-muted-foreground wrap-anywhere">as {toolAccountName}</span>
+        {account !== undefined && (
+          <span className="text-xs leading-normal text-muted-foreground wrap-anywhere">as {account}</span>
         )}
       </div>
       {preview.body && (
@@ -274,7 +289,7 @@ function WriteApprovalCard({
         <details className="text-xs leading-normal">
           <summary className="cursor-pointer text-muted-foreground select-none">What it did</summary>
           <div className="mt-2 flex flex-col gap-2">
-            <ActionPreview request={request} />
+            <ActionPreview request={request} names={names} userId={userId} />
           </div>
         </details>
       </article>
@@ -300,7 +315,7 @@ function WriteApprovalCard({
         </div>
         <Badge variant={look.variant}>{look.label}</Badge>
       </header>
-      <ActionPreview request={request} />
+      <ActionPreview request={request} names={names} userId={userId} />
       {pending && (
         <p className="text-xs leading-normal text-muted-foreground">Approving runs this once, exactly as shown.</p>
       )}

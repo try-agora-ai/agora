@@ -3,17 +3,27 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { AgentTool } from "../../ports/agent-runtime.ts";
 import type { ToolServer } from "../../ports/tool-server.ts";
 import type { ToolTokens } from "../../ports/tool-tokens.ts";
-import { hasRoomCollections, readRoomSearchScope, runToolIds } from "../library/index.ts";
+import { findWorkspaceFeatures } from "../identity/index.ts";
+import { hasRoomCollections, type RoomTool, readRoomSearchScope, runToolIds } from "../library/index.ts";
 import { recallMemory } from "../memory/index.ts";
 import { type AgoraHelpPages, METIS_PLATFORM_SKILLS } from "../metis/index.ts";
-import { canRunAnswerFor } from "../policy/index.ts";
+import { canRunAnswerFor, canUseFeature } from "../policy/index.ts";
 import { requireRoomAccess } from "../rooms/index.ts";
 import type { RetrievedSource } from "./citations.ts";
-import { operationTools, TOOL_INSTRUCTIONS } from "./operation-tools.ts";
+import {
+  DEFER_ABOVE_OPERATIONS,
+  DEFER_ABOVE_TOKENS,
+  type DeferredOperation,
+  deferredInstructions,
+  findOperationsTool,
+} from "./find-operations-tool.ts";
+import { operationAlias, operationTools, toolInstructions } from "./operation-tools.ts";
 import { proposeSkillTools } from "./propose-skill-tool.ts";
 import { MEMORY_INSTRUCTIONS, recallMemoryTool } from "./recall-memory-tool.ts";
+import { requestToolTool } from "./request-tool-tool.ts";
 import { roomFileTool } from "./room-file-tool.ts";
 import { roomHistoryTools } from "./room-history-tools.ts";
+import { tokensOf } from "./run-prompt.ts";
 import { CITATION_INSTRUCTIONS, searchTool } from "./search-tool.ts";
 import { WAIT_INSTRUCTIONS, waitForRunTool } from "./wait-for-run.ts";
 
@@ -65,6 +75,13 @@ export type RunToolsInput = {
    * `search_room_history` and `read_room_messages`.
    */
   historyCut?: boolean | undefined;
+  /**
+   * #1404 (ADR-0167): the deferred operations the reply loaded before it paused, which count in the run's limit of
+   * loaded operations when it goes on.
+   */
+  loadedBefore?: string[] | undefined;
+  /** #1404 (ADR-0123): a Routine sent the request the run answers, so the search names no Tool the agent lacks. */
+  byRoutine?: boolean | undefined;
 };
 
 /** #386: a write of a Tool the run waits for a person of the Room to approve, as the model asked for it. */
@@ -127,14 +144,94 @@ export async function runTools(
   const files = await roomFileTool(deps, auth, input);
   const recalled = await recallMemory(deps, auth, { roomId: input.roomId, includeHistory: true });
   const memory = recalled.ok && recalled.value.length > 0 ? [await recallMemoryTool(deps, auth, input)] : [];
+  const withOperations = scope.tools.filter((tool) => tool.operations.length > 0);
+  const fixed = [...history, ...files, ...memory, ...search];
+  const deferring = await defersOperations(deps, auth, operations);
+  const finder = deferring
+    ? // The search and, once it names a Tool the agent lacks, the request for it (#1405).
+      findOperationsTool(deps, auth, input, agentToolIds, deferredOf(scope.tools), fixed.length + wait.length + 2)
+    : undefined;
   const instructions = [
     ...(memory.length > 0 ? [MEMORY_INSTRUCTIONS] : []),
     ...(search.length > 0 ? [CITATION_INSTRUCTIONS] : []),
-    ...(operations.length > 0 ? [TOOL_INSTRUCTIONS] : []),
+    ...(operations.length > 0 ? [toolInstructions(withOperations)] : []),
+    ...(finder !== undefined
+      ? [
+          deferredInstructions(
+            withOperations.map((tool) => ({
+              prefix: tool.prefix,
+              operations: tool.operations.map((operation) => operationAlias(operation.name)),
+            })),
+          ),
+        ]
+      : []),
     ...(wait.length > 0 ? [WAIT_INSTRUCTIONS] : []),
   ];
   return {
-    tools: [...history, ...files, ...memory, ...search, ...operations, ...wait],
+    tools:
+      finder === undefined
+        ? [...fixed, ...operations, ...wait]
+        : [
+            ...fixed,
+            finder.tool,
+            ...wait,
+            requestToolTool(deps, auth, input, agentToolIds),
+            // #1404 (ADR-0167): each operation as before, declared only once the search, or a call by its name, loads it.
+            ...operations.map((tool) => ({
+              ...tool,
+              deferred: true as const,
+              whenUndeclared: finder.loadByName(tool.name),
+            })),
+          ],
     instructions: instructions.length === 0 ? null : instructions.join("\n\n"),
   };
+}
+
+/**
+ * #1404 (ADR-0167, D3, D6): whether the run's operations are deferred: only in a workspace with the `operation_search`
+ * feature, and only above DEFER_ABOVE_OPERATIONS operations or DEFER_ABOVE_TOKENS tokens of their definitions. Below,
+ * every operation goes as before, and the search is not offered.
+ */
+async function defersOperations(deps: Pick<Deps, "db">, auth: AuthContext, operations: AgentTool[]): Promise<boolean> {
+  if (operations.length === 0) return false;
+  const definitions = tokensOf(
+    JSON.stringify(
+      operations.map((tool) => ({
+        name: tool.name,
+        description: tool.description,
+        parameters: "inputSchema" in tool ? tool.inputSchema : tool.parameters,
+      })),
+    ),
+  );
+  if (operations.length <= DEFER_ABOVE_OPERATIONS && definitions <= DEFER_ABOVE_TOKENS) return false;
+  const features = await findWorkspaceFeatures(deps, auth);
+  return features !== undefined && canUseFeature(features, "operation_search");
+}
+
+/** The operations of `tools` as the search knows them, named as `operationTools` names their actions. */
+const deferredOf = (tools: Array<Pick<RoomTool, "id" | "prefix" | "operations">>): DeferredOperation[] =>
+  tools.flatMap((tool) =>
+    tool.operations.map((operation) => ({
+      name: `${tool.prefix}__${operationAlias(operation.name)}`,
+      toolId: tool.id,
+      operation: operation.name,
+    })),
+  );
+
+/**
+ * #1404 (ADR-0167): the tokens of the definitions the run's first call sends: every tool but the deferred ones, and
+ * of those the ones a paused reply had loaded (`restored`), which the runtime declares from its first call on.
+ */
+export function declaredDefinitionTokens(tools: AgentTool[], restored: readonly string[]): number {
+  return tokensOf(
+    JSON.stringify(
+      tools
+        .filter((tool) => !tool.deferred || restored.includes(tool.name))
+        .map((tool) => ({
+          name: tool.name,
+          description: tool.description,
+          parameters: "inputSchema" in tool ? tool.inputSchema : tool.parameters,
+        })),
+    ),
+  );
 }

@@ -31,7 +31,7 @@ Até aqui toda operação de uma Tool nascia "Needs approval", o Owner marcava a
 
 ## Consequências e riscos
 
-- Migration `0116` (quem fizer merge depois regenera): `agent_tool_access`, `tool_operation.classified_by` com `sensitive` no check, `approval.by_level`, `approval.auto_approved` no log de auditoria e `tool_judge` no evento de uso.
+- Migration `0119` (quem fizer merge depois regenera): `agent_tool_access`, `tool_operation.classified_by` com `sensitive` no check, `approval.by_level`, `approval.auto_approved` no log de auditoria e `tool_judge` no evento de uso.
 - Um agent criado depois da Tool não a recebe: escolhe no editor, e fica em `ask` até o Owner mudar.
 - A linha de nível de uma Tool que o editor tirou do agent fica; se o editor devolver a Tool, o nível antigo volta.
 - Servidores sem anotações têm as leituras classificadas como escrita: rodam pelo caminho da aprovação (sem perguntar em "Read and write") até o Owner marcá-las "Read".

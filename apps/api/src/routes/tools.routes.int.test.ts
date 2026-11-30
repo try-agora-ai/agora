@@ -127,6 +127,32 @@ it("an Owner creates a Tool and reads it with its operations classified and the 
   expect(listed.tools.map((tool) => tool.id)).toEqual([created.id]);
 });
 
+// fails if (#1401): the prefix an Owner gives at creation is not the Tool's, one already taken is given twice, the
+// suggestion drops the account, or a prefix with `__` (the separator of the operation) or capitals is kept
+it("an Owner names the prefix of a Tool's actions at creation; one taken gets the next number", async () => {
+  const { deps, app, linear } = await withLinear();
+  const owner = await ownerOf(app, deps, ada, "Acme");
+
+  const suggested = await createdTool(app, owner.session, linear.url);
+  const asked = await expectJson(
+    await send(app, owner.session, "POST", "/library/tools", { ...linearBody(linear.url), prefix: "linear_ops" }),
+    201,
+    ToolResponse,
+  );
+  const taken = await expectJson(
+    await send(app, owner.session, "POST", "/library/tools", { ...linearBody(linear.url), prefix: "linear_ops" }),
+    201,
+    ToolResponse,
+  );
+  const refused = await send(app, owner.session, "POST", "/library/tools", {
+    ...linearBody(linear.url),
+    prefix: "Linear__ops",
+  });
+
+  expect([suggested.prefix, asked.prefix, taken.prefix]).toEqual(["linear_acme", "linear_ops", "linear_ops_2"]);
+  expect(refused.status).toBe(400);
+});
+
 // fails if: the list or the page of a Tool whose token a run's server refused does not carry the moment of the refusal
 // (#405)
 it("a Tool whose token was refused reads Needs reconnecting with the moment of the refusal", async () => {

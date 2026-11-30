@@ -156,12 +156,12 @@ it("connecting resumes the run, which calls the Tool once with the requester's a
   expect(described).toEqual([
     {
       name: "github__create_issue",
-      description: `create_issue (the operation create_issue of the Tool GitHub).${needs}`,
+      description: `[GitHub · the account of the person who asked · personal] create_issue (the operation create_issue of the Tool GitHub).${needs}`,
       write: true,
     },
     {
       name: "github__list_issues",
-      description: `list_issues (the operation list_issues of the Tool GitHub).${needs}`,
+      description: `[GitHub · the account of the person who asked · personal] list_issues (the operation list_issues of the Tool GitHub).${needs}`,
       write: true,
     },
   ]);
@@ -398,12 +398,13 @@ it("once the account is connected, a write asks for its approval as before, and 
     {
       name: "github__create_issue",
       description:
-        "create_issue (the operation create_issue of the Tool GitHub). It needs the approval of a person in the Room.",
+        "[GitHub · the account of the person who asked · personal] create_issue (the operation create_issue of the Tool GitHub). It needs the approval of a person in the Room.",
       write: true,
     },
     {
       name: "github__list_issues",
-      description: "list_issues (the operation list_issues of the Tool GitHub).",
+      description:
+        "[GitHub · the account of the person who asked · personal] list_issues (the operation list_issues of the Tool GitHub).",
       write: false,
     },
   ]);

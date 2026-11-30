@@ -442,6 +442,10 @@ export const UNKNOWN_SPAN_NAME = "span";
 export const METRIC_ROOM_ACCESS_REQUEST_COUNT = "agora.room.access_request.count";
 export const ATTR_AGORA_ACCESS_REQUEST_RESULT = "agora.access_request.result";
 
+/** #1405: the Owners' decisions on agents' requests for a Tool, by result: `accepted`, `declined` or a refusal's code. */
+export const METRIC_TOOL_REQUEST_DECISION_COUNT = "agora.tool_request.decision.count";
+export const ATTR_AGORA_TOOL_REQUEST_DECISION = "agora.tool_request.result";
+
 /** #1232: the feedbacks people sent the Agora team, by kind: `problem`, `idea` or `other`. Never the text. */
 export const METRIC_FEEDBACK_SENT_COUNT = "agora.feedback.sent.count";
 export const ATTR_AGORA_FEEDBACK_KIND = "agora.feedback.kind";
@@ -455,6 +459,12 @@ export const ATTR_AGORA_WORK_SEARCH_RESULT = "agora.work_search.result";
  * nor a message.
  */
 export const METRIC_RUN_CONTEXT_CUT = "agora.run.context.cut";
+
+/**
+ * #1403 (ADR-0167): the deferred tools a run loaded, a distribution by model: a count, never a tool's name,
+ * the Room nor the run.
+ */
+export const METRIC_RUN_TOOLS_LOADED_COUNT = "agora.run.tools.loaded.count";
 
 /** #387: runs a person stopped or removed from the queue, by the state each was in when it was stopped. */
 export const METRIC_RUN_STOP_COUNT = "agora.run.stop.count";

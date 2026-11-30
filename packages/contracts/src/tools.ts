@@ -8,6 +8,16 @@ import { AgentId, ApprovalId, CollectionId, RoomId, RunId, ToolId, UserId } from
 const ToolToken = z.string().trim().min(1).max(4096);
 const AccountName = z.string().trim().min(1).max(255);
 
+/**
+ * #1401 (ADR-0166): the prefix of a Tool's actions, `<service>_<alias>`, as the Owner gives it at creation: lowercase
+ * words joined by one `_`, up to 24. A prefix another Tool of the workspace has, a retired one included, takes the next number; it never changes after.
+ */
+const ToolPrefix = z
+  .string()
+  .trim()
+  .max(24)
+  .regex(/^[a-z0-9]+(_[a-z0-9]+)*$/);
+
 /** Who the Tool is for: one Collection of the workspace, or the whole workspace (`null`). */
 const ToolAudienceBody = z.strictObject({ collectionId: CollectionId }).nullable();
 
@@ -18,6 +28,8 @@ export const CreateToolBody = z.strictObject({
   token: ToolToken,
   accountName: AccountName,
   audience: ToolAudienceBody,
+  /** #1401: suggested from the service and the account when absent. */
+  prefix: ToolPrefix.optional(),
 });
 
 /** Body of `PUT /library/tools/:toolId/audience`. */
@@ -86,6 +98,8 @@ export const StartToolOAuthBody = z.strictObject({
   audience: ToolAudienceBody,
   /** #624 (ADR-0078): the workspace's shared account, or each member's own; shared when absent. */
   accountMode: z.enum(["shared", "personal"]).optional(),
+  /** #1401: suggested from the server when absent. */
+  prefix: ToolPrefix.optional(),
 });
 
 /**
@@ -133,6 +147,11 @@ const ToolOperationResponse = z.strictObject({
 export const ToolResponse = z.strictObject({
   id: ToolId,
   name: z.string(),
+  /**
+   * #1401 (ADR-0166): the stable start of the names of its actions, `<prefix>__<operation>`. Always sent; optional only
+   * so a web published first still reads an API from before it.
+   */
+  prefix: z.string().optional(),
   serverUrl: z.string(),
   audience: z.strictObject({ collectionId: CollectionId, name: z.string() }).nullable(),
   account: z.strictObject({ name: z.string() }),

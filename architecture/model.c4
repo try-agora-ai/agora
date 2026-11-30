@@ -775,6 +775,12 @@ model {
           a sensível sempre pede uma pessoa. Uma varredura classifica as operações que
           nenhuma regra decide pela porta ToolOperationJudge (gpt-6-luna, só escrita ou
           sensível), com cache no Valkey e evento de uso tool_judge.
+          #1404 (ADR-0167): acima de 20 operações, com a feature operation_search, as
+          operações ficam adiadas e a busca de operações (find_operations, BM25 local ou
+          select:) as carrega no meio do Run, até 40, relendo a Room a cada busca.
+          #1405: quando a busca nomeia uma Tool do workspace que o agent não tem, carrega
+          request_tool, que pede a Tool aos Owners (tool_request, com o motivo); um Owner
+          aceita (versão nova do agent com a Tool) ou recusa, pelo cartão na Room ou em Manage.
           Host MCP: filtra as tools pela capability do run, rotula cada resultado com
           sua origem (G2), retém resultados incompatíveis com a Room e pede aprovação
           conforme o risco da tool. Em Room só valem tools de conta compartilhada cujo

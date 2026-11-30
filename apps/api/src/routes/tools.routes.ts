@@ -70,6 +70,7 @@ const toToolDto = (tool: ToolView): ToolResponse => ({
     tool.audience === null
       ? null
       : { collectionId: toPublicId("collection", tool.audience.collectionId), name: tool.audience.name },
+  prefix: tool.prefix,
   account: { name: tool.accountName },
   connectedBy: { id: toPublicId("user", tool.connectedBy.id), name: tool.connectedBy.name },
   connectedAt: tool.connectedAt.toISOString(),
@@ -217,6 +218,7 @@ export const toolRoutes = (deps: Deps) =>
         token: body.token,
         accountName: body.accountName,
         audienceCollectionId: audienceOf(body.audience),
+        ...(body.prefix === undefined ? {} : { prefix: body.prefix }),
       });
       if (!result.ok) return toolProblem(c, result.error);
       countClassified(result.value);
@@ -230,6 +232,7 @@ export const toolRoutes = (deps: Deps) =>
         serverUrl: body.serverUrl,
         audienceCollectionId: audienceOf(body.audience),
         ...(body.accountMode === undefined ? {} : { accountMode: body.accountMode }),
+        ...(body.prefix === undefined ? {} : { prefix: body.prefix }),
       });
       if (!result.ok) return toolProblem(c, result.error);
       const answer: StartConnectionResponse = { authorizationUrl: result.value.authorizationUrl };

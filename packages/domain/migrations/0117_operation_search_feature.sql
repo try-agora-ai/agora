@@ -1,0 +1,2 @@
+ALTER TABLE "workspace_feature" DROP CONSTRAINT "workspace_feature_feature_check";--> statement-breakpoint
+ALTER TABLE "workspace_feature" ADD CONSTRAINT "workspace_feature_feature_check" CHECK ("workspace_feature"."feature" in ('subscription_models', 'operation_search'));

@@ -75,6 +75,7 @@ export { listToolCatalog } from "./list-tool-catalog.ts";
 export { listTools } from "./list-tools.ts";
 export { listMetisChoices, listSkillMetisTools } from "./metis-choices.ts";
 export { openCitedFile } from "./open-cited-file.ts";
+export { type OperationSearchScope, readOperationSearchScope } from "./operation-search-scope.ts";
 export {
   disconnectOwnToolAccount,
   listOwnToolAccountViews,
@@ -122,6 +123,12 @@ export { startReconnection } from "./start-reconnection.ts";
 export { startToolOAuth, startToolReconnection } from "./start-tool-oauth.ts";
 export { toolAccountLabels } from "./tool-account-labels.ts";
 export { findToolCatalogId } from "./tool-mark.ts";
+export {
+  decideToolRequest,
+  listPendingToolRequests,
+  listRoomToolRequests,
+  requestToolForAgent,
+} from "./tool-requests.ts";
 export { listToolUsers } from "./tool-users.ts";
 export type { ToolView } from "./tool-view.ts";
 export {

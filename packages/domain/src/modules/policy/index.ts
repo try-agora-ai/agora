@@ -20,6 +20,7 @@ export {
   type SignUpRefusal,
 } from "./can-create-workspace.ts";
 export { canDecideApproval } from "./can-decide-approval.ts";
+export { canDecideToolRequest, canSeeToolRequest } from "./can-decide-tool-request.ts";
 export { canDismissRun } from "./can-dismiss-run.ts";
 export { canEditAgentKnowledge } from "./can-edit-agent-knowledge.ts";
 export { agentsAreIdleInCall, spendVelocityReached } from "./can-fire-routine.ts";
@@ -63,6 +64,11 @@ export { canRetryRun } from "./can-retry-run.ts";
 export { canRewriteDraft } from "./can-rewrite-draft.ts";
 export { canAgentAnswer, canRunAnswerFor } from "./can-run-answer-for.ts";
 export { canOfferToolOperation, canRunWithoutApproval, type ToolAccessLevel } from "./can-run-tool-operation.ts";
+export {
+  canSuggestToolInRoom,
+  type UnavailableOperationReason,
+  unavailableOperationReason,
+} from "./can-search-tool-operations.ts";
 export { canSeeAgent } from "./can-see-agent.ts";
 export { canSeeAllRooms } from "./can-see-all-rooms.ts";
 export { canManageAgentCaps, canManageBilling, canSeeBilling } from "./can-see-billing.ts";
