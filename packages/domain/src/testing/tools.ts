@@ -1,6 +1,7 @@
 import { createMcpToolServer } from "../adapters/mcp/mcp-tool-server.ts";
 import { editAgent } from "../modules/agents/edit-agent.ts";
 import { getAgent } from "../modules/agents/get-agent.ts";
+import { setAgentToolAccess } from "../modules/library/agent-tool-access.ts";
 import { classifyToolOperations } from "../modules/library/classify-tool-operations.ts";
 import { completeToolOAuth } from "../modules/library/complete-tool-oauth.ts";
 import { createTool } from "../modules/library/create-tool.ts";
@@ -79,13 +80,20 @@ export async function oauthLinearTool(
   return completed.value.toolId;
 }
 
-/** #384: the agent `agentId`, as it is, given `toolIds` in a new version. */
+/**
+ * #384: the agent `agentId`, as it is, given `toolIds` in a new version, at "Ask for approval" on each (ADR-0168): every
+ * write asks the Room, as a Tool chosen by a version did before ADR-0168, which the tests of approvals exercise.
+ */
 export async function giveAtlasTools(deps: TestDeps, owner: AuthContext, agentId: string, toolIds: string[]) {
   const agent = await getAgent(deps, owner, agentId);
   if (!agent.ok) throw new Error(agent.error.code);
   const { name, description, instructions, model } = agent.value;
   const edited = await editAgent(deps, owner, agentId, { name, description, instructions, model: model.id, toolIds });
   if (!edited.ok) throw new Error(edited.error.code);
+  for (const toolId of toolIds) {
+    const asked = await setAgentToolAccess(deps, owner, { agentId, toolId, level: "ask" });
+    if (!asked.ok) throw new Error(asked.error.code);
+  }
 }
 
 /**

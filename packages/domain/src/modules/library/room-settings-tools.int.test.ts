@@ -77,11 +77,11 @@ it("shows a Tool of a Collection the Room does not use as filtered, until its ag
   await giveAtlasTools(deps, owner, agentId, [toolId]);
 
   expect(summary(await listRoomSettingsTools(deps, owner, roomId))).toEqual([
-    { name: "Linear", agents: ["Atlas"], read: 0, needsApproval: 3, refusal: "audience_not_in_room" },
+    { name: "Linear", agents: ["Atlas"], read: 2, needsApproval: 1, refusal: "audience_not_in_room" },
   ]);
   await agentKnows(deps, owner, agentId, [sales]);
   expect(summary(await listRoomSettingsTools(deps, owner, roomId))).toEqual([
-    { name: "Linear", agents: ["Atlas"], read: 0, needsApproval: 3, refusal: null },
+    { name: "Linear", agents: ["Atlas"], read: 2, needsApproval: 1, refusal: null },
   ]);
 });
 
@@ -94,7 +94,7 @@ it("shows a Tool whose account needs reconnecting as filtered", async () => {
   await refuseToolToken(deps, owner, toolId);
 
   expect(summary(await listRoomSettingsTools(deps, owner, roomId))).toEqual([
-    { name: "Linear", agents: ["Atlas"], read: 0, needsApproval: 3, refusal: "needs_reconnecting" },
+    { name: "Linear", agents: ["Atlas"], read: 2, needsApproval: 1, refusal: "needs_reconnecting" },
   ]);
 });
 
@@ -140,13 +140,13 @@ it("a Tool for a Collection applies in the Room only for an agent of it that kno
   await giveAtlasTools(deps, owner, agentId, [toolId]);
 
   expect(summary(await listRoomSettingsTools(deps, owner, roomId))).toEqual([
-    { name: "Linear", agents: ["Atlas"], read: 0, needsApproval: 3, refusal: "audience_not_in_room" },
+    { name: "Linear", agents: ["Atlas"], read: 2, needsApproval: 1, refusal: "audience_not_in_room" },
   ]);
   await giveAtlasTools(deps, owner, scout.value.id, [toolId]);
   // The agents in no particular order: by name here.
   const both = summary(await listRoomSettingsTools(deps, owner, roomId));
   expect(typeof both === "string" ? both : both.map((tool) => ({ ...tool, agents: tool.agents.sort() }))).toEqual([
-    { name: "Linear", agents: ["Atlas", "Scout"], read: 0, needsApproval: 3, refusal: null },
+    { name: "Linear", agents: ["Atlas", "Scout"], read: 2, needsApproval: 1, refusal: null },
   ]);
 });
 
@@ -168,7 +168,7 @@ it("a Tool of an agent suspended in the Room leaves Room settings until the agen
 
   expect(suspended).toEqual([]);
   expect(summary(await listRoomSettingsTools(deps, owner, roomId))).toEqual([
-    { name: "Linear", agents: ["Atlas"], read: 0, needsApproval: 3, refusal: null },
+    { name: "Linear", agents: ["Atlas"], read: 2, needsApproval: 1, refusal: null },
   ]);
   expect(member.userId).not.toBe(owner.userId);
 });

@@ -164,16 +164,18 @@ function WriteApprovalCard({
   const owner = request.payload.accountOwner;
   const decides = viewer === "member" && (owner === undefined || owner === userId);
   const [expired, setExpired] = useState(false);
-  const { decidedBy, decidedAt, finishedAt, stoppedBy, toolCalled, reason, alwaysAllowed, byRule } = projected;
+  const { decidedBy, decidedAt, finishedAt, stoppedBy, toolCalled, reason, alwaysAllowed, byRule, byLevel } = projected;
   const state = expired && projected.state === "pending" ? "expired" : projected.state;
   const pending = state === "pending";
   const left = useTimeLeft(request.payload.expiresAt, pending);
   const ttlMinutes = Math.ceil((Date.parse(request.payload.expiresAt) - Date.parse(request.createdAt)) / 60_000);
   const duration = ttlMinutes >= 60 && ttlMinutes % 60 === 0 ? `${ttlMinutes / 60} h` : `${ttlMinutes} min`;
   const decider = names.get(decidedBy ?? "") ?? "Unknown person";
-  const by = byRule
-    ? `Auto-approved by rule from ${decider}`
-    : `Approved by ${decider} at ${time(decidedAt ?? request.createdAt)}${alwaysAllowed ? ` · ${SCOPE_TEXT[alwaysAllowed]}` : ""}`;
+  const by = byLevel
+    ? `Ran without approval · Read and write, set by ${decider}`
+    : byRule
+      ? `Auto-approved by rule from ${decider}`
+      : `Approved by ${decider} at ${time(decidedAt ?? request.createdAt)}${alwaysAllowed ? ` · ${SCOPE_TEXT[alwaysAllowed]}` : ""}`;
   const expiry = formatDate(new Date(request.payload.expiresAt));
   const status =
     state === "pending"
@@ -254,11 +256,12 @@ function WriteApprovalCard({
     sending.current = false;
     setBusy(false);
   }
-  if (byRule) {
-    // ADR-0119: nobody was asked: a compact line says which rule let it run, with what it did a click away.
+  if (byRule || byLevel) {
+    // ADR-0119, ADR-0168: nobody was asked: a compact line says which rule or level let it run, with what it did a
+    // click away.
     return (
       <article
-        aria-label={`${agentName} action approved by rule`}
+        aria-label={`${agentName} action ${byLevel ? "run without approval" : "approved by rule"}`}
         data-state={state}
         className="ml-10 flex w-135 max-w-[calc(100%-(--spacing(10)))] shrink-0 flex-col gap-2 rounded-lg border border-dashed border-border bg-background px-3 py-2"
       >

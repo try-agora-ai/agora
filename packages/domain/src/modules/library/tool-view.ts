@@ -5,6 +5,7 @@ import type { ToolServerError } from "../../ports/tool-server.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { findCollectionNames } from "./library.repo.ts";
 import {
+  type ClassifiedBy,
   countToolAccounts,
   listToolOperationRecords,
   type ToolAccess,
@@ -13,7 +14,7 @@ import {
   type ToolRecord,
 } from "./tools.repo.ts";
 
-/** An operation of a Tool as the Owner classifies it (#382): "Read", or "Needs approval" (`write`). */
+/** An operation of a Tool as classified (ADR-0168) and as the Owner corrects it (#382). */
 type ToolOperationView = {
   name: string;
   description: string | null;
@@ -21,6 +22,8 @@ type ToolOperationView = {
   access: ToolAccess;
   /** The server's word that it only reads: a suggestion, never the classification (P7). */
   readOnlyHint: boolean;
+  /** ADR-0168: where `access` came from. */
+  classifiedBy: ClassifiedBy;
 };
 
 /**

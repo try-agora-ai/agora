@@ -90,7 +90,9 @@ export async function listRoomSettingsTools(
         name: record.name,
         agents: holders.map((agent) => ({ agentId: agent.id, name: agent.name })),
         read: own.filter((operation) => operation.access === "read").length,
-        needsApproval: own.filter((operation) => operation.access === "write").length,
+        // ADR-0168: a sensitive operation asks too, at every level.
+        needsApproval: own.filter((operation) => operation.access === "write" || operation.access === "sensitive")
+          .length,
         refusal,
       };
     }),

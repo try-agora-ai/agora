@@ -267,6 +267,9 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
                 createdBy: toPublicId("user", payload.rule.createdBy),
               },
             }),
+        ...(payload.byLevel === undefined
+          ? {}
+          : { byLevel: { grantedBy: toPublicId("user", payload.byLevel.grantedBy) } }),
       },
     };
   }

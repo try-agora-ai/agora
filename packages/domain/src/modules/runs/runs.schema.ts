@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
   foreignKey,
   index,
@@ -279,9 +280,22 @@ export const approval = pgTable(
     declineReason: text("decline_reason"),
     /** Launch pack: the standing rule that approved it, without a person deciding now; `decided_by` is its creator. */
     ruleId: uuid("rule_id"),
+    /**
+     * ADR-0168: the agent's "Read and write" level approved it, without a person deciding; `decided_by` is the Owner
+     * who set the level. What the Tool's page lists as the writes that ran without approval.
+     */
+    byLevel: boolean("by_level").notNull().default(false),
   },
   (table) => [
     uniqueIndex("approval_run_id_park_key").on(table.runId, table.park),
+    check(
+      "approval_by_level_check",
+      sql`not ${table.byLevel} or (${table.ruleId} is null and ${table.kind} = 'write')`,
+    ),
+    // ADR-0168: a Tool's writes that ran without approval, the most recent first.
+    index("approval_by_level_tool_idx")
+      .on(table.workspaceId, table.toolId, table.createdAt)
+      .where(sql`${table.byLevel}`),
     check("approval_kind_check", sql`${table.kind} in ('write', 'account')`),
     foreignKey({
       name: "approval_run_fk",

@@ -3,6 +3,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { AgentTool, AgentToolOutput, ToolCallOutcome } from "../../ports/agent-runtime.ts";
 import { markToolNeedsReconnecting, type RoomTool, readRoomSearchScope } from "../library/index.ts";
+import { canRunWithoutApproval } from "../policy/index.ts";
 import { recordToolCall } from "./record-tool-call.ts";
 import { quoted, SEARCH_LIBRARY } from "./search-tool.ts";
 import type { RunToolsInput, ToolGatewayDeps } from "./tool-gateway.ts";
@@ -130,11 +131,17 @@ function operationTool(
   const { tool, operation } = offered;
   const described = tool.operations.find((each) => each.name === operation);
   const write = described?.access !== "read";
+  // ADR-0168: a plain write at the agent's "Read and write" level still leaves the loop, approved by the level.
+  const unasked =
+    described !== undefined &&
+    canRunWithoutApproval({ level: tool.level, access: described.access, accountMode: tool.accountMode });
   const access = tool.accountMissing
     ? " It acts with your own account, which the person who asked has to connect first."
-    : write
-      ? " It needs the approval of a person in the Room."
-      : "";
+    : unasked
+      ? " It runs without asking a person."
+      : write
+        ? " It needs the approval of a person in the Room."
+        : "";
   return {
     // #626: a call without the requester's account pauses the reply too, to ask them for it.
     ...((write || tool.accountMissing) && input.onApprovalNeeded !== undefined && { write: true as const }),

@@ -769,6 +769,11 @@ const ApprovalRequested = z.strictObject({
      * is who made the rule. The request is not pending: it is approved from the start.
      */
     rule: z.strictObject({ ruleId: ApprovalRuleId, createdBy: UserId }).optional(),
+    /**
+     * ADR-0168: the agent's "Read and write" level on the Tool ran it without asking; `grantedBy` is the Owner who set
+     * that level. Approved from the start, as by a rule.
+     */
+    byLevel: z.strictObject({ grantedBy: UserId }).optional(),
   }),
   createdAt: z.iso.datetime(),
 });

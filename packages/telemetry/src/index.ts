@@ -50,6 +50,7 @@ export {
   traceToolServerList,
   workflowSpans,
 } from "./telemetry.ts";
+export { recordOperationsClassified, recordToolWrite } from "./tool-access-metrics.ts";
 export { recordReplyCitations } from "./tool-metrics.ts";
 export { recordUpsertEnd, recordUpsertLaunchRecovery } from "./upsert-metrics.ts";
 export { recordUsageEvent } from "./usage-metrics.ts";

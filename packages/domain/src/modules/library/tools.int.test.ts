@@ -55,8 +55,9 @@ function withLinear() {
 
 const linearTool = { name: "Linear", serverUrl: LINEAR, token: TOKEN, accountName: "agora-bot@acme.test" };
 
-// fails if: an operation is created "Read" because the server says it only reads, or the server's hint is lost
-it("an Owner creates a Tool and every operation starts Needs approval, with the server's hint apart", async () => {
+// fails if: an operation is not classified by the server's hint and the verb of its name when listed (ADR-0168), or
+// the server's hint is lost
+it("an Owner creates a Tool and each operation is classified by the server's hint and its verb, the hint kept apart", async () => {
   const { deps } = withLinear();
   const owner = await ownerOfNewWorkspace(deps, ada);
 
@@ -67,8 +68,8 @@ it("an Owner creates a Tool and every operation starts Needs approval, with the 
 
   expect(read.value.operations.map(({ name, access, readOnlyHint }) => ({ name, access, readOnlyHint }))).toEqual([
     { name: "create_issue", access: "write", readOnlyHint: false },
-    { name: "get_issue", access: "write", readOnlyHint: true },
-    { name: "list_issues", access: "write", readOnlyHint: true },
+    { name: "get_issue", access: "read", readOnlyHint: true },
+    { name: "list_issues", access: "read", readOnlyHint: true },
   ]);
   expect(read.value).toMatchObject({
     name: "Linear",
@@ -96,15 +97,16 @@ async function accessOf(deps: ReturnType<typeof makeTestDeps>, owner: AuthContex
   return Object.fromEntries(read.value.operations.map((each) => [each.name, each.access]));
 }
 
-// fails if: the Owner's "Read" is not kept, is lost when the list is read again, or a new operation arrives "Read"
-it("marking list_issues Read persists, and an operation the server starts offering arrives Needs approval", async () => {
+// fails if: the Owner's class is not kept, is lost when the list is read again, or a new operation with a sensitive
+// verb arrives "Read" because the server says it only reads (ADR-0168)
+it("an Owner's class of list_issues persists, and a new operation with a sensitive verb arrives sensitive", async () => {
   const { deps, toolServer } = withLinear();
   const owner = await ownerOfNewWorkspace(deps, ada);
   const tool = await createdLinear(deps, owner.auth);
 
   const marked = await classifyToolOperations(deps, owner.auth, {
     toolId: tool.id,
-    operations: [{ name: "list_issues", access: "read" }],
+    operations: [{ name: "list_issues", access: "write" }],
   });
   expect(marked.ok).toBe(true);
   toolServer.serve(LINEAR, "lin_api_new-token", [
@@ -116,9 +118,9 @@ it("marking list_issues Read persists, and an operation the server starts offeri
   expect(updated.ok).toBe(true);
   expect(await accessOf(deps, owner.auth, tool.id)).toEqual({
     create_issue: "write",
-    delete_issue: "write",
-    get_issue: "write",
-    list_issues: "read",
+    delete_issue: "sensitive",
+    get_issue: "read",
+    list_issues: "write",
   });
   const credential = deps.connectionCredentials.credentials.find((each) => each.workspaceId === owner.auth.workspaceId);
   expect(credential && deps.connectionCredentials.tokenOf(credential.id)).toBe("lin_api_new-token");
@@ -300,7 +302,7 @@ it("a member is refused every use case of the Tools, and the Tool stays as it wa
   expect(
     await classifyToolOperations(deps, member.auth, {
       toolId: tool.id,
-      operations: [{ name: "list_issues", access: "read" }],
+      operations: [{ name: "list_issues", access: "off" }],
     }),
   ).toEqual(notFound);
   expect(await changeToolAudience(deps, member.auth, { toolId: tool.id, audienceCollectionId: null })).toEqual(
@@ -312,8 +314,8 @@ it("a member is refused every use case of the Tools, and the Tool stays as it wa
   expect(toolServer.requests.length).toBe(requestsBefore);
   expect(await accessOf(deps, owner.auth, tool.id)).toEqual({
     create_issue: "write",
-    get_issue: "write",
-    list_issues: "write",
+    get_issue: "read",
+    list_issues: "read",
   });
 });
 
@@ -330,7 +332,7 @@ it("an Owner of another workspace neither sees nor changes the Tool", async () =
   expect(
     await classifyToolOperations(deps, outsider.auth, {
       toolId: tool.id,
-      operations: [{ name: "list_issues", access: "read" }],
+      operations: [{ name: "list_issues", access: "off" }],
     }),
   ).toEqual(notFound);
   expect(await replaceToolToken(deps, outsider.auth, { toolId: tool.id, token: TOKEN })).toEqual(notFound);
@@ -338,8 +340,8 @@ it("an Owner of another workspace neither sees nor changes the Tool", async () =
 
   expect((await listTools(deps, owner.auth)).ok && (await accessOf(deps, owner.auth, tool.id))).toEqual({
     create_issue: "write",
-    get_issue: "write",
-    list_issues: "write",
+    get_issue: "read",
+    list_issues: "read",
   });
 });
 
@@ -372,13 +374,13 @@ it("classifying an operation the Tool does not have is refused and changes nothi
   const marked = await classifyToolOperations(deps, owner.auth, {
     toolId: tool.id,
     operations: [
-      { name: "list_issues", access: "read" },
+      { name: "list_issues", access: "off" },
       { name: "drop_database", access: "read" },
     ],
   });
 
   expect(marked).toEqual({ ok: false, error: { code: "tool_operation_not_found" } });
-  expect((await accessOf(deps, owner.auth, tool.id)).list_issues).toBe("write");
+  expect((await accessOf(deps, owner.auth, tool.id)).list_issues).toBe("read");
 });
 
 // fails if: a retired Tool is still listed or read, its token stays in the vault, or the log of audit misses a step

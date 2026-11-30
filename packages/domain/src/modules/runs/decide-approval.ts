@@ -4,7 +4,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { findToolAccountMode } from "../library/index.ts";
+import { findOperationAccess, findToolAccountMode } from "../library/index.ts";
 import { canDecideApproval, canMakeApprovalRule } from "../policy/index.ts";
 import {
   announceAttention,
@@ -118,10 +118,18 @@ export async function decideApproval(
         ) {
           return err({ code: "cannot_decide_approval" });
         }
-        // ADR-0119: "Always allow" only by who could approve this write, never for someone else's own account.
+        // ADR-0119: "Always allow" only by who could approve this write, never for someone else's own account;
+        // ADR-0168, never for a sensitive operation.
+        const sensitive =
+          scope !== undefined &&
+          (await findOperationAccess(tx, auth, { toolId: found.toolId, operation: found.operation })) === "sensitive";
         if (
           scope !== undefined &&
-          !canMakeApprovalRule({ type: "user", userId: auth.userId }, access.value, { accountOwner, kind: found.kind })
+          !canMakeApprovalRule({ type: "user", userId: auth.userId }, access.value, {
+            accountOwner,
+            kind: found.kind,
+            sensitive,
+          })
         ) {
           return err({ code: "cannot_make_approval_rule" });
         }

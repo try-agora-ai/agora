@@ -1547,6 +1547,7 @@ export function toRoomEvent(row: EventRow): RoomEvent {
     const needsAccount = field("needsAccount");
     const toolServer = field("toolServer");
     const rule = field("rule");
+    const byLevel = field("byLevel");
     if (
       typeof approvalId !== "string" ||
       typeof runId !== "string" ||
@@ -1578,6 +1579,13 @@ export function toRoomEvent(row: EventRow): RoomEvent {
         ...(needsAccount === true ? { needsAccount: true as const } : {}),
         ...(typeof toolServer === "string" ? { toolServer } : {}),
         ...(isRuleRef(rule) ? { rule: { ruleId: rule.ruleId, createdBy: rule.createdBy } } : {}),
+        // ADR-0168: only in the requests a "Read and write" level ran, written since.
+        ...(typeof byLevel === "object" &&
+        byLevel !== null &&
+        "grantedBy" in byLevel &&
+        typeof byLevel.grantedBy === "string"
+          ? { byLevel: { grantedBy: byLevel.grantedBy } }
+          : {}),
       },
     };
   }

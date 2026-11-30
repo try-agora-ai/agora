@@ -1,5 +1,6 @@
 import {
   checkSubscriptionAuth,
+  classifyPendingOperations,
   closeDb,
   createConnectorsLibrarySources,
   createCoreLibraryIndex,
@@ -9,6 +10,7 @@ import {
   createMcpToolServer,
   createOpenAiMeetingNotesWriter,
   createOpenAiOutputChecker,
+  createOpenAiToolOperationJudge,
   createOpenAiTurnJudge,
   createRedis,
   createResendMailer,
@@ -41,6 +43,7 @@ import {
   exportLog,
   primeFailedRunCounts,
   recordCreditEntries,
+  recordOperationsClassified,
   recordUsageEvent,
   shutdownTelemetry,
   traceFields,
@@ -128,6 +131,8 @@ const deps = {
   runLauncher: createTemporalRunLauncher(config.temporal),
   // #1328: the judge of a line no rule of the turn decides, in a Room's chat and in a call.
   turnJudge: createOpenAiTurnJudge({ ...config.openai, model: config.turnJudgeModel }),
+  // ADR-0168: the judge of an operation of a Tool no rule classified, by the sweep below.
+  operationJudge: createOpenAiToolOperationJudge({ ...config.openai, model: config.toolOperationJudgeModel }),
   // #1043, #1217, #1307: the agents in the calls inside a Room: the wait of a question to the group, and the notes.
   ...(config.calls && {
     calls: {
@@ -204,6 +209,15 @@ const stopCheckpoints = every(logger, { everyMs: 60_000, failure: "room checkpoi
   for (const room of page.rooms) await checkpointLauncher.launch(room);
   checkpointAfter = page.after;
 });
+
+// ADR-0168: the operations of the Tools no rule classified, judged by the cheap model; sensitive until then.
+const operationJudge = deps.operationJudge;
+const stopOperationJudge =
+  operationJudge &&
+  every(logger, { everyMs: 30_000, failure: "tool operation judge sweep failed" }, async () => {
+    const classified = await classifyPendingOperations({ ...deps, operationJudge });
+    recordOperationsClassified("judge", classified.judged + classified.cached);
+  });
 
 // ADR-0123: every Routine's schedule put back as the Postgres has it, for a save the API could not make.
 const stopRoutineSync = every(logger, { everyMs: 5 * 60_000, failure: "routine schedule sync failed" }, async () => {
@@ -320,6 +334,7 @@ try {
   stopDigests();
   stopGatewaySweep();
   stopRoutineSync();
+  stopOperationJudge?.();
   stopCheckpoints();
   await checkpointLauncher.close();
   stopStuckCheck();

@@ -52,6 +52,7 @@ import {
   recordReplyCitations,
   recordRunPhase,
   recordRunStarted,
+  recordToolWrite,
   recordUsageEvent,
   traceOutputCheck,
 } from "@agora/telemetry";
@@ -897,6 +898,8 @@ export function createApprovalActivities(deps: ActivityDeps, settings: RunSettin
       }
       if (requested.value.kind === "requested") {
         recordAttentionSent("approval", requested.value.noticed);
+        // ADR-0168: each write by the path that let it run: a person asked, a rule, or the agent's level.
+        recordToolWrite(requested.value.approvedBy ?? "person");
         return { approvalId: requested.value.approvalId };
       }
       await reportEnd(request);

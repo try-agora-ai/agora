@@ -377,19 +377,25 @@ export {
 export { DomainBody, DomainListResponse, DomainParam, DomainResponse } from "./security.ts";
 export { SkillBody, SkillListResponse, SkillParam, SkillResponse } from "./skills.ts";
 export {
+  AgentToolAccessParam,
+  AgentToolAccessQuery,
+  AgentToolAccessResponse,
   ChangeToolAudienceBody,
   ClassifyToolOperationsBody,
   CreateToolBody,
   OwnToolAccountListResponse,
   ReplaceToolTokenBody,
   RoomToolListResponse,
+  SetAgentToolAccessBody,
   StartToolOAuthBody,
+  ToolAccessLevel,
   ToolCatalogResponse,
   ToolListResponse,
   ToolOAuthErrorCode,
   ToolParam,
   ToolResponse,
   ToolUsersResponse,
+  UnapprovedWritesResponse,
 } from "./tools.ts";
 export {
   RUNS_CURSOR,

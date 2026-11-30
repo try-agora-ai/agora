@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -101,13 +101,17 @@ export async function insertApproval(
   auth: AuthContext,
   values: Omit<ApprovalRecord, "status" | "decidedBy" | "decidedAt" | "declineReason" | "ruleId">,
   byRule?: { ruleId: string; createdBy: string },
+  /** ADR-0168: the agent's "Read and write" level approved it, in the name of the Owner who set it; no rule. */
+  byLevel?: { grantedBy: string },
 ): Promise<void> {
   await tx.insert(approval).values({
     ...values,
     workspaceId: auth.workspaceId,
     ...(byRule
       ? { status: "approved", decidedBy: byRule.createdBy, decidedAt: values.createdAt, ruleId: byRule.ruleId }
-      : { status: "pending" }),
+      : byLevel
+        ? { status: "approved", decidedBy: byLevel.grantedBy, decidedAt: values.createdAt, byLevel: true }
+        : { status: "pending" }),
   });
 }
 
@@ -351,4 +355,48 @@ export async function listPendingAccountRequests(
       ),
     );
   return rows.map(({ agentId, ...row }) => ({ ...toRecord(row), agentId }));
+}
+
+/**
+ * ADR-0168: the Tool's writes that an agent's "Read and write" level ran without a person's approval, the most recent
+ * first, with the agent of the run and who set the level.
+ */
+export async function listApprovalsByLevel(
+  db: Db,
+  auth: AuthContext,
+  toolId: string,
+  limit: number,
+): Promise<
+  Array<{
+    id: string;
+    runId: string;
+    roomId: string;
+    agentId: string;
+    operation: string;
+    status: string;
+    grantedBy: string;
+    createdAt: Date;
+  }>
+> {
+  const rows = await db
+    .select({
+      id: approval.id,
+      runId: approval.runId,
+      roomId: approval.roomId,
+      agentId: run.agentId,
+      operation: approval.operation,
+      status: approval.status,
+      grantedBy: approval.decidedBy,
+      createdAt: approval.createdAt,
+    })
+    .from(approval)
+    .innerJoin(run, and(eq(run.workspaceId, approval.workspaceId), eq(run.id, approval.runId)))
+    .where(and(inWorkspace(approval.workspaceId, auth), eq(approval.toolId, toolId), eq(approval.byLevel, true)))
+    .orderBy(desc(approval.createdAt), desc(approval.id))
+    .limit(limit);
+  return rows.map(({ grantedBy, ...row }) => {
+    // approval_decided_check: an approved one, and every state after it, has who decided it.
+    if (grantedBy === null) throw new Error("An approval by level has nobody who decided it");
+    return { ...row, grantedBy };
+  });
 }
