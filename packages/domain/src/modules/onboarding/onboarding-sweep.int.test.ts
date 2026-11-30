@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, expect, it } from "vitest";
-import { createLogMailer } from "../../adapters/log-mailer/log-mailer.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import type { Mailer } from "../../ports/mailer.ts";
 import { directSignInOf, makeTestDeps } from "../../testing/deps.ts";
 import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testing/fake-linear-mcp-server.ts";
 import { joinRoom } from "../../testing/join-room.ts";
@@ -237,7 +237,9 @@ it("the Trial's end is emailed 5 days and 1 day before and when it ended, once e
 it("without an email provider the email is recorded as not sent, and not tried again", async () => {
   const { deps } = movableDeps();
   await ownerOf(deps, ada, "Acme");
-  const noProvider = { ...deps, mailer: createLogMailer(deps.logger) };
+  // The provider missing, as the run worker without RESEND_API_KEY.
+  const none: Mailer = { send: async () => "not_sent" };
+  const noProvider = { ...deps, mailer: none };
 
   const first = await sweepOnboarding(noProvider);
   const second = await sweepOnboarding(noProvider);
