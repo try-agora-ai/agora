@@ -1,10 +1,14 @@
 import {
+  AgentToolAccessParam,
+  AgentToolAccessQuery,
+  type AgentToolAccessResponse,
   ChangeToolAudienceBody,
   ClassifyToolOperationsBody,
   ConnectionCallbackQuery,
   CreateToolBody,
   fromPublicId,
   ReplaceToolTokenBody,
+  SetAgentToolAccessBody,
   type StartConnectionResponse,
   StartToolOAuthBody,
   type ToolCatalogResponse,
@@ -15,8 +19,10 @@ import {
   type ToolResponse,
   type ToolUsersResponse,
   toPublicId,
+  type UnapprovedWritesResponse,
 } from "@agora/contracts";
 import {
+  type AgentToolAccessView,
   type CompleteToolOAuthError,
   type CreateToolError,
   changeToolAudience,
@@ -25,16 +31,20 @@ import {
   createTool,
   type Deps,
   getTool,
+  listToolAccessLevels,
   listToolCatalog,
   listToolOperationChanges,
   listTools,
   listToolUsers,
+  listUnapprovedWrites,
   replaceToolToken,
   retireTool,
+  setAgentToolAccess,
   startToolOAuth,
   startToolReconnection,
   type ToolView,
 } from "@agora/domain";
+import { recordOperationsClassified } from "@agora/telemetry";
 import type { Context } from "hono";
 import { factory } from "../http/factory.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
@@ -77,6 +87,7 @@ const toToolDto = (tool: ToolView): ToolResponse => ({
     inputSchema: operation.inputSchema,
     access: operation.access,
     readOnlyHint: operation.readOnlyHint,
+    classifiedBy: operation.classifiedBy,
     problem: operation.problem,
   })),
 });
@@ -172,6 +183,22 @@ function toolProblem(c: Context, error: ToolError) {
   }
 }
 
+/** ADR-0168: the operations of a Tool just created, counted by where their class came from; the judge's on the worker. */
+function countClassified(tool: ToolView): void {
+  for (const source of ["annotation", "verb"] as const) {
+    recordOperationsClassified(source, tool.operations.filter((each) => each.classifiedBy === source).length);
+  }
+}
+
+/** ADR-0168: the agents' levels on the Tools, for an Owner. */
+const toAccessDto = (items: AgentToolAccessView[]): AgentToolAccessResponse => ({
+  items: items.map((each) => ({
+    agent: { id: toPublicId("agent", each.agent.id), name: each.agent.name },
+    tool: { id: toPublicId("tool", each.tool.id), name: each.tool.name },
+    level: each.level,
+  })),
+});
+
 /** #642: the code of why a Tool's OAuth return did not create or reconnect it, for the web's page of Tools. */
 function oauthErrorCode(error: CompleteToolOAuthError): ToolOAuthErrorCode {
   return error.code;
@@ -204,6 +231,7 @@ export const toolRoutes = (deps: Deps) =>
         ...(body.prefix === undefined ? {} : { prefix: body.prefix }),
       });
       if (!result.ok) return toolProblem(c, result.error);
+      countClassified(result.value);
       return c.json(toToolDto(result.value), 201);
     })
     // #642 (ADR-0077): an Owner connects a Tool by the OAuth of its MCP server; the Tool is created at the return.
@@ -267,6 +295,14 @@ export const toolRoutes = (deps: Deps) =>
       };
       return c.json(body, 200);
     })
+    // ADR-0168: the agent's level on each active Tool, for its editor; a literal before `/:toolId`.
+    .get("/access", validate("query", AgentToolAccessQuery), async (c) => {
+      const agentId = fromPublicId("agent", c.req.valid("query").agentId) ?? "";
+      const result = await listToolAccessLevels(deps, c.get("auth"), { agentId });
+      // Who is not an Owner, or an agent not of the workspace, is answered as for one that does not exist.
+      if (!result.ok) return toolProblem(c, { code: "tool_not_found" });
+      return c.json(toAccessDto(result.value), 200);
+    })
     .get("/:toolId", validate("param", ToolParam), async (c) => {
       const result = await getTool(deps, c.get("auth"), { toolId: toolIdOf(c.req.valid("param")) });
       if (!result.ok) return toolProblem(c, result.error);
@@ -281,6 +317,45 @@ export const toolRoutes = (deps: Deps) =>
           id: toPublicId("agent", agent.id),
           name: agent.name,
           archived: agent.archived,
+        })),
+      };
+      return c.json(body, 200);
+    })
+    // ADR-0168: each active agent's level on the Tool, for the Tool's page and the screen after connecting it.
+    .get("/:toolId/access", validate("param", ToolParam), async (c) => {
+      const result = await listToolAccessLevels(deps, c.get("auth"), { toolId: toolIdOf(c.req.valid("param")) });
+      if (!result.ok) return toolProblem(c, { code: "tool_not_found" });
+      return c.json(toAccessDto(result.value), 200);
+    })
+    .put(
+      "/:toolId/access/:agentId",
+      validate("param", AgentToolAccessParam),
+      validate("json", SetAgentToolAccessBody),
+      async (c) => {
+        const param = c.req.valid("param");
+        const result = await setAgentToolAccess(deps, c.get("auth"), {
+          toolId: toolIdOf(param),
+          agentId: fromPublicId("agent", param.agentId) ?? "",
+          level: c.req.valid("json").level,
+        });
+        if (!result.ok) return toolProblem(c, { code: "tool_not_found" });
+        return c.body(null, 204);
+      },
+    )
+    // ADR-0168: the audit of the Tool's writes that ran without a person's approval, for an Owner.
+    .get("/:toolId/unapproved-writes", validate("param", ToolParam), async (c) => {
+      const result = await listUnapprovedWrites(deps, c.get("auth"), toolIdOf(c.req.valid("param")));
+      if (!result.ok) return toolProblem(c, result.error);
+      const body: UnapprovedWritesResponse = {
+        items: result.value.map((each) => ({
+          approvalId: toPublicId("approval", each.approvalId),
+          runId: toPublicId("run", each.runId),
+          roomId: toPublicId("room", each.roomId),
+          agentId: toPublicId("agent", each.agentId),
+          operation: each.operation,
+          status: each.status,
+          grantedBy: toPublicId("user", each.grantedBy),
+          createdAt: each.createdAt.toISOString(),
         })),
       };
       return c.json(body, 200);

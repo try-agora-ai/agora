@@ -264,6 +264,18 @@ export const ATTR_AGORA_APPROVAL_DECISION = "agora.approval.decision";
 export const METRIC_ACTION_COUNT = "agora.action.count";
 export const ATTR_AGORA_ACTION_STATUS = "agora.action.status";
 
+/**
+ * ADR-0168: the approved writes of the runs' Tools that ended, by what let each one run (`person`, asked in the Room;
+ * `rule`, a standing "Always allow"; `level`, the agent's "Read and write") and how it ended (`agora.action.status`),
+ * and the operations of the Tools classified, by where the class
+ * came from (`annotation`, `verb`, `judge`). Never the workspace, the Tool, the operation nor an argument.
+ */
+export const METRIC_TOOL_WRITE_COUNT = "agora.tool.write.count";
+export const ATTR_AGORA_TOOL_WRITE_APPROVED_BY = "agora.tool.write.approved_by";
+export const ATTR_AGORA_TOOL_ACCESS_LEVEL = "agora.tool.access_level";
+export const METRIC_TOOL_OPERATION_CLASSIFIED = "agora.tool.operation.classified";
+export const ATTR_AGORA_TOOL_OPERATION_SOURCE = "agora.tool.operation.source";
+
 /** #388: the notices sent to people inside the product, by kind only; never the workspace (E10 of epic #4). */
 export const METRIC_ATTENTION_SENT = "agora.attention.sent";
 export const ATTR_AGORA_ATTENTION_KIND = "agora.attention.kind";

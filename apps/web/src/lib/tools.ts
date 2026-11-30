@@ -106,7 +106,7 @@ export function toolReturnOf(search: string): ToolReturn | null {
 /** #622: what a Tool's page says after the sign-in brought it back. */
 export const toolReturnedText = (tool: Tool, kind: "connected" | "reconnected") =>
   kind === "connected"
-    ? `${tool.name} is connected with the shared account you signed in with. Every operation needs approval until you mark it Read, and agents can use it in every Room of the workspace until you choose an audience.`
+    ? `${tool.name} is connected with the shared account you signed in with. Agora suggested what each operation does, every active agent can use it at Read and write, and in every Room of the workspace until you choose an audience. Check both on this page.`
     : `${tool.name} is reconnected. Agents can use it again in the Rooms its audience allows.`;
 
 /** #622: why the sign-in at a Tool's server changed nothing, by the code of its return (`ToolOAuthErrorCode`). */

@@ -63,6 +63,7 @@ export { canRequestAccess } from "./can-request-access.ts";
 export { canRetryRun } from "./can-retry-run.ts";
 export { canRewriteDraft } from "./can-rewrite-draft.ts";
 export { canAgentAnswer, canRunAnswerFor } from "./can-run-answer-for.ts";
+export { canOfferToolOperation, canRunWithoutApproval, type ToolAccessLevel } from "./can-run-tool-operation.ts";
 export {
   canSuggestToolInRoom,
   type UnavailableOperationReason,

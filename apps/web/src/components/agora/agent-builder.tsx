@@ -51,6 +51,7 @@ import { FormDialog } from "./form-dialog.tsx";
 import { LoadError } from "./load-error.tsx";
 import { MetisTab, type SuggestionView, useMetisConversation } from "./metis-tab.tsx";
 import { Notice } from "./notice.tsx";
+import { ToolAccessLevels } from "./tool-access-levels.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
 
 type Common = {
@@ -750,6 +751,16 @@ function BuilderForm({
                 canOpenLibrary={canOpenTools}
                 go={go}
               />
+              {/* ADR-0168: an Owner narrows the saved agent's level on each of its Tools, at once. */}
+              {canOpenTools && agent !== null && (
+                <ToolAccessLevels
+                  key={agent.version}
+                  client={client}
+                  by={{ agentId: agent.id }}
+                  failureText={failureText}
+                  onSignedOut={onSignedOut}
+                />
+              )}
             </div>
           </div>
           <footer className="flex items-center justify-between gap-3 border-t border-border px-7 py-3">

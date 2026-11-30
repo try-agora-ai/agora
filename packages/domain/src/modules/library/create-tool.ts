@@ -6,6 +6,7 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import { findActiveRole, holdActiveRole } from "../identity/index.ts";
 import { canManageTools } from "../policy/index.ts";
 import { insertToolEntry } from "../rooms/index.ts";
+import { giveNewToolToAgents } from "./agent-tool-access.ts";
 import { findCollectionRecord, holdCollectionRecord } from "./library.repo.ts";
 import { logToolChange } from "./library-log.ts";
 import { type ToolServerRefusal, type ToolView, toolServerRefusal, toolViews } from "./tool-view.ts";
@@ -85,6 +86,8 @@ export async function createTool(
     });
     await syncToolOperations(tx, auth, toolId, listed.value, now);
     await insertToolEntry(tx, auth, { id: uuidv7(now), type: "tool.created", toolId, createdAt: now });
+    // ADR-0168: a new Tool is every active agent's, at "Read and write"; the Owner narrows it after.
+    await giveNewToolToAgents(tx, auth, { toolId, now });
     const record = await findToolRecord(tx, auth, toolId);
     const [view] = record ? await toolViews(tx, auth, [record]) : [];
     if (!view) throw new Error("a Tool just inserted is not found");

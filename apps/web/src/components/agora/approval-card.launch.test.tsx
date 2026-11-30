@@ -137,6 +137,17 @@ it("a request a rule approved is a compact line naming who made the rule, with n
   expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
 });
 
+// fails if: a write the agent's level ran asks the Room to decide, or names nobody when the Owner is not in the Room
+it("a write the agent's Read and write ran is a compact line, naming an Owner who is not in the Room (ADR-0168)", async () => {
+  setup([requested({ byLevel: { grantedBy: "user_0199e5c2-7f3a-7b4c-8d5e-6f708192a3ff" } })]);
+  const line = await screen.findByRole("article", { name: "Atlas action run without approval" });
+
+  expect(line).toHaveTextContent(
+    "Atlas used Linear · Create comment — Ran without approval · Read and write, set by an Owner · waiting to run",
+  );
+  expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
+});
+
 // fails if: the decided card loses who decided, the reason of a decline, or that the approval made a rule
 it.each([
   [

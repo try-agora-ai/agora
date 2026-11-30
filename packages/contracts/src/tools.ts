@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AgentId, CollectionId, ToolId, UserId } from "./ids.ts";
+import { AgentId, ApprovalId, CollectionId, RoomId, RunId, ToolId, UserId } from "./ids.ts";
 
 // #382: the Tools an Owner binds to a remote MCP server with a shared account (ADR-0063): Library → Tools. The token
 // goes in, once, to the API, which hands it to the vault; it never comes back in an answer.
@@ -36,11 +36,43 @@ export const CreateToolBody = z.strictObject({
 export const ChangeToolAudienceBody = z.strictObject({ audience: ToolAudienceBody });
 
 /**
- * How an operation of a Tool may be used: "Read" (`read`), run without asking; "Ask approval" (`write`), each call asks
- * the Room; "Off" (`off`, ADR-0119), never offered to an agent. There is no "Allowed without approval" for a write: the
- * gate asks a person for every write (ADR-0069); a standing "Always allow" of one agent does that (ADR-0119).
+ * What an operation of a Tool does (ADR-0168): "Read" (`read`), run without asking; "Write" (`write`), which runs
+ * without asking only for an agent at "Read and write"; "Sensitive" (`sensitive`), which always asks a person; "Off"
+ * (`off`, ADR-0119), never offered to an agent.
  */
-const ToolOperationAccess = z.enum(["read", "write", "off"]);
+const ToolOperationAccess = z.enum(["read", "write", "sensitive", "off"]);
+
+/**
+ * ADR-0168: an agent's access level on a Tool: "Read only" (`read_only`), "Read and write" (`read_write`), a sensitive
+ * operation still asks; "Ask for approval" (`ask`), every write asks.
+ */
+export const ToolAccessLevel = z.enum(["read_only", "read_write", "ask"]);
+export type ToolAccessLevel = z.infer<typeof ToolAccessLevel>;
+
+/** ADR-0168: body of `PUT /library/tools/:toolId/access/:agentId`, an Owner setting an agent's level on the Tool. */
+export const SetAgentToolAccessBody = z.strictObject({ level: ToolAccessLevel });
+
+/** ADR-0168: the agent and the Tool of `PUT /library/tools/:toolId/access/:agentId`. */
+export const AgentToolAccessParam = z.strictObject({ toolId: ToolId, agentId: AgentId });
+
+/** ADR-0168: query of `GET /library/tools/access`, the agent whose levels on every active Tool its editor shows. */
+export const AgentToolAccessQuery = z.strictObject({ agentId: AgentId });
+
+/**
+ * ADR-0168: response of `GET /library/tools/:toolId/access` (the active agents, each with its level on the Tool, or
+ * `null` when its version does not have the Tool) and of `GET /library/tools/access?agentId=` (the agent's level on
+ * each active Tool). For an Owner only.
+ */
+export const AgentToolAccessResponse = z.strictObject({
+  items: z.array(
+    z.strictObject({
+      agent: z.strictObject({ id: AgentId, name: z.string() }),
+      tool: z.strictObject({ id: ToolId, name: z.string() }),
+      level: ToolAccessLevel.nullable(),
+    }),
+  ),
+});
+export type AgentToolAccessResponse = z.infer<typeof AgentToolAccessResponse>;
 
 /** Body of `PUT /library/tools/:toolId/operations`: how the Owner classifies the operations named; the others stay. */
 export const ClassifyToolOperationsBody = z.strictObject({
@@ -104,6 +136,12 @@ const ToolOperationResponse = z.strictObject({
   inputSchema: z.record(z.string(), z.unknown()),
   access: ToolOperationAccess,
   readOnlyHint: z.boolean(),
+  /**
+   * ADR-0168: where `access` came from: the server's annotation, the verb of its name, the judge, an Owner, or
+   * `judge_pending` (sensitive until the judge answers); null for an operation listed before ADR-0168, and from an API
+   * before it.
+   */
+  classifiedBy: z.enum(["annotation", "verb", "judge", "judge_pending", "owner"]).nullable().default(null),
   problem: z.string().nullable(),
 });
 
@@ -232,3 +270,23 @@ export const RoomToolListResponse = z.strictObject({
   canManageTools: z.boolean(),
 });
 export type RoomToolListResponse = z.infer<typeof RoomToolListResponse>;
+
+/**
+ * ADR-0168: response of `GET /library/tools/:toolId/unapproved-writes`, the Tool's writes that an agent's "Read and
+ * write" level ran without a person's approval, the most recent 50 first: the Room's request, never its arguments.
+ */
+export const UnapprovedWritesResponse = z.strictObject({
+  items: z.array(
+    z.strictObject({
+      approvalId: ApprovalId,
+      runId: RunId,
+      roomId: RoomId,
+      agentId: AgentId,
+      operation: z.string(),
+      status: z.string(),
+      grantedBy: UserId,
+      createdAt: z.iso.datetime(),
+    }),
+  ),
+});
+export type UnapprovedWritesResponse = z.infer<typeof UnapprovedWritesResponse>;

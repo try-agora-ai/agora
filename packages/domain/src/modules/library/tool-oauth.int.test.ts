@@ -46,7 +46,7 @@ async function withLinear(options: { catalog?: boolean } = {}) {
 }
 
 // fails if: the return does not create the Tool, or creates it without the operations the server offers to the token
-it("an Owner who authorizes at the server gets the Tool, connected by OAuth, with every operation Needs approval", async () => {
+it("an Owner who authorizes at the server gets the Tool, connected by OAuth, each operation classified (ADR-0168)", async () => {
   const { deps, linear } = await withLinear();
   const owner = await ownerOfNewWorkspace(deps, ada);
 
@@ -56,8 +56,8 @@ it("an Owner who authorizes at the server gets the Tool, connected by OAuth, wit
   expect(tool.ok && tool.value.authMethod).toBe("oauth");
   expect(tool.ok && tool.value.operations.map((each) => [each.name, each.access])).toEqual([
     ["create_issue", "write"],
-    ["get_issue", "write"],
-    ["list_issues", "write"],
+    ["get_issue", "read"],
+    ["list_issues", "read"],
   ]);
   expect(linear.requests.filter((request) => !request.authorized).length).toBe(0);
 });

@@ -373,15 +373,16 @@ async function openAdd(routes: Parameters<typeof renderApp>[0], server = "Linear
   return rendered;
 }
 
-// fails if: Connect does not send Linear's address with the token and the account, step two marks any operation Read by
-// itself or hides the server's hint, Add tool does not save the audience and the operations marked, or the token shows
-// again anywhere after it was sent
-it("adding Linear: every operation arrives Needs approval with the server's hint, and the token never shows again", async () => {
+// fails if: Connect does not send Linear's address with the token and the account, step two does not show each
+// operation as the API classified it (ADR-0168) or hides the server's hint, Add tool does not save the audience and the
+// classes changed, or the token shows again anywhere after it was sent
+it("adding Linear: each operation arrives as the API classified it, with the server's hint, and the token never shows again", async () => {
   const { api } = await openAdd({
     "/api/library/tools": [NO_TOOLS, { status: 200, body: { tools: [LINEAR] } }],
     "POST /api/library/tools": { status: 201, body: CONNECTED },
     [`PUT /api/library/tools/${LINEAR.id}/audience`]: { status: 200, body: { ...CONNECTED, audience: PRODUCT_DOCS } },
     [`PUT /api/library/tools/${LINEAR.id}/operations`]: { status: 200, body: LINEAR },
+    [`/api/library/tools/${LINEAR.id}/access`]: { status: 200, body: { items: [] } },
   });
 
   // #717: a token only by Add MCP server.
@@ -392,12 +393,14 @@ it("adding Linear: every operation arrives Needs approval with the server's hint
 
   const setUp = await screen.findByRole("dialog", { name: "Set up Linear" });
   expect(
-    within(setUp).getByText("Linear offers 3 operations. Choose where agents can use them and which ones only read."),
+    within(setUp).getByText(
+      "Linear offers 3 operations. Choose where agents can use them, check what each one does, and how far each agent may go.",
+    ),
   ).toBeVisible();
-  expect(within(setUp).getByText("0 of 3 marked Read")).toBeVisible();
+  expect(within(setUp).getByText("0 of 3 Read")).toBeVisible();
   for (const name of ["create_issue", "get_issue", "list_issues"]) {
     const row = within(setUp).getByRole("listitem", { name });
-    expect(within(row).getByRole("radio", { name: "Needs approval" })).toBeChecked();
+    expect(within(row).getByRole("radio", { name: "Write" })).toBeChecked();
     expect(within(row).getByRole("radio", { name: "Read" })).not.toBeChecked();
   }
   expect(
@@ -411,7 +414,7 @@ it("adding Linear: every operation arrives Needs approval with the server's hint
   fireEvent.click(
     within(within(setUp).getByRole("listitem", { name: "list_issues" })).getByRole("radio", { name: "Read" }),
   );
-  expect(within(setUp).getByText("1 of 3 marked Read")).toBeVisible();
+  expect(within(setUp).getByText("1 of 3 Read")).toBeVisible();
   fireEvent.pointerDown(within(setUp).getByRole("button", { name: "Audience: Workspace" }), {
     button: 0,
     ctrlKey: false,
@@ -434,6 +437,39 @@ it("adding Linear: every operation arrives Needs approval with the server's hint
     { operations: [{ name: "list_issues", access: "read" }] },
   ]);
   expect(document.body.innerHTML).not.toContain(TOKEN);
+});
+
+// fails if: Add tool closes the dialog before the levels chosen on it are saved, or a refused one is lost (ADR-0168)
+it("Add tool saves the agent levels chosen on the set up, and a refusal keeps the dialog open with why", async () => {
+  const atlas = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e9";
+  const access = {
+    status: 200,
+    body: {
+      items: [{ agent: { id: atlas, name: "Atlas" }, tool: { id: LINEAR.id, name: "Linear" }, level: "read_write" }],
+    },
+  };
+  const refused = { status: 404, body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" } };
+  const { api } = await openAdd({
+    "/api/library/tools": [NO_TOOLS, { status: 200, body: { tools: [LINEAR] } }],
+    "POST /api/library/tools": { status: 201, body: CONNECTED },
+    [`/api/library/tools/${LINEAR.id}/access`]: access,
+    [`PUT /api/library/tools/${LINEAR.id}/access/${atlas}`]: [refused, { status: 204, body: null }],
+  });
+  type("Token", TOKEN);
+  type("Account", "agora-bot@acme.com");
+  fireEvent.click(within(addDialog()).getByRole("button", { name: "Set up connection" }));
+  const setUp = await screen.findByRole("dialog", { name: "Set up Linear" });
+  const atlasAccess = await within(setUp).findByRole("radiogroup", { name: "Access of Atlas" });
+  fireEvent.click(within(atlasAccess).getByRole("radio", { name: "Ask for approval" }));
+
+  fireEvent.click(within(setUp).getByRole("button", { name: "Add tool" }));
+  expect(await within(setUp).findByText("Not found")).toBeVisible();
+  expect(screen.getByRole("dialog", { name: "Set up Linear" })).toBe(setUp);
+  fireEvent.click(within(setUp).getByRole("button", { name: "Add tool" }));
+
+  expect(await screen.findByRole("listitem", { name: "Linear" })).toBeVisible();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(api.bodies.slice(1)).toEqual([{ level: "ask" }, { level: "ask" }]);
 });
 
 // fails if: while the token is checked, the dialog does not say so, or says it is opening a sign-in (#708)
@@ -818,8 +854,8 @@ it("a Tool's Changes shows what the daily refresh found on the server, with how 
       .getAllByRole("listitem")
       .map((row) => row.textContent),
   ).toEqual([
-    "archive_issueAdded · Mar 2, 8:00 AMArchive an issueNeeds approval",
-    "list_issuesChanged · Mar 2, 8:00 AMBefore: List issues · ReadAfter: List and archive issues · Needs approval",
+    "archive_issueAdded · Mar 2, 8:00 AMArchive an issueWrite",
+    "list_issuesChanged · Mar 2, 8:00 AMBefore: List issues · ReadAfter: List and archive issues · Write",
     "create_issueRemoved · Mar 2, 8:00 AMCreate an issue",
   ]);
 });
@@ -887,7 +923,7 @@ it("a Tool's page shows its address, the token only as saved, its audience and e
   expect(screen.getByRole("heading", { name: "Operations · 3" })).toBeVisible();
   expect(screen.getByText(/^Updated Oct 25, \d{1,2}:\d{2} [AP]M$/)).toBeVisible();
   const create = screen.getByRole("listitem", { name: "create_issue" });
-  expect(within(create).getByRole("radio", { name: "Needs approval" })).toBeChecked();
+  expect(within(create).getByRole("radio", { name: "Write" })).toBeChecked();
   expect(within(create).getByText("Create a new issue in a team.")).toBeVisible();
   const list = screen.getByRole("listitem", { name: "list_issues" });
   expect(within(list).getByRole("radio", { name: "Read" })).toBeChecked();
@@ -1003,7 +1039,7 @@ it("Replace token sends the new key; refused, it clears the field and the old on
   expect(document.body.innerHTML).not.toContain(TOKEN);
 });
 
-// fails if: Update list does not read the operations again, a new one is not marked New and Needs approval, or the one
+// fails if: Update list does not read the operations again, a new one is not marked New with its class, or the one
 // the server stopped offering is not named
 it("Update list asks for the key again, marks the new operations New, and names the one that left", async () => {
   const updated = {
@@ -1022,12 +1058,12 @@ it("Update list asks for the key again, marks the new operations New, and names 
 
   expect(
     await screen.findByText(
-      "Linear offers 1 new operation, archive_issue. It needs approval until you mark it Read. get_issue isn't offered anymore, so agents can't use it.",
+      "Linear offers 1 new operation, archive_issue. Check the class Agora suggested. get_issue isn't offered anymore, so agents can't use it.",
     ),
   ).toBeVisible();
   const archive = screen.getByRole("listitem", { name: "archive_issue" });
   expect(within(archive).getByText("New")).toBeVisible();
-  expect(within(archive).getByRole("radio", { name: "Needs approval" })).toBeChecked();
+  expect(within(archive).getByRole("radio", { name: "Write" })).toBeChecked();
   expect(screen.queryByRole("listitem", { name: "get_issue" })).toBeNull();
   expect(screen.getByText("Updated just now")).toBeVisible();
   expect(api.bodies).toEqual([{ token: TOKEN }]);

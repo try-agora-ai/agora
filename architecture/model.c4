@@ -775,6 +775,11 @@ model {
           no laço com o token lido do cofre e volta rotulada com a origem tool.
           #386 (ADR-0069): a escrita não roda no laço: vira pedido de aprovação, e a ação
           aprovada roda uma vez, pela activity executeAction, revalidada sob a trava da Room.
+          #1406 (ADR-0168): o nível do agent em cada Tool (Read only, Read and write, Ask for
+          approval) decide o que é oferecido e se a escrita comum nasce aprovada pelo nível;
+          a sensível sempre pede uma pessoa. Uma varredura classifica as operações que
+          nenhuma regra decide pela porta ToolOperationJudge (gpt-6-luna, só escrita ou
+          sensível), com cache no Valkey e evento de uso tool_judge.
           #1404 (ADR-0167): acima de 20 operações, com a feature operation_search, as
           operações ficam adiadas e a busca de operações (find_operations, BM25 local ou
           select:) as carrega no meio do Run, até 40, relendo a Room a cada busca.
@@ -1311,6 +1316,7 @@ model {
   agora.runWorker -> agora.api.calls 'varredor: encerra pelo sistema, com meeting_failed, a call externa cujo gateway parou de relatar e cujo pedido saiu da fila no Valkey (#1270, ADR-0144)'
   agora.api.calls -> llm 'voz do agent (OpenAI TTS, porta SpeechSynthesizer, #1043)'
   agora.api.participation -> llm 'juiz do turno: quem responde a uma fala sem nome, no chat e na call, saída estruturada, nada guardado no provedor (porta TurnJudge, #1328)'
+  agora.runWorker.toolGateway -> llm 'juiz das operações das Tools que nenhuma regra classifica: escrita ou sensível, pelo nome e pela descrição do servidor, saída estruturada, nada guardado no provedor (porta ToolOperationJudge, #1406, ADR-0168)'
   agora.api.roomEngine -> agora.runWorker 'mensagem de pessoa sem menção numa Room com agents: pede a vez dos agents, só ids (chatTurnWorkflow, #1328)'
   agora.api.memory -> agora.api.policy 'acesso atual às fontes, admissão de sistema e controles de exceção; confirmação pessoal (ADR-0116, ADR-0111)'
   agora.api.memory -> agora.api.roomEngine 'eventos memory.* só com ids, pelo appendEvent (ADR-0116)'

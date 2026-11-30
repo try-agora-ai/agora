@@ -1,6 +1,15 @@
 export { withAgentLibrary } from "./agent-library.ts";
 export { agentReturns } from "./agent-return.ts";
 export { listAgentSkillChoices } from "./agent-skill-choices.ts";
+export {
+  type AgentToolAccessView,
+  findAgentLevel,
+  findOperationAccess,
+  findWriteLevel,
+  holdApprovalGround,
+  listToolAccessLevels,
+  setAgentToolAccess,
+} from "./agent-tool-access.ts";
 export { listAgentToolChoices } from "./agent-tool-choices.ts";
 export { AGORA_HELP, BUILD_AGENTS_AND_SKILLS } from "./agora-skills.ts";
 export { archiveSkill } from "./archive-skill.ts";
@@ -133,12 +142,14 @@ export {
 export { listToolUsers } from "./tool-users.ts";
 export type { ToolView } from "./tool-view.ts";
 export {
+  dangerouslyListPendingOperationsAcrossWorkspaces,
   findActiveToolNames,
   findToolAccountMode,
   hasActiveTool,
   hasUsableTool,
   holdOperationRevision,
   operationInRevision,
+  setJudgedOperationAccess,
 } from "./tools.repo.ts";
 export { uploadCollectionFile } from "./upload-collection-file.ts";
 export { uploadLibraryFile } from "./upload-library-file.ts";

@@ -532,7 +532,7 @@ export async function insertApprovalEntry(
   auth: AuthContext,
   values: {
     id: string;
-    type: "approval.approved" | "approval.declined";
+    type: "approval.approved" | "approval.declined" | "approval.auto_approved";
     roomId: string;
     runId: string;
     createdAt: Date;
@@ -546,7 +546,13 @@ export async function listApprovalEntries(
   db: Db,
   auth: AuthContext,
   runId: string,
-): Promise<Array<{ type: "approval.approved" | "approval.declined"; actorId: string; roomId: string | null }>> {
+): Promise<
+  Array<{
+    type: "approval.approved" | "approval.declined" | "approval.auto_approved";
+    actorId: string;
+    roomId: string | null;
+  }>
+> {
   const rows = await db
     .select({ type: auditEntry.type, actorId: auditEntry.actorId, roomId: auditEntry.roomId })
     .from(auditEntry)
@@ -555,7 +561,7 @@ export async function listApprovalEntries(
     )
     .orderBy(asc(auditEntry.createdAt), asc(auditEntry.id));
   return rows.map((row) => {
-    if (row.type !== "approval.approved" && row.type !== "approval.declined") {
+    if (row.type !== "approval.approved" && row.type !== "approval.declined" && row.type !== "approval.auto_approved") {
       throw new Error("audit_entry has a decision of an approval of an unknown type");
     }
     return { type: row.type, actorId: row.actorId, roomId: row.roomId };

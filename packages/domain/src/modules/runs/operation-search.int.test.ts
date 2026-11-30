@@ -303,6 +303,8 @@ const SUGGESTION =
 async function withGitHub() {
   const set = await setUp();
   await toolWith(set.deps, set.server, set.owner, { name: "GitHub", url: "https://mcp.github.test/mcp", count: 3 });
+  // ADR-0168: a Tool connected is every active agent's; the editor leaves Atlas with Linear only.
+  await giveAtlasTools(set.deps, set.owner, set.agentId, [set.toolId]);
   return set;
 }
 const searchGitHub = () =>

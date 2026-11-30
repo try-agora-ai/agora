@@ -1,14 +1,17 @@
 import { toPublicId } from "@agora/contracts";
-import type { AuthContext } from "../../platform/auth-context.ts";
+import type { AuthContext, WorkspaceRole } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
+import { holdMemberRole } from "../identity/index.ts";
 import {
+  holdApprovalGround,
   holdOperationRevision,
   listRoomTools,
   markToolNeedsReconnecting,
   type RoomTool,
   runToolIds,
 } from "../library/index.ts";
+import { canManageTools, canRunWithoutApproval } from "../policy/index.ts";
 import { findEventByEventId, findPermissionsVersion, lockRoom } from "../rooms/index.ts";
 import { type ActDeps, type ActionResult, finished, recorded, requireApproval } from "./action-end.ts";
 import { hashOfArgs } from "./approval-args.ts";
@@ -124,6 +127,12 @@ async function prepare(
   run: RunRecord,
   input: { approvalId: string; permissionsVersion: number },
 ): Promise<Prepared> {
+  // ADR-0168, ADR-0026: the row of the Owner who set the level that approved the write, held `FOR SHARE` before the
+  // Room's lock, in the order a change of their role takes them (their row, then their Rooms): they stay an Owner until
+  // the transition commits, and the two never wait for each other. Who decided an approval never changes once it is.
+  const decided = await requireApproval(tx, auth, input.approvalId);
+  const granterRole =
+    decided.byLevel && decided.decidedBy !== null ? await holdMemberRole(tx, auth, decided.decidedBy) : null;
   await lockRoom(tx, auth, run.roomId);
   const approval = await requireApproval(tx, auth, input.approvalId);
   if (approval.runId !== run.id) throw new Error("An action ran without its run's approval");
@@ -138,7 +147,13 @@ async function prepare(
   // #1407: nor one of another revision of the operation than the one in force, held with a share lock until the
   // transition to `executing` commits, so a refresh changing the operation waits for it instead of slipping between.
   const ruleRevoked = approval.ruleId !== null && !(await ruleStillHolds(tx, auth, approval));
-  if (tool === undefined || asksAgain || ruleRevoked) {
+  // ADR-0168: nor an approval by a rule or by the agent's level whose ground is gone under this lock: the operation
+  // became sensitive, the level changed, whoever set it is no longer an Owner, or the operation is another revision.
+  // A person decides it again on a new request.
+  const automaticLost =
+    (approval.ruleId !== null || approval.byLevel) &&
+    !(await automaticStillHolds(tx, auth, run, approval, granterRole));
+  if (tool === undefined || asksAgain || ruleRevoked || automaticLost) {
     const refused = await transitionApproval(tx, auth, {
       approvalId: approval.id,
       from: "approved",
@@ -250,6 +265,37 @@ async function call(
  * #1407: the rule that approved the request still holds: not revoked, and given for the revision of the operation in
  * force, which stays held (`FOR SHARE`) until the caller's transaction ends.
  */
+/**
+ * ADR-0168: whether what let the write run without a person still holds now, in `tx` under the Room's lock, its
+ * ground held until the transition commits (`holdApprovalGround`, and the granter's member row, held by `prepare`
+ * before the Room's): never for a
+ * sensitive operation; for one the level approved, the agent's level still lets it run, set by the same person, who is
+ * still an Owner, and the operation is in the revision the request was written under.
+ */
+async function automaticStillHolds(
+  tx: Tx,
+  auth: AuthContext,
+  run: RunRecord,
+  approval: ApprovalRecord,
+  granterRole: WorkspaceRole | null,
+) {
+  const ground = await holdApprovalGround(tx, auth, {
+    agentId: run.agentId,
+    toolId: approval.toolId,
+    operation: approval.operation,
+  });
+  if (!ground || ground.access === "sensitive") return false;
+  if (!approval.byLevel) return true;
+  const { level } = ground;
+  if (!level || level.grantedBy !== approval.decidedBy) return false;
+  if (!canRunWithoutApproval({ level: level.level, access: ground.access, accountMode: ground.accountMode })) {
+    return false;
+  }
+  // The granter's role, read with their row held before the Room's lock (`prepare`).
+  if (granterRole === null || !canManageTools({ role: granterRole })) return false;
+  return approval.operationRevisionId === null || ground.revisionId === approval.operationRevisionId;
+}
+
 async function ruleStillHolds(
   tx: Tx,
   auth: AuthContext,
