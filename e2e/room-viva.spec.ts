@@ -1,4 +1,5 @@
 import { type Browser, type BrowserContext, expect, type Page, test } from "@playwright/test";
+import { forgetAllKnowledge } from "./support/agent-knowledge.ts";
 import { composer } from "./support/collaboration.ts";
 import { FakeModel } from "./support/fake-model.ts";
 import type { Service } from "./support/processes.ts";
@@ -24,9 +25,15 @@ const model = new FakeModel();
 let modelUrl = "";
 let worker: Service | undefined;
 
-test.beforeAll(async () => {
+test.beforeAll(async ({ browser }) => {
   modelUrl = await model.start();
   worker = await startRunWorker(modelUrl);
+  // #1446: Atlas as the demo data writes it, knowing nothing. The journeys before this one on the same stack (the
+  // permissions demo) leave it knowing a Collection Igor does not read, and an agent whose knowledge a person does not
+  // read is hidden from them (#945).
+  const owner = await signedIn(browser, "Helena Prado");
+  await forgetAllKnowledge(owner.page, "Atlas");
+  await owner.context.close();
 });
 
 test.afterAll(async () => {
