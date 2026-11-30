@@ -142,7 +142,7 @@ it("every workspace gets its Company and every active agent reads it, once, in i
   expect(hooliCollections.map(({ id, name, isCompany }) => ({ id, name, isCompany }))).toEqual([
     { id: expect.any(String), name: "Company", isCompany: true },
     { id: taken.value.id, name: "Company (restricted)", isCompany: false },
-    { id: both.value.id, name: `Company (restricted ${both.value.id.slice(0, 8)})`, isCompany: false },
+    { id: both.value.id, name: `Company (restricted ${both.value.id})`, isCompany: false },
   ]);
   expect(await knowledgeOf(deps, initech, clerk)).toMatchObject({ version: 2, collections: ["Company"] });
 
