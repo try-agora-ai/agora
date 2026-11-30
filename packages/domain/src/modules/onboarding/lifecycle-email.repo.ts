@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
+import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { type LifecycleEmailKind, type LifecycleEmailOutcome, lifecycleEmail } from "./onboarding.schema.ts";
 
@@ -12,7 +13,7 @@ import { type LifecycleEmailKind, type LifecycleEmailOutcome, lifecycleEmail } f
  * then sends it. The unique index decides, also under two sweeps at once.
  */
 export async function claimLifecycleEmail(
-  db: Db,
+  db: Db | Tx,
   scope: WorkspaceScope,
   input: { kind: LifecycleEmailKind; userId: string; now: Date },
 ): Promise<boolean> {

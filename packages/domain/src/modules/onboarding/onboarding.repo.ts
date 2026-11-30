@@ -67,6 +67,7 @@ export type OnboardingSweepRow = {
   workspaceId: string;
   createdAt: Date;
   firstValueAt: Date | null;
+  sourceSeenAt: Date | null;
   activatedAt: Date | null;
 };
 
@@ -80,23 +81,33 @@ export async function dangerouslyListOnboardingsCreatedSince(db: Db, since: Date
       workspaceId: workspaceOnboarding.workspaceId,
       createdAt: workspaceOnboarding.createdAt,
       firstValueAt: workspaceOnboarding.firstValueAt,
+      sourceSeenAt: workspaceOnboarding.sourceSeenAt,
       activatedAt: workspaceOnboarding.activatedAt,
     })
     .from(workspaceOnboarding)
     .where(gte(workspaceOnboarding.createdAt, since));
 }
 
-/** #1414 (ADR-0174): marks a signal given, once: `true` only for the caller that marked it, who then emits it. */
+const signalColumns = {
+  first_value: "firstValueAt",
+  source_seen: "sourceSeenAt",
+  activated: "activatedAt",
+} as const;
+
+/**
+ * #1414 (ADR-0174): marks a signal given (or the first usable source seen), once: `true` only for the caller that
+ * marked it, who then emits it.
+ */
 export async function markOnboardingSignal(
   db: Db,
   scope: WorkspaceScope,
-  input: { signal: "first_value" | "activated"; now: Date },
+  input: { signal: keyof typeof signalColumns; now: Date },
 ): Promise<boolean> {
-  const column = input.signal === "first_value" ? workspaceOnboarding.firstValueAt : workspaceOnboarding.activatedAt;
+  const field = signalColumns[input.signal];
   const rows = await db
     .update(workspaceOnboarding)
-    .set(input.signal === "first_value" ? { firstValueAt: input.now } : { activatedAt: input.now })
-    .where(and(inWorkspace(workspaceOnboarding.workspaceId, scope), isNull(column)))
+    .set({ [field]: input.now })
+    .where(and(inWorkspace(workspaceOnboarding.workspaceId, scope), isNull(workspaceOnboarding[field])))
     .returning({ id: workspaceOnboarding.id });
   return rows.length > 0;
 }

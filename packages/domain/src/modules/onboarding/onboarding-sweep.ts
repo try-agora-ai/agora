@@ -3,7 +3,7 @@ import type { Deps } from "../../deps.ts";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Email } from "../../ports/mailer.ts";
 import { findWorkspacePlan } from "../billing/index.ts";
-import { findActiveRole, findWorkspace, listMemberRecords, sendEmailWithOutcome } from "../identity/index.ts";
+import { findWorkspace, holdActiveRole, listMemberRecords, sendEmailWithOutcome } from "../identity/index.ts";
 import { hasUsableKnowledgeConnection, hasUsableTool } from "../library/index.ts";
 import { canSetUpWorkspace } from "../policy/index.ts";
 import { findTriggersByPeople } from "../rooms/index.ts";
@@ -135,12 +135,15 @@ async function signal(
   }
   const age = now.getTime() - row.createdAt.getTime();
   if (row.activatedAt !== null || age >= ACTIVATION_READ_MS) return;
+  // The source counts only if it was there within the 7 days: seen then, it is marked (even before any Run is answered),
+  // and the day after them, only for a Run asked in them to finish, reads the mark; one connected on the eighth day
+  // does not activate.
+  let hasSource = row.sourceSeenAt !== null;
+  if (!hasSource && age < ACTIVATION_WINDOW_MS) {
+    hasSource = (await hasUsableTool(deps.db, scope)) || (await hasUsableKnowledgeConnection(deps.db, scope));
+    if (hasSource) await markOnboardingSignal(deps.db, scope, { signal: "source_seen", now });
+  }
   if (runs.length === 0) return;
-  // The source is read as it is now, so it counts only within the 7 days: the day after them is only for a Run asked in
-  // them to finish, and a source connected on the eighth day does not activate.
-  const hasSource =
-    age < ACTIVATION_WINDOW_MS &&
-    ((await hasUsableTool(deps.db, scope)) || (await hasUsableKnowledgeConnection(deps.db, scope)));
   if (!isActivated({ createdAt: row.createdAt, runs, hasSource })) return;
   if (!(await markOnboardingSignal(deps.db, scope, { signal: "activated", now }))) return;
   record.activated();
@@ -181,8 +184,8 @@ async function trialLeftMs(deps: Pick<Deps, "db">, scope: WorkspaceScope, now: D
 
 /**
  * Each email of `kinds` to each Owner, claimed per kind and Owner: only the sweep that wrote the row sends, and an
- * email that was not sent or failed is not tried again (its row keeps the outcome). Each Owner is checked again right
- * before the claim, so one removed or no longer an Owner while an earlier email was sending gets none.
+ * email that was not sent or failed is not tried again (its row keeps the outcome). Each Owner is checked again in the
+ * claim's own transaction (`claimForActiveOwner`), so one removed or no longer an Owner meanwhile gets none.
  */
 async function sendToOwners(
   deps: Pick<Deps, "db" | "logger" | "mailer">,
@@ -196,10 +199,7 @@ async function sendToOwners(
   const owners = (await listMemberRecords(deps.db, scope)).filter((member) => canSetUpWorkspace(member));
   for (const kind of kinds) {
     for (const owner of owners) {
-      const asOwner = { userId: owner.userId, workspaceId: scope.workspaceId, role: "owner" as const };
-      const role = await findActiveRole(deps.db, asOwner, owner.userId);
-      if (role === null || !canSetUpWorkspace({ role })) continue;
-      if (!(await claimLifecycleEmail(deps.db, scope, { kind, userId: owner.userId, now }))) continue;
+      if (!(await claimForActiveOwner(deps, scope, { kind, userId: owner.userId, now }))) continue;
       const email = lifecycleEmailOf(kind, owner.email, {
         workspaceName: workspace?.name ?? "Your workspace",
         trialEndsAt: plan?.cycleEndsAt ?? null,
@@ -216,6 +216,24 @@ async function sendToOwners(
       record.email(kind, outcome);
     }
   }
+}
+
+/**
+ * Claims the email of `kind` to `userId` only while they are an active Owner, in one transaction holding the workspace
+ * row `FOR SHARE` (ADR-0026, order of locks): a removal or a change of role, which takes that row first, either
+ * finished before (and the claim is refused) or waits until the claim is written.
+ */
+async function claimForActiveOwner(
+  deps: Pick<Deps, "db">,
+  scope: WorkspaceScope,
+  input: { kind: LifecycleEmailKind; userId: string; now: Date },
+): Promise<boolean> {
+  return deps.db.transaction(async (tx) => {
+    const asOwner = { userId: input.userId, workspaceId: scope.workspaceId, role: "owner" as const };
+    const role = await holdActiveRole(tx, asOwner, input.userId);
+    if (role === null || !canSetUpWorkspace({ role })) return false;
+    return claimLifecycleEmail(tx, scope, input);
+  });
 }
 
 const day = (at: Date) =>

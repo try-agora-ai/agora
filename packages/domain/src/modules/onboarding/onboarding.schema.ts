@@ -26,6 +26,11 @@ export const workspaceOnboarding = pgTable(
     checklistDismissedAt: timestamp("checklist_dismissed_at", { withTimezone: true }),
     /** #1414 (ADR-0174): when the first value was signalled: the first Run a person asked for that was answered. */
     firstValueAt: timestamp("first_value_at", { withTimezone: true }),
+    /**
+     * #1414 (ADR-0174): when the sweep first saw a usable source (a Tool or a knowledge Connection) within the first 7
+     * days: "activated" decided in the day after them counts the source by this, not by what there is then.
+     */
+    sourceSeenAt: timestamp("source_seen_at", { withTimezone: true }),
     /** #1414 (ADR-0174): when the workspace was signalled activated, once (`isActivated`). */
     activatedAt: timestamp("activated_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
