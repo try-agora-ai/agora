@@ -179,7 +179,7 @@ const statusOf = async (deps: TestDeps, auth: AuthContext, runId: string) => {
 // the Tool's server, does not say what it cancelled, or restoring reopens any of it (#440)
 it("archiving cancels a queued run and one waiting for an approval; the operation never runs, and restoring reopens neither", async () => {
   const { deps, linear, owner, roomId, agentId, request } = await roomWithLinear();
-  const runtime = new FakeAgentRuntime().willAskApproval("linear__create_issue", ISSUE);
+  const runtime = new FakeAgentRuntime().willAskApproval("linear_acme__create_issue", ISSUE);
   const worker = await runWorkerFor(env, runtime, { deps });
   let queuedId = "";
   let archived: RoomEvent | undefined;
@@ -257,7 +257,7 @@ it("archiving during the generation posts nothing of what the model wrote, and t
 // neither: one of the two comes first under the Room's lock, and the other follows from it (#440)
 it("an approval decided in the same instant as the archive ends one way only", async () => {
   const { deps, linear, owner, roomId, request } = await roomWithLinear();
-  const runtime = new FakeAgentRuntime().willAskApproval("linear__create_issue", ISSUE);
+  const runtime = new FakeAgentRuntime().willAskApproval("linear_acme__create_issue", ISSUE);
   const worker = await runWorkerFor(env, runtime, { deps });
 
   const decided = await worker.runUntil(async () => {

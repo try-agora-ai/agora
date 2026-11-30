@@ -466,10 +466,18 @@ export const tool = pgTable(
      * client and lists the operations.
      */
     accountMode: text("account_mode").notNull().default("shared"),
+    /**
+     * #1401 (ADR-0166): `<service>_<alias>`, which names the Tool's actions `<prefix>__<operation>`; chosen at creation
+     * and never changed. A trigger of migration 0116 fills it for a Tool an API from before writes during the deploy.
+     */
+    prefix: text("prefix").notNull(),
   },
   (table) => [
     // The target of the composite foreign key of the operations.
     unique("tool_workspace_id_id_key").on(table.workspaceId, table.id),
+    // #1401 (ADR-0166): no two Tools of a workspace share a prefix, a retired one's included: an old name in a transcript,
+    // a memory or a resumed run never reaches another account.
+    unique("tool_workspace_id_prefix_key").on(table.workspaceId, table.prefix),
     // One Tool per Connection: the Connection is created with it and retired with it.
     unique("tool_connection_id_key").on(table.connectionId),
     foreignKey({
@@ -783,6 +791,8 @@ export type PendingTool = {
   audienceCollectionId: string | null;
   /** #624: absent in a state kept before it, which made a shared Tool. */
   accountMode?: "shared" | "personal";
+  /** #1401: the prefix the Owner asked for; absent when they asked for none, or in a state kept before it. */
+  prefix?: string;
 };
 
 export const oauthState = pgTable(

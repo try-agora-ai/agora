@@ -876,7 +876,7 @@ it("an operation of a Tool leaves a span, a log line and a count, never its argu
   stops.push(() => linear.close());
   const { receiver, openai, api, deps, owner, agentId, startWorker, mention, runsDone, runIds, spansArrived } =
     await startStack(
-      { kind: "tool_call", name: "linear__get_issue", args: { id: argument }, usage: { input: 100, output: 10 } },
+      { kind: "tool_call", name: "linear_acme__get_issue", args: { id: argument }, usage: { input: 100, output: 10 } },
       { kind: "reply", text: reply, usage: { input: 1000, output: 500 } },
     );
   const withLinear = { ...deps, toolServer: toolServerFor(linear) };
@@ -938,7 +938,7 @@ it("a write's approval and its action leave log lines and counts, never an argum
   const { receiver, api, deps, owner, roomId, agentId, startWorker, mention, decide, runsDone } = await startStack(
     {
       kind: "tool_call",
-      name: "linear__create_issue",
+      name: "linear_acme__create_issue",
       args: { title: argument, team: "ENG" },
       usage: { input: 100, output: 10 },
     },

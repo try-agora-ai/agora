@@ -770,6 +770,9 @@ model {
           no laço com o token lido do cofre e volta rotulada com a origem tool.
           #386 (ADR-0069): a escrita não roda no laço: vira pedido de aprovação, e a ação
           aprovada roda uma vez, pela activity executeAction, revalidada sob a trava da Room.
+          #1404 (ADR-0167): acima de 20 operações, com a feature operation_search, as
+          operações ficam adiadas e a busca de operações (find_operations, BM25 local ou
+          select:) as carrega no meio do Run, até 40, relendo a Room a cada busca.
           Host MCP: filtra as tools pela capability do run, rotula cada resultado com
           sua origem (G2), retém resultados incompatíveis com a Room e pede aprovação
           conforme o risco da tool. Em Room só valem tools de conta compartilhada cujo

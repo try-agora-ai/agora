@@ -38,6 +38,8 @@ export async function startToolOAuth(
     audienceCollectionId: string | null;
     /** #624 (ADR-0078): whose account agents act as, shared when not said; the Owner's connection keeps the client. */
     accountMode?: "shared" | "personal";
+    /** #1401 (ADR-0166): the prefix of its actions the Owner asked for, kept until the return; suggested when absent. */
+    prefix?: string;
   },
 ): Promise<
   Result<{ authorizationUrl: string }, { code: "forbidden" } | { code: "audience_not_found" } | StartRefusal>
@@ -64,6 +66,7 @@ export async function startToolOAuth(
         serverUrl: input.serverUrl,
         audienceCollectionId: audience,
         accountMode: input.accountMode ?? "shared",
+        ...(input.prefix === undefined ? {} : { prefix: input.prefix }),
       },
     });
     return ok(undefined);

@@ -18,6 +18,8 @@ export type CreateToolInput = {
   accountName: string;
   /** The Collection of the audience; `null` for the whole workspace (P6). */
   audienceCollectionId: string | null;
+  /** #1401 (ADR-0166): the prefix of its actions the Owner asked for; suggested when absent. */
+  prefix?: string;
 };
 
 export type CreateToolError =
@@ -79,6 +81,7 @@ export async function createTool(
       credentialId,
       now,
       authMethod: "api_key",
+      ...(input.prefix === undefined ? {} : { prefix: input.prefix }),
     });
     await syncToolOperations(tx, auth, toolId, listed.value, now);
     await insertToolEntry(tx, auth, { id: uuidv7(now), type: "tool.created", toolId, createdAt: now });
