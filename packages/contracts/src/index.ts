@@ -394,6 +394,7 @@ export {
   ToolCatalogResponse,
   ToolListResponse,
   ToolOAuthErrorCode,
+  ToolOperationChangesResponse,
   ToolParam,
   ToolResponse,
   ToolUsersResponse,
