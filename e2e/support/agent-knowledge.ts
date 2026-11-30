@@ -88,10 +88,9 @@ export async function forgetAllKnowledge(page: Page, name: string) {
   // Once read, the block shows either what the agent knows or, when nothing, the providers' logos.
   await expect(list.or(form.getByTestId("capabilities-logos"))).toBeVisible();
   if ((await known.count()) === 0) return;
-  for (const item of await known.all()) {
-    const label = await item.getAttribute("aria-label");
-    await form.getByRole("button", { name: `Remove ${label}`, exact: true }).click();
-  }
+  // The names first: each removal shifts the cards, so a card's locator by position would point at the next one.
+  const names = await known.evaluateAll((items) => items.map((item) => item.getAttribute("aria-label") ?? ""));
+  for (const label of names) await form.getByRole("button", { name: `Remove ${label}`, exact: true }).click();
   await expect(known).toHaveCount(0);
   await form.getByRole("button", { name: "Review changes", exact: true }).click();
   await page
