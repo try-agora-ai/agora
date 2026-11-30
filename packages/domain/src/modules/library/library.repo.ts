@@ -546,6 +546,17 @@ export async function listAgentCurrentCollectionIds(
  * ADR-0101: the open Collections, removed ones included, which still guard historical Room knowledge. ADR-0104: the
  * audience changes only with the workspace row held exclusively, so a writer that holds it in share mode reads it stable.
  */
+/** #1409: the workspace's active Company, if it has one (#946: at most one). */
+export async function findCompanyCollectionId(db: Db | Tx, auth: AuthContext): Promise<string | undefined> {
+  const [row] = await db
+    .select({ id: collection.id })
+    .from(collection)
+    .where(
+      and(inWorkspace(collection.workspaceId, auth), eq(collection.isCompany, true), eq(collection.status, "active")),
+    );
+  return row?.id;
+}
+
 export async function findOpenCollectionIds(db: Db | Tx, auth: AuthContext): Promise<string[]> {
   const rows = await db
     .select({ id: collection.id })

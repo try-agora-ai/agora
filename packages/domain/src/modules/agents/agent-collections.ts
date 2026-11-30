@@ -27,6 +27,8 @@ export type AgentCollections = {
    * save or finished before it, so the save never decides on a state that changed under it.
    */
   holdCollectionFacts(tx: Tx, auth: AuthContext, collectionIds: string[]): Promise<Map<string, CollectionFacts>>;
+  /** #1409: the workspace's active Company, which a new agent reads unless its creator chose its Collections. */
+  companyCollectionId(db: Db | Tx, auth: AuthContext): Promise<string | undefined>;
   /** The Collections each version was given, removed ones included, by version. */
   versionCollectionIds(db: Db | Tx, auth: AuthContext, versionIds: string[]): Promise<Map<string, string[]>>;
   /** Gives the version written in `tx` its Collections; never changed afterwards. */

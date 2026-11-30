@@ -1106,3 +1106,47 @@ it("the editor shows the agent's reasoning level, and changing it alone is revie
     },
   ]);
 });
+
+// #1409 (ADR-0170): a new agent starts with the Company; the API gives it when nothing is sent.
+const COMPANY = { ...collectionOf("c1", "Company"), audience: "open" as const, isCompany: true };
+
+async function createNew(routes: Parameters<typeof renderApp>[0], change?: () => Promise<void>) {
+  const { api } = renderEditor("/library/agents/new/scratch", {
+    "/api/collections": { status: 200, body: { collections: [COMPANY, DOCS], canCreate: true } },
+    "POST /api/agents": { status: 201, body: ATLAS },
+    "/api/agents/models": { status: 200, body: { ...MODELS.body, defaultModelId: "gpt-5" } },
+    ...routes,
+  });
+  await screen.findByRole("form", { name: "Create new agent" });
+  await waitFor(() => expect(field("Model")).toHaveValue("gpt-5"));
+  const block = await screen.findByRole("region", { name: "Capabilities and knowledge" });
+  expect(await within(block).findByRole("listitem", { name: "Company" })).toBeVisible();
+  await change?.();
+  type("Name", "Atlas");
+  type("Description", "Summarizes the Room");
+  type("Instructions", "Be brief.");
+  fireEvent.click(within(editor()).getByRole("button", { name: "Review configuration" }));
+  fireEvent.click(
+    within(await screen.findByRole("dialog", { name: "Review agent" })).getByRole("button", { name: "Create agent" }),
+  );
+  await waitFor(() => expect(api.bodies).toHaveLength(1));
+  return api.bodies[0];
+}
+
+// fails if: a new agent does not show the Company, sends it when untouched, or gets it back after it was removed
+it("a new agent starts with the Company, which goes with it untouched and stays out once removed", async () => {
+  expect(await createNew({})).toEqual({
+    name: "Atlas",
+    description: "Summarizes the Room",
+    instructions: "Be brief.",
+    model: "gpt-5",
+  });
+});
+
+it("a new agent whose Company was removed is created without Collections", async () => {
+  const body = await createNew({}, async () => {
+    const block = screen.getByRole("region", { name: "Capabilities and knowledge" });
+    fireEvent.click(within(block).getByRole("button", { name: "Remove Company" }));
+  });
+  expect(body).toMatchObject({ collectionIds: [] });
+});

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AgentId, CollectionId, DataSourceId, FileId, RoomId, UserId } from "./ids.ts";
+import { AgentId, CollectionId, DataSourceId, FileId, GroupId, RoomId, UserId } from "./ids.ts";
 import { MemberResponse } from "./members.ts";
 import { DerivedMemory } from "./memory-propagation.ts";
 
@@ -24,12 +24,24 @@ const CollectionItemBody = z.strictObject({
 const CollectionItems = z.array(CollectionItemBody).max(100, { error: "Choose at most 100 items." });
 
 /** Body of `POST /collections`. Defaults belong to the server: clients also parse this before sending. */
-export const CreateCollectionBody = z.strictObject({
-  name: CollectionName,
-  items: CollectionItems,
-  audience: z.enum(["open", "restricted"]).optional(),
-  description: z.string().trim().max(2000).optional(),
-});
+export const CreateCollectionBody = z
+  .strictObject({
+    name: CollectionName,
+    items: CollectionItems,
+    audience: z.enum(["open", "restricted"]).optional(),
+    description: z.string().trim().max(2000).optional(),
+    /** #1409: groups that read it from its creation, in the same step; only for a restricted one (the default). */
+    groupIds: z.array(GroupId).max(100).optional(),
+    /** #1409: people of the workspace who read it from its creation, likewise. */
+    userIds: z.array(UserId).max(100).optional(),
+  })
+  .refine(
+    (body) => body.audience !== "open" || ((body.groupIds ?? []).length === 0 && (body.userIds ?? []).length === 0),
+    {
+      error: "An open Collection is read by everyone; choose groups or people only for a restricted one.",
+      path: ["groupIds"],
+    },
+  );
 
 /** Body of `PATCH /collections/:collectionId`. */
 export const RenameCollectionBody = z.strictObject({

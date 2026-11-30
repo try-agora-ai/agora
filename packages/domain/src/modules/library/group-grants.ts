@@ -1,6 +1,7 @@
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext, WorkspaceRole } from "../../platform/auth-context.ts";
+import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findActiveRoles, findPeopleNames } from "../identity/index.ts";
@@ -16,6 +17,7 @@ import {
   listGroupMemberIds,
   listGroupRecords,
   listMembersOfGroups,
+  lockGroup,
   markGroupGrantRevoked,
   setGroupGrantRole,
 } from "./groups.repo.ts";
@@ -44,6 +46,53 @@ function logGroupGrant(
     workspaceId: toPublicId("workspace", auth.workspaceId),
     actorId: toPublicId("user", auth.userId),
   });
+}
+
+/**
+ * #1409: the groups chosen for a Collection being created, locked in id order as every change of groups takes them;
+ * one not found refuses the creation before anything is written.
+ */
+export async function holdGroupsForNewCollection(
+  tx: Tx,
+  auth: AuthContext,
+  groupIds: readonly string[],
+): Promise<Result<string[], GroupNotFound>> {
+  const held = [...new Set(groupIds)].sort();
+  for (const groupId of held) if (!(await lockGroup(tx, auth, groupId))) return err({ code: "group_not_found" });
+  return ok(held);
+}
+
+/**
+ * #1409: the groups held by `holdGroupsForNewCollection` read the new Collection, as `grantGroupAccess` writes it: each
+ * group's grant, then a derived grant and an audit entry for each of its people still in the workspace. A Collection
+ * created now is in no Room, so no Room has anyone to bring back.
+ */
+export async function grantNewCollectionToGroups(
+  tx: Tx,
+  auth: AuthContext,
+  input: { collectionId: string; groupIds: readonly string[]; now: Date },
+): Promise<void> {
+  const { collectionId, now } = input;
+  for (const groupId of input.groupIds) {
+    const people = await listGroupMemberIds(tx, auth, groupId);
+    const inWorkspace = await findActiveRoles(tx, auth, people);
+    const userIds = people.filter((userId) => inWorkspace.has(userId));
+    await insertGroupGrant(tx, auth, { id: uuidv7(now), groupId, collectionId, role: "reader", now });
+    await insertGroupGrants(tx, auth, {
+      groupId,
+      grants: userIds.map((userId) => ({ id: uuidv7(now), collectionId, userId, role: "reader" as const })),
+      now,
+    });
+    for (const userId of userIds) {
+      await insertAccessEntry(tx, auth, {
+        id: uuidv7(now),
+        type: "access.granted",
+        collectionId,
+        subjectId: userId,
+        createdAt: now,
+      });
+    }
+  }
 }
 
 /**

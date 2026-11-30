@@ -54,12 +54,18 @@ export async function createTeamFromTemplate(
     if (model === null) return err({ code: "model_not_supported" });
     const companyDescription = (await findOnboarding(deps.db, auth))?.companyDescription ?? null;
     for (const agent of template.agents) {
-      const created = await createAgent(deps, auth, {
-        name: agent.name,
-        description: agent.description,
-        instructions: templateInstructions(agent, companyDescription),
-        model,
-      });
+      const created = await createAgent(
+        deps,
+        auth,
+        {
+          name: agent.name,
+          description: agent.description,
+          instructions: templateInstructions(agent, companyDescription),
+          model,
+          // #1409 (ADR-0170): the team's agents read the Company, as every agent a person creates.
+        },
+        { readsCompanyByDefault: true },
+      );
       if (created.ok) {
         agents.push({ id: created.value.id, name: agent.name });
         continue;

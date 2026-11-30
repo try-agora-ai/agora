@@ -1,6 +1,7 @@
-import type { CollectionResponse, DataSourceListResponse } from "@agora/contracts";
+import type { CollectionResponse, DataSourceListResponse, GroupListResponse, MembersResponse } from "@agora/contracts";
 import { ChevronLeft, ListChecks, Plug } from "lucide-react";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -14,6 +15,8 @@ import {
   createCollection,
   fetchCollection,
   fetchDataSources,
+  fetchGroups,
+  fetchMembers,
   renameCollection,
   setCollectionItems,
 } from "@/lib/api.ts";
@@ -45,6 +48,11 @@ type Props = {
   onSignedOut: () => void;
   onCancel: () => void;
   onSaved: (collectionId: string) => void;
+  /**
+   * #1409: who creates the Collection, whose groups are suggested when it is restricted; given, a new Collection offers
+   * the workspace's groups to read it from its creation.
+   */
+  creatorId?: string;
   /** The connection band, under the header (#121). */
   banner?: ReactNode;
 };
@@ -71,6 +79,7 @@ function CollectionEditorForm({
   onSignedOut,
   onCancel,
   onSaved,
+  creatorId,
   banner,
 }: Props) {
   const [dataSources, setDataSources] = useState<DataSource[] | null>(null);
@@ -85,6 +94,14 @@ function CollectionEditorForm({
   const [audience, setAudience] = useState<"open" | "restricted" | "">("");
   const [nameError, setNameError] = useState<string | null>(null);
   const [picked, setPicked] = useState<Picked[]>([]);
+  /** #1409: the workspace's groups, to restrict a new Collection to; `null` when not offered or not read. */
+  const [groups, setGroups] = useState<GroupListResponse["groups"] | null>(null);
+  const [groupIds, setGroupIds] = useState<string[]>([]);
+  /** The people who can be given it, Owners left out since they always read it; `null` when not read. */
+  const [people, setPeople] = useState<MembersResponse["members"] | null>(null);
+  const [userIds, setUserIds] = useState<string[]>([]);
+  /** Whether the creator's groups were already suggested, once, so unticking them stays. */
+  const [suggested, setSuggested] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<Failure | null>(null);
 
@@ -155,6 +172,26 @@ function CollectionEditorForm({
     };
   }, [client, collectionId, fromConnectionId, failureOf, onSignedOut, attempt]);
 
+  // #1409: only to whoever may manage groups (an Owner creates Collections); groups that cannot be read offer none.
+  useEffect(() => {
+    if (collectionId !== null || creatorId === undefined) return;
+    const controller = new AbortController();
+    void fetchGroups(client, controller.signal).then((result) => {
+      if (result.ok) setGroups(result.value.groups);
+    });
+    void fetchMembers(client, controller.signal).then((result) => {
+      if (result.ok) setPeople(result.value.members.filter((person) => person.role !== "owner"));
+    });
+    return () => controller.abort();
+  }, [client, collectionId, creatorId]);
+
+  // The creator's groups come ticked the first time the Collection is restricted.
+  useEffect(() => {
+    if (suggested || audience !== "restricted" || groups === null) return;
+    setSuggested(true);
+    setGroupIds(groups.filter((group) => group.members.some((person) => person.id === creatorId)).map(({ id }) => id));
+  }, [suggested, audience, groups, creatorId]);
+
   function readAgain() {
     setLoadError(null);
     setAttempt((count) => count + 1);
@@ -201,7 +238,14 @@ function CollectionEditorForm({
     items: ReturnType<typeof collectionItems>;
   }) {
     if (original === null) {
-      const created = await createCollection(client, body);
+      const restricted = body.audience === "restricted";
+      const chosenGroups = restricted && groups !== null ? groupIds : [];
+      const chosenPeople = restricted && people !== null ? userIds : [];
+      const created = await createCollection(client, {
+        ...body,
+        ...(chosenGroups.length > 0 && { groupIds: chosenGroups }),
+        ...(chosenPeople.length > 0 && { userIds: chosenPeople }),
+      });
       if (created.ok) {
         onSaved(created.value.id);
         return null;
@@ -333,6 +377,58 @@ function CollectionEditorForm({
             </select>
             <FieldDescription>{editorAudience(audience, editing)}</FieldDescription>
           </Field>
+          {!editing && audience === "restricted" && groups !== null && groups.length > 0 && (
+            <fieldset className="flex max-w-120 flex-col gap-2">
+              <legend className="mb-2 text-sm leading-normal font-medium">Groups who can read</legend>
+              {groups.map((group) => {
+                const yours = group.members.some((person) => person.id === creatorId);
+                return (
+                  <label key={group.id} className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      className="size-4 accent-primary"
+                      checked={groupIds.includes(group.id)}
+                      disabled={saving}
+                      onChange={(event) => {
+                        const checked = event.target.checked;
+                        setGroupIds((now) =>
+                          checked ? [...now, group.id] : now.filter((groupId) => groupId !== group.id),
+                        );
+                      }}
+                    />
+                    {group.name}
+                    {/* The space keeps the badge apart in the checkbox's name: "Sales Your group". */}
+                    {yours && " "}
+                    {yours && <Badge variant="secondary">Your group</Badge>}
+                  </label>
+                );
+              })}
+              <p className="text-sm text-muted-foreground">Everyone in the groups chosen reads it.</p>
+            </fieldset>
+          )}
+          {!editing && audience === "restricted" && people !== null && people.length > 0 && (
+            <fieldset className="flex max-w-120 flex-col gap-2">
+              <legend className="mb-2 text-sm leading-normal font-medium">People who can read</legend>
+              {people.map((person) => (
+                <label key={person.userId} className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-primary"
+                    checked={userIds.includes(person.userId)}
+                    disabled={saving}
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      setUserIds((now) =>
+                        checked ? [...now, person.userId] : now.filter((userId) => userId !== person.userId),
+                      );
+                    }}
+                  />
+                  {person.name}
+                </label>
+              ))}
+              <p className="text-sm text-muted-foreground">Owners always read it. You can add more people later.</p>
+            </fieldset>
+          )}
           {original?.canManageContent === false ? (
             <p className="text-sm text-muted-foreground">
               An Owner chooses the connected content. You can edit this Collection and manage its access.
