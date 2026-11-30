@@ -4,7 +4,7 @@ import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Email } from "../../ports/mailer.ts";
 import { findWorkspacePlan } from "../billing/index.ts";
 import { findWorkspace, hasTeammates, listMemberRecords, sendEmailWithOutcome } from "../identity/index.ts";
-import { hasActiveTool, hasKnowledgeConnection } from "../library/index.ts";
+import { hasUsableKnowledgeConnection, hasUsableTool } from "../library/index.ts";
 import { canSetUpWorkspace } from "../policy/index.ts";
 import { findTriggersByPeople } from "../rooms/index.ts";
 import { listAnsweredRuns } from "../runs/index.ts";
@@ -50,10 +50,8 @@ export async function sweepOnboarding(
     const scope = { workspaceId: row.workspaceId };
     const runs = await answeredRunsByPeople(deps, scope, now);
     await signal(deps, scope, row, runs, now, result);
-    for (const kind of await emailsDue(deps, scope, row, runs, now)) {
-      if (!(await claimLifecycleEmail(deps.db, scope, { kind, now }))) continue;
-      result.emails.push({ kind, outcome: await sendToOwners(deps, scope, kind) });
-    }
+    const due = await emailsDue(deps, scope, row, runs, now);
+    if (due.length > 0) result.emails.push(...(await sendToOwners(deps, scope, due, now)));
   }
   return result;
 }
@@ -88,7 +86,7 @@ async function signal(
   }
   if (row.activatedAt !== null || now.getTime() - row.createdAt.getTime() >= ACTIVATION_READ_MS) return;
   if (runs.length === 0) return;
-  const hasSource = (await hasActiveTool(deps.db, scope)) || (await hasKnowledgeConnection(deps.db, scope));
+  const hasSource = (await hasUsableTool(deps.db, scope)) || (await hasUsableKnowledgeConnection(deps.db, scope));
   if (!isActivated({ createdAt: row.createdAt, runs, hasSource })) return;
   if (!(await markOnboardingSignal(deps.db, scope, { signal: "activated", now }))) return;
   result.activated += 1;
@@ -125,36 +123,40 @@ async function trialLeftMs(deps: Pick<Deps, "db">, scope: WorkspaceScope, now: D
   return plan.cycleEndsAt.getTime() - now.getTime();
 }
 
+/**
+ * Each email of `kinds` to each Owner, claimed per kind and Owner: only the sweep that wrote the row sends, and an
+ * email that was not sent or failed is not tried again (its row keeps the outcome).
+ */
 async function sendToOwners(
-  deps: Pick<Deps, "db" | "clock" | "logger" | "mailer">,
+  deps: Pick<Deps, "db" | "logger" | "mailer">,
   scope: WorkspaceScope,
-  kind: LifecycleEmailKind,
-): Promise<LifecycleEmailOutcome> {
+  kinds: LifecycleEmailKind[],
+  now: Date,
+): Promise<OnboardingSweepResult["emails"]> {
   const workspace = await findWorkspace(deps.db, scope, scope.workspaceId);
   const plan = await findWorkspacePlan(deps, scope);
   const owners = (await listMemberRecords(deps.db, scope)).filter((member) => canSetUpWorkspace(member));
-  const outcomes: LifecycleEmailOutcome[] = [];
-  for (const owner of owners) {
-    const email = lifecycleEmailOf(kind, owner.email, {
-      workspaceName: workspace?.name ?? "Your workspace",
-      trialEndsAt: plan?.cycleEndsAt ?? null,
-    });
-    outcomes.push(await sendEmailWithOutcome(deps, email));
+  const emails: OnboardingSweepResult["emails"] = [];
+  for (const kind of kinds) {
+    for (const owner of owners) {
+      if (!(await claimLifecycleEmail(deps.db, scope, { kind, userId: owner.userId, now }))) continue;
+      const email = lifecycleEmailOf(kind, owner.email, {
+        workspaceName: workspace?.name ?? "Your workspace",
+        trialEndsAt: plan?.cycleEndsAt ?? null,
+      });
+      const outcome = await sendEmailWithOutcome(deps, email);
+      await recordLifecycleEmailOutcome(deps.db, scope, { kind, userId: owner.userId, outcome });
+      // ADR-0014: ids only, never the address or the text.
+      deps.logger.info("lifecycle email", {
+        workspaceId: toPublicId("workspace", scope.workspaceId),
+        userId: toPublicId("user", owner.userId),
+        kind,
+        outcome,
+      });
+      emails.push({ kind, outcome });
+    }
   }
-  const outcome: LifecycleEmailOutcome = outcomes.includes("failed")
-    ? "failed"
-    : outcomes.length > 0 && outcomes.every((each) => each === "sent")
-      ? "sent"
-      : "not_sent";
-  await recordLifecycleEmailOutcome(deps.db, scope, { kind, outcome });
-  // ADR-0014: ids and counts only, never the address or the text.
-  deps.logger.info("lifecycle email", {
-    workspaceId: toPublicId("workspace", scope.workspaceId),
-    kind,
-    outcome,
-    recipientCount: owners.length,
-  });
-  return outcome;
+  return emails;
 }
 
 const day = (at: Date) =>

@@ -1185,8 +1185,9 @@ export async function findPermissionsVersion(
 }
 
 /**
- * #1414 (ADR-0174): of the events at `triggers` (a Room and a seq each, as a Run's trigger), the ones a person wrote
- * themselves: not an agent's, not the Room's, and not a Routine's firing (a message marked with `payload.routine`).
+ * #1414 (ADR-0174): of the events at `triggers` (a Room and a seq each, as a Run's trigger), the messages a person wrote
+ * themselves: not an agent's, not an event of the Room (a person joining, which an agent's greeting answers), and not a
+ * Routine's firing (a message marked with `payload.routine`).
  * Answers them as `<roomId>:<seq>`.
  */
 export async function findTriggersByPeople(
@@ -1203,6 +1204,7 @@ export async function findTriggersByPeople(
         inWorkspace(roomEvent.workspaceId, scope),
         inArray(roomEvent.roomId, [...new Set(triggers.map((trigger) => trigger.roomId))]),
         inArray(roomEvent.seq, [...new Set(triggers.map((trigger) => trigger.seq))]),
+        eq(roomEvent.type, "message.posted"),
         eq(roomEvent.authorType, "user"),
         sql`${roomEvent.payload} -> 'routine' is null`,
       ),

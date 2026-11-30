@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, exists, inArray, ne, sql } from "drizzle-orm";
 import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -638,7 +638,35 @@ export async function listToolUsers(
 }
 
 /** Launch pack: whether the workspace has an active Tool, for the checklist's "Connect a tool". */
-export async function hasActiveTool(db: Db | Tx, auth: WorkspaceScope): Promise<boolean> {
+export async function hasActiveTool(db: Db | Tx, auth: AuthContext): Promise<boolean> {
   const n = await db.$count(tool, and(inWorkspace(tool.workspaceId, auth), eq(tool.status, "active")));
+  return n > 0;
+}
+
+/**
+ * #1414 (ADR-0174): whether the workspace has a Tool an agent can use: active, with at least one active operation that
+ * is not off. A source of "activated".
+ */
+export async function hasUsableTool(db: Db | Tx, scope: WorkspaceScope): Promise<boolean> {
+  const n = await db.$count(
+    tool,
+    and(
+      inWorkspace(tool.workspaceId, scope),
+      eq(tool.status, "active"),
+      exists(
+        db
+          .select({ id: toolOperation.id })
+          .from(toolOperation)
+          .where(
+            and(
+              eq(toolOperation.workspaceId, tool.workspaceId),
+              eq(toolOperation.toolId, tool.id),
+              eq(toolOperation.status, "active"),
+              ne(toolOperation.access, "off"),
+            ),
+          ),
+      ),
+    ),
+  );
   return n > 0;
 }

@@ -785,8 +785,9 @@ type AnsweredRunRow = {
 };
 
 /**
- * #1414 (ADR-0174): the workspace's Runs asked up to `asOf` that ended with a post (`done`, `posted`), oldest first,
- * at most `limit`: the facts of the first value and of "activated". Who wrote the trigger is the Room's to say.
+ * #1414 (ADR-0174): the workspace's Runs asked up to `asOf` that ended with a post (`done`, `posted`), not counting a
+ * retry of another Run (`retry_of`), oldest first, at most `limit`: the facts of the first value and of "activated".
+ * Who wrote the trigger is the Room's to say.
  */
 export async function listAnsweredRuns(
   db: Db | Tx,
@@ -807,6 +808,7 @@ export async function listAnsweredRuns(
         inWorkspace(run.workspaceId, scope),
         eq(run.status, "done"),
         eq(run.outcome, "posted"),
+        isNull(run.retryOf),
         lte(run.createdAt, input.asOf),
       ),
     )

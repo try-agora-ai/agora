@@ -1,20 +1,23 @@
 import { randomUUID } from "node:crypto";
-import { expect, it } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import { createLogMailer } from "../../adapters/log-mailer/log-mailer.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { directSignInOf, makeTestDeps } from "../../testing/deps.ts";
+import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testing/fake-linear-mcp-server.ts";
 import { joinRoom } from "../../testing/join-room.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS, mentionOf } from "../../testing/runs.ts";
+import { linearTool, toolServerFor } from "../../testing/tools.ts";
 import { createAgent } from "../agents/index.ts";
 import { setWorkspacePlan } from "../billing/index.ts";
+import { classifyToolOperations } from "../library/index.ts";
 import { addRoomAgent, listRooms, postMessage } from "../rooms/index.ts";
-import { changeRunState, postRunReply, queueRuns } from "../runs/index.ts";
+import { changeRunState, postRunReply, queueRuns, retryRun } from "../runs/index.ts";
 import { createWorkspaceWithOnboarding } from "./onboarding.ts";
 import { sweepOnboarding } from "./onboarding-sweep.ts";
 
-// #1414 (ADR-0174): the lifecycle emails to the Owners, once per workspace and kind, and the activation signals, once
-// per workspace, by the run worker's sweep.
+// #1414 (ADR-0174): the lifecycle emails to the Owners, once per workspace, kind and Owner, and the activation signals,
+// once per workspace, by the run worker's sweep.
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 
@@ -22,6 +25,15 @@ const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
 const linus = { subject: "google-linus", email: "linus@globex.test", name: "Linus" };
 const zoe = { subject: "google-zoe", email: "zoe@initech.test", name: "Zoe" };
+const cid = { subject: "google-cid", email: "cid@acme.test", name: "Cid" };
+const dan = { subject: "google-dan", email: "dan@acme.test", name: "Dan" };
+const TOKEN = "lin_api_onboarding";
+
+let linear: FakeLinearMcpServer | undefined;
+afterEach(async () => {
+  await linear?.close();
+  linear = undefined;
+});
 
 const START = new Date("2027-01-10T09:00:00.000Z");
 const TRIAL_END = new Date("2027-02-09T09:00:00.000Z");
@@ -29,9 +41,9 @@ const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
 const after = (ms: number) => new Date(START.getTime() + ms);
 
-function movableDeps() {
+function movableDeps(overrides: Parameters<typeof makeTestDeps>[0] = {}) {
   let now = START;
-  const deps = makeTestDeps({ clock: { now: () => now } });
+  const deps = makeTestDeps({ clock: { now: () => now }, ...overrides });
   return { deps, moveTo: (at: Date) => (now = at) };
 }
 
@@ -43,7 +55,10 @@ async function ownerOf(deps: TestDeps, account: typeof ada, name: string): Promi
   return { userId, workspaceId: created.value.id, role: "owner" };
 }
 
-/** Atlas in the workspace's default Room; the function it answers asks Atlas and has the Run answered. */
+/**
+ * Atlas in the workspace's default Room; the function it answers asks Atlas and has the Run answered. With `failFirst`,
+ * the first Run fails and its retry ("Try again") is the one answered.
+ */
 async function atlasIn(deps: TestDeps, owner: AuthContext) {
   const [room] = await listRooms(deps, owner);
   if (!room) throw new Error("the workspace has no default Room");
@@ -51,7 +66,7 @@ async function atlasIn(deps: TestDeps, owner: AuthContext) {
   if (!agent.ok) throw new Error(agent.error.code);
   const added = await addRoomAgent(deps, owner, { roomId: room.id, eventId: randomUUID(), agentId: agent.value.id });
   if (!added.ok) throw new Error(added.error.code);
-  const ask = async (asker: AuthContext, { routine = false } = {}) => {
+  const ask = async (asker: AuthContext, { routine = false, failFirst = false } = {}) => {
     const text = "@Atlas sum it up";
     const message = await postMessage(deps, asker, {
       roomId: room.id,
@@ -67,9 +82,17 @@ async function atlasIn(deps: TestDeps, owner: AuthContext) {
       agentIds: [agent.value.id],
     });
     if (!queued) throw new Error("no run was queued");
-    const working = await changeRunState(deps, asker, { runId: queued.runId, status: "working" });
+    let runId = queued.runId;
+    if (failFirst) {
+      await changeRunState(deps, asker, { runId, status: "working" });
+      await changeRunState(deps, asker, { runId, status: "failed", outcome: "model_unavailable" });
+      const retried = await retryRun(deps, asker, { roomId: room.id, runId });
+      if (!retried.ok) throw new Error(retried.error.code);
+      runId = retried.value.runId;
+    }
+    const working = await changeRunState(deps, asker, { runId, status: "working" });
     if (!working.ok) throw new Error(working.error.code);
-    const posted = await postRunReply(deps, asker, { runId: queued.runId, text: "Done." });
+    const posted = await postRunReply(deps, asker, { runId, text: "Done." });
     if (!posted.ok) throw new Error(posted.error.code);
   };
   return Object.assign(ask, { roomId: room.id });
@@ -291,4 +314,68 @@ it("activated is signalled once, when 5 answered Runs on 2 days and a second per
     ["workspaceId"],
   ]);
   expect(JSON.stringify(signals)).not.toMatch(/Acme|ada@|Ada|sum it up/);
+});
+
+// fails if: the emails are kept once per workspace instead of once per Owner, so a second Owner, or one who became an
+// Owner later in the window, never gets theirs, or an Owner gets the same email twice
+it("each Owner gets each email once: an Owner added within the window gets it, the others not again", async () => {
+  const { deps, moveTo } = movableDeps();
+  const acme = await ownerOf(deps, ada, "Acme");
+  await personIn(deps, acme.workspaceId, cid, "owner");
+
+  await sweepOnboarding(deps);
+  moveTo(after(2 * HOUR));
+  await personIn(deps, acme.workspaceId, dan, "owner");
+  const later = await sweepOnboarding(deps);
+
+  expect(sent(deps)).toEqual([
+    ["ada@acme.test", "welcome"],
+    ["cid@acme.test", "welcome"],
+    ["dan@acme.test", "welcome"],
+  ]);
+  expect(later.emails).toEqual([{ kind: "welcome", outcome: "sent" }]);
+});
+
+// fails if: a Run answered only on its retry ("Try again") counts as a person's answered Run, for the first value or
+// for the first-task nudge
+it("a Run answered only on its retry is not a first value, and the first-task nudge still goes out", async () => {
+  const { deps, moveTo } = movableDeps();
+  const acme = await ownerOf(deps, ada, "Acme");
+  await atlasIn(deps, acme).then((ask) => ask(acme, { failFirst: true }));
+
+  const first = await sweepOnboarding(deps);
+  moveTo(after(DAY + HOUR));
+  await sweepOnboarding(deps);
+
+  expect(first.firstValues).toEqual([]);
+  expect(sent(deps)).toEqual([
+    ["ada@acme.test", "welcome"],
+    ["ada@acme.test", "first_task_nudge"],
+  ]);
+});
+
+// fails if: a Tool whose operations are all off counts as a usable source of "activated"
+it("alone, a Tool whose operations are all off does not activate; one operation turned on does", async () => {
+  linear = await startFakeLinearMcpServer(TOKEN);
+  const { deps, moveTo } = movableDeps({ toolServer: toolServerFor(linear) });
+  const acme = await ownerOf(deps, ada, "Acme");
+  const toolId = await linearTool(deps, acme, linear, { token: TOKEN });
+  const off = ["list_issues", "get_issue", "create_issue"].map((name) => ({ name, access: "off" as const }));
+  const classified = await classifyToolOperations(deps, acme, { toolId, operations: off });
+  if (!classified.ok) throw new Error(classified.error.code);
+  const ask = await atlasIn(deps, acme);
+  for (const at of [HOUR, 2 * HOUR, 3 * HOUR, DAY + HOUR, DAY + 2 * HOUR]) {
+    moveTo(after(at));
+    await ask(acme);
+  }
+
+  const allOff = await sweepOnboarding(deps);
+  const on = await classifyToolOperations(deps, acme, {
+    toolId,
+    operations: [{ name: "list_issues", access: "read" }],
+  });
+  if (!on.ok) throw new Error(on.error.code);
+  const oneOn = await sweepOnboarding(deps);
+
+  expect([allOff.activated, oneOn.activated]).toEqual([0, 1]);
 });
