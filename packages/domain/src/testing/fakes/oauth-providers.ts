@@ -126,7 +126,8 @@ export class FakeOAuthProviders {
     const account =
       address === GRAPH_PHOTO
         ? this.issued.get(request.headers.get("authorization")?.replace(/^Bearer /, "") ?? "")
-        : [...this.issued.values()].find((known) => known.photo && googlePicture(known) === address);
+        : // The address serves the photo the account has now: the one of its latest sign-in.
+          [...this.issued.values()].findLast((known) => known.photo && googlePicture(known) === address);
     if (address !== GRAPH_PHOTO && !account) {
       throw new Error(`FakeOAuthProviders: unscripted call to GET ${url.origin}${url.pathname}`);
     }
