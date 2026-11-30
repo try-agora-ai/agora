@@ -6,11 +6,13 @@ import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { classifyToolOperations } from "./classify-tool-operations.ts";
+import { completeToolOAuth } from "./complete-tool-oauth.ts";
 import { createTool } from "./create-tool.ts";
 import { getTool } from "./get-tool.ts";
 import { refreshToolOperations } from "./refresh-tool-operations.ts";
 import { replaceToolToken } from "./replace-tool-token.ts";
 import { retireTool } from "./retire-tool.ts";
+import { startToolOAuth, startToolReconnection } from "./start-tool-oauth.ts";
 import { listToolOperationChanges } from "./tool-operation-changes.ts";
 
 // #1407 (ADR-0063, amended): the Run Worker reads every active Tool's list again each day and applies what changed,
@@ -278,4 +280,78 @@ it("a Tool retired while its list is read gets nothing applied", async () => {
 
   expect(await refreshing).toEqual({ tools: 0, added: 0, changed: 0, removed: 0, failed: 0 });
   expect(await changesOf(deps, owner.auth, toolId).catch((error: Error) => error.message)).toBe("tool_not_found");
+});
+
+/** #642: a Tool of `owner`'s workspace connected to the fake server at LINEAR by its OAuth, which grants `token`. */
+async function oauthLinearOf(deps: ReturnType<typeof makeTestDeps>, owner: AuthContext, token: string) {
+  const started = await startToolOAuth(deps, owner, { name: "Linear", serverUrl: LINEAR, audienceCollectionId: null });
+  if (!started.ok) throw new Error(started.error.code);
+  const completed = await completeToolOAuth(
+    deps,
+    owner,
+    deps.connectionCredentials.approveMcp(started.value.authorizationUrl, token),
+  );
+  if (!completed.ok) throw new Error(completed.error.code);
+  return completed.value.toolId;
+}
+
+// fails if: a list read with the credential an OAuth reconnection replaced is applied over the reconnected Tool's list
+it("a list read while the Owner reconnects the Tool by OAuth is dropped, and the Tool keeps the reconnection's list", async () => {
+  const { deps, toolServer, refresh } = withLinear();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const toolId = await oauthLinearOf(deps, owner.auth, TOKEN);
+  const held = toolServer.holdNextList();
+  const refreshing = refresh();
+  await held.arrived;
+  toolServer.serve(LINEAR, "oauth-access-token-2", [listIssues, getIssue]);
+  const reconnecting = await startToolReconnection(deps, owner.auth, { toolId });
+  if (!reconnecting.ok) throw new Error(reconnecting.error.code);
+  const back = deps.connectionCredentials.approveMcp(reconnecting.value.authorizationUrl, "oauth-access-token-2");
+  const reconnected = await completeToolOAuth(deps, owner.auth, back);
+  expect(reconnected.ok).toBe(true);
+  // What the replaced credential's token would read once released: a list the Owner never saw.
+  toolServer.serve(LINEAR, TOKEN, [listIssues]);
+  held.release();
+
+  expect(await refreshing).toEqual({ tools: 0, added: 0, changed: 0, removed: 0, failed: 0 });
+  expect((await operationsOf(deps, owner.auth, toolId)).map((each) => each.name)).toEqual(["get_issue", "list_issues"]);
+});
+
+// fails if: "Update list" installs a changed operation without sending a "Read" one back to approval or recording it,
+// which the next daily refresh, finding the same fingerprint, would never catch
+it("Update list with a changed operation sends a Read one back to Needs approval and records the change", async () => {
+  const { deps, toolServer } = withLinear();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const toolId = await linearOf(deps, owner.auth, { read: ["list_issues"] });
+  toolServer.serve(LINEAR, TOKEN, [{ ...listIssues, description: "List and archive issues" }, getIssue, createIssue]);
+
+  const updated = await replaceToolToken(deps, owner.auth, { toolId, token: TOKEN });
+
+  expect(updated.ok).toBe(true);
+  expect((await operationsOf(deps, owner.auth, toolId)).find((each) => each.name === "list_issues")).toEqual({
+    name: "list_issues",
+    description: "List and archive issues",
+    access: "write",
+  });
+  expect(
+    (await changesOf(deps, owner.auth, toolId)).map(({ operationName, change }) => [operationName, change]),
+  ).toEqual([["list_issues", "changed"]]);
+});
+
+// fails if: a list that names an operation twice, with two contracts, is applied, recording two changes of one row
+it("a list that names an operation twice changes nothing", async () => {
+  const { deps, toolServer, refresh } = withLinear();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const toolId = await linearOf(deps, owner.auth);
+  const before = await operationsOf(deps, owner.auth, toolId);
+  toolServer.serve(LINEAR, TOKEN, [
+    { ...listIssues, description: "List issues, first" },
+    getIssue,
+    createIssue,
+    { ...listIssues, description: "List issues, second" },
+  ]);
+
+  expect(await refresh()).toEqual({ tools: 1, added: 0, changed: 0, removed: 0, failed: 1 });
+  expect(await operationsOf(deps, owner.auth, toolId)).toEqual(before);
+  expect(await changesOf(deps, owner.auth, toolId)).toEqual([]);
 });
