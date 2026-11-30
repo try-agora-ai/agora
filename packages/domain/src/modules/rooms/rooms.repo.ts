@@ -2675,15 +2675,28 @@ export async function findActiveTeamRoom(
 }
 
 /**
- * #1410 (ADR-0175): when the lead agent of a team Room leaves it, the agent of the Room added first after it takes
- * over; with none left, the Room has no lead. Runs in the removal's transaction, after the agent's row is marked.
+ * #1410 (ADR-0175): when the lead agent of a team Room leaves it, the agent of the Room that entered first takes over,
+ * by the seq of its latest `agent.added` in the Room's log (ADR-0010): an order every member sees, unlike two rows
+ * written in the same millisecond. With none left, the Room has no lead. Runs in the removal's transaction, under the
+ * Room's lock, after the agent's row is marked.
  */
 export async function handOverTeamLead(tx: Tx, auth: AuthContext, roomId: string, agentId: string): Promise<void> {
+  const entered = tx
+    .select({ seq: sql`max(${roomEvent.seq})` })
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, auth),
+        eq(roomEvent.roomId, roomId),
+        eq(roomEvent.type, "agent.added"),
+        sql`${roomEvent.payload}->>'agentId' = ${roomAgent.agentId}::text`,
+      ),
+    );
   const next = tx
     .select({ agentId: roomAgent.agentId })
     .from(roomAgent)
     .where(and(inWorkspace(roomAgent.workspaceId, auth), eq(roomAgent.roomId, roomId), eq(roomAgent.status, "active")))
-    .orderBy(asc(roomAgent.createdAt), asc(roomAgent.id))
+    .orderBy(sql`(${entered})`, asc(roomAgent.id))
     .limit(1);
   await tx
     .update(room)
