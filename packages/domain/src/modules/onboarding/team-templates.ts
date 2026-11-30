@@ -15,7 +15,7 @@ export type TeamTemplateAgent = {
 };
 
 /** #1410: a first task to ask the team, addressed to one of its agents (`agentKey`). */
-export type TeamTemplateTask = { agentKey: string; text: string };
+type TeamTemplateTask = { agentKey: string; text: string };
 
 export type TeamTemplate = {
   id: string;
