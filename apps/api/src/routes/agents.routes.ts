@@ -190,6 +190,10 @@ const toTalkAudienceDto = (view: TalkAudienceView): TalkAudienceResponse => ({
   people: view.people.map((person) => ({ id: toPublicId("user", person.id), name: person.name })),
   groups: view.groups.map((group) => ({ id: toPublicId("group", group.id), name: group.name })),
   canChange: view.canChange,
+  choices: view.choices && {
+    people: view.choices.people.map((person) => ({ id: toPublicId("user", person.id), name: person.name })),
+    groups: view.choices.groups.map((group) => ({ id: toPublicId("group", group.id), name: group.name })),
+  },
 });
 
 function talkAudienceProblem(c: Context, error: SetTalkAudienceError) {

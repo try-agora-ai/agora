@@ -339,5 +339,12 @@ export const TalkAudienceResponse = z.strictObject({
   people: z.array(z.strictObject({ id: UserId, name: z.string().nullable() })),
   groups: z.array(z.strictObject({ id: GroupId, name: z.string() })),
   canChange: z.boolean(),
+  /** For who may change it: the people and the groups of the workspace to choose from; `null` for anyone else. */
+  choices: z
+    .strictObject({
+      people: z.array(z.strictObject({ id: UserId, name: z.string() })),
+      groups: z.array(z.strictObject({ id: GroupId, name: z.string() })),
+    })
+    .nullable(),
 });
 export type TalkAudienceResponse = z.infer<typeof TalkAudienceResponse>;

@@ -2,8 +2,10 @@ import { toPublicId } from "@agora/contracts";
 import { sql } from "drizzle-orm";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import type { Db } from "../../platform/db/create-db.ts";
+import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
-import { ok, type Result } from "../../platform/result.ts";
+import { err, ok, type Result } from "../../platform/result.ts";
 import { findLastOwnerOpening, insertOwnerOpening } from "./audit.repo.ts";
 import { type RoomAccess, type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 
@@ -47,16 +49,30 @@ async function recordOwnerOpening(
 }
 
 /**
+ * ADR-0169: whether the person talks to the agent now, decided by the Library, which keeps the agents' audiences and
+ * sits above this module; handed in as `ReadableCollections` is.
+ */
+export type ConversationTalk = (db: Db | Tx, auth: AuthContext, agentId: string) => Promise<boolean>;
+
+/** What a reading of a Room takes besides `Deps`: ADR-0169, the check of a conversation with an agent. */
+export type WithConversationTalk = { conversationTalk?: ConversationTalk | undefined };
+
+/**
  * The check of every reading of a Room (opening it, a page of its log, following it): the same as `requireRoomAccess`,
- * and, when the person reads as an Owner without being a member, the opening is recorded (#21).
+ * and, when the person reads as an Owner without being a member, the opening is recorded (#21). ADR-0169: a
+ * conversation opened with an agent reads only while its owner talks to the agent; without `conversationTalk` to say
+ * so, it reads as one that does not exist, so a reading that forgot it closes rather than opens.
  */
 export async function openRoomForReading(
-  deps: Pick<Deps, "db" | "clock" | "logger" | "ownerOpeningWindowMs">,
+  deps: Pick<Deps, "db" | "clock" | "logger" | "ownerOpeningWindowMs"> & WithConversationTalk,
   auth: AuthContext,
   roomId: string,
 ): Promise<Result<RoomAccess, RoomNotFound>> {
   const access = await requireRoomAccess(deps, auth, roomId);
   if (!access.ok) return access;
+  const { conversationAgentId } = access.value;
+  if (conversationAgentId !== undefined && !(await deps.conversationTalk?.(deps.db, auth, conversationAgentId)))
+    return err({ code: "room_not_found" });
   if (access.value.membership === null) await recordOwnerOpening(deps, auth, roomId);
   return ok(access.value);
 }

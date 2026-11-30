@@ -56,11 +56,11 @@ import {
   addRoomAgent,
   createRoom,
   decideApproval,
-  fetchAgents,
   fetchCollections,
   fetchConversation,
   type fetchRoomEvents,
   fetchRooms,
+  fetchTalkableAgents,
   markRoomRead,
   retryRun,
 } from "@/lib/api.ts";
@@ -254,24 +254,24 @@ export function Work({
   const [searchSeed, setSearchSeed] = useState("");
   // "Ask Metis: …" from Work's search: the personal chat's home opens with the question.
   const [askingMetis, setAskingMetis] = useState<string | undefined>(undefined);
-  // The agents "Ask …" offers, read the first time the person types it.
+  // ADR-0169: "Ask Oracle: …" opens the home of the personal chat with that agent, who answers in place of Metis.
+  const [askingAgent, setAskingAgent] = useState<{ id: string; name: string } | undefined>(undefined);
+  // The agents "Ask …" offers, read the first time the person types it, or opens a conversation with an agent:
+  // ADR-0169, only those the person talks to.
   const [askable, setAskable] = useState<AskableAgent[] | null>(null);
+  const [needsAskable, setNeedsAskable] = useState(false);
   const asking = /^\s*ask\b/i.test(search.query);
   useEffect(() => {
-    if (!asking || askable !== null) return;
+    if ((!asking && !needsAskable) || askable !== null) return;
     const controller = new AbortController();
-    void fetchAgents(client, controller.signal).then((result) => {
+    void fetchTalkableAgents(client, controller.signal).then((result) => {
       if (controller.signal.aborted) return;
       const metis: AskableAgent = { id: "metis", name: "Metis", metis: true };
-      const listed = result.ok
-        ? result.value.agents
-            .filter((agent) => !agent.archived && agent.name !== "Metis")
-            .map((agent) => ({ id: agent.id, name: agent.name, metis: false }))
-        : [];
+      const listed = result.ok ? result.value.agents.map((agent) => ({ ...agent, metis: false })) : [];
       setAskable([metis, ...listed]);
     });
     return () => controller.abort();
-  }, [asking, askable, client]);
+  }, [asking, needsAskable, askable, client]);
   const ask = asking && askable !== null ? askOffer(search.query, askable) : ({ kind: "none" } as const);
   // #474: Manage's page, for an Owner; anyone else's address under Manage is Work's home, as it was. ADR-0107: a
   // Manager has People, Usage and (#1378) Billing in it, and People in place of the rest.
@@ -768,6 +768,15 @@ export function Work({
     (room?.kind === "not-found" && !roomSuspended);
   const conversationNotFound = route.kind === "conversation-not-found" || conversationOpen;
   const conversationShown = conversationOpen ? history.conversations?.find(({ id }) => id === roomId) : undefined;
+  // ADR-0169: the agent a conversation was opened with, by name, from the agents the person talks to.
+  const conversationAgentId = conversationShown?.agentId ?? null;
+  useEffect(() => {
+    if (conversationAgentId !== null) setNeedsAskable(true);
+  }, [conversationAgentId]);
+  const conversationAgentName =
+    conversationAgentId === null
+      ? undefined
+      : (askable?.find((agent) => agent.id === conversationAgentId)?.name ?? "the agent");
   const libraryPage = libraryPageOf(route);
   const library = libraryPage !== null;
   // An area with a page of its own, where Work's empty states do not show.
@@ -853,7 +862,15 @@ export function Work({
       <AppSidebar
         path={path}
         personalChat={{
-          start: <NewConversationItem active={chatHome} onOpen={() => go(NEW_CONVERSATION_PATH)} />,
+          start: (
+            <NewConversationItem
+              active={chatHome}
+              onOpen={() => {
+                setAskingAgent(undefined);
+                go(NEW_CONVERSATION_PATH);
+              }}
+            />
+          ),
           history: (
             <ConversationList
               history={history}
@@ -915,10 +932,10 @@ export function Work({
               onPickAgent={(agent) => search.setQuery(askPrefix(agent))}
               onAsk={(agent, text) => {
                 search.setQuery("");
-                if (agent.metis) {
-                  setAskingMetis(text);
-                  go(NEW_CONVERSATION_PATH);
-                } else void tryAgent(agent, text);
+                // ADR-0169: an agent too is asked in a conversation of the personal chat, opened with it.
+                setAskingAgent(agent.metis ? undefined : { id: agent.id, name: agent.name });
+                setAskingMetis(text);
+                go(NEW_CONVERSATION_PATH);
               }}
               onSeeAllMessages={() => {
                 setSearchSeed(search.query);
@@ -1032,6 +1049,7 @@ export function Work({
                       ? (conversationShown.title ?? UNTITLED_CONVERSATION)
                       : room.room.name || UNTITLED_CONVERSATION,
                     takeFirstMessages,
+                    agentName: conversationAgentName,
                     onOpenItem: (item: { kind: "skill"; id: string }) => go(skillPath(item.id)),
                   }
                 : undefined
@@ -1122,6 +1140,7 @@ export function Work({
           <ConversationHome
             key={path}
             asking={askingMetis ?? questionFor(route)}
+            agent={askingAgent}
             client={client}
             user={user}
             banner={banner}
@@ -1141,6 +1160,7 @@ export function Work({
             }
             onStarted={(conversation, messages) => {
               setAskingMetis(undefined);
+              setAskingAgent(undefined);
               firstMessages.current = { roomId: conversation.id, messages };
               history.add(conversation);
               go(conversationPath(conversation.id));

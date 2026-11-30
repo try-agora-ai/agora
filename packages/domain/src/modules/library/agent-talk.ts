@@ -13,7 +13,7 @@ import {
   type TalkAudienceKind,
   updateTalkAudience,
 } from "../agents/index.ts";
-import { findActiveRoles, findPeopleNames } from "../identity/index.ts";
+import { findActiveRoles, findPeopleNames, listMemberRecords } from "../identity/index.ts";
 import { canManageAgents, canTalkToAgent } from "../policy/index.ts";
 import { type ConversationView, createConversation, getConversation, listConversations } from "../rooms/index.ts";
 import { agentCollections } from "./agent-collections.ts";
@@ -130,6 +130,8 @@ export type TalkAudienceView = {
   people: Array<{ id: string; name: string | null }>;
   groups: Array<{ id: string; name: string }>;
   canChange: boolean;
+  /** For who may change it: the people and the active groups of the workspace to choose from, by name. */
+  choices: { people: Array<{ id: string; name: string }>; groups: Array<{ id: string; name: string }> } | null;
 };
 
 /** ADR-0169: the audience of an agent the caller sees outside the Rooms; any other answers as one that does not exist. */
@@ -150,6 +152,8 @@ export async function getTalkAudience(
   const chosen = talkers.get(agentId) ?? { userIds: [], groupIds: [] };
   const names = await findPeopleNames(deps.db, auth, chosen.userIds);
   const groupNames = new Map(groups.map((group) => [group.id, group.name]));
+  const canChange = viewer !== undefined && canManageAgents(viewer, record);
+  const people = canChange ? await listMemberRecords(deps.db, auth) : [];
   return ok({
     kind: audiences.get(agentId) ?? "workspace",
     people: chosen.userIds
@@ -161,7 +165,13 @@ export async function getTalkAudience(
         return name === undefined ? [] : [{ id, name }];
       })
       .sort((a, b) => a.name.localeCompare(b.name)),
-    canChange: viewer !== undefined && canManageAgents(viewer, record),
+    canChange,
+    choices: canChange
+      ? {
+          people: people.map((person) => ({ id: person.userId, name: person.name })),
+          groups: groups.map((group) => ({ id: group.id, name: group.name })),
+        }
+      : null,
   });
 }
 

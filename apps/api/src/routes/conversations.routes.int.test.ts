@@ -351,11 +351,18 @@ it("a conversation with an agent answers 404 to whoever is out of its audience, 
     people: [],
     groups: [],
     canChange: true,
+    choices: {
+      people: [expect.objectContaining({ name: "Ada" }), { id: me.user.id, name: "Bea" }],
+      groups: [],
+    },
   });
   const answers = [
     await send(app, bea, "POST", "/conversations", { agentId: agent.id }),
     await app.request(`/conversations/${id}`, { headers: bea }),
     await send(app, bea, "POST", `/rooms/${id}/messages`, { eventId: nextEventId(), text: "Still there?" }),
+    await app.request(`/rooms/${id}`, { headers: bea }),
+    await app.request(`/rooms/${id}/events`, { headers: bea }),
+    await app.request(`/realtime?room=${id}`, { headers: bea }),
   ];
   for (const answer of answers) expect((await expectJson(answer, 404, Problem)).code).toBe("not_found");
   const listed = await expectJson(await app.request("/conversations", { headers: bea }), 200, ConversationListResponse);
@@ -365,6 +372,18 @@ it("a conversation with an agent answers 404 to whoever is out of its audience, 
   const reopened = await send(app, owner, "PUT", `/agents/${agent.id}/talk-audience`, chosen);
   expect((await expectJson(reopened, 200, TalkAudienceResponse)).people).toEqual([{ id: me.user.id, name: "Bea" }]);
   expect((await app.request(`/conversations/${id}`, { headers: bea })).status).toBe(200);
+  const history = await app.request(`/rooms/${id}/events`, { headers: bea });
+  expect((await expectJson(history, 200, RoomEventsResponse)).events.map((event) => event.type)).toContain(
+    "message.posted",
+  );
+  const again = await send(app, bea, "POST", `/rooms/${id}/messages`, { eventId: nextEventId(), text: "Back" });
+  expect(again.status).toBe(201);
+  // The Owner manages the agent and talks to it, yet Bea's conversation with it is hers alone.
+  for (const answer of [
+    await app.request(`/conversations/${id}`, { headers: owner }),
+    await app.request(`/rooms/${id}/events`, { headers: owner }),
+  ])
+    expect((await expectJson(answer, 404, Problem)).code).toBe("not_found");
 
   for (const answer of [
     await app.request(`/agents/${agent.id}/talk-audience`, { headers: outsider }),

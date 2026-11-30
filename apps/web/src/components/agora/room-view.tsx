@@ -205,6 +205,8 @@ type Props = {
     | {
         title: string;
         takeFirstMessages?: () => Array<{ text: string; parts: MessageParts }>;
+        /** ADR-0169: the agent of the catalog the conversation was opened with, who answers in place of Metis. */
+        agentName?: string | undefined;
         /** #848: opens the item created by a proposal. */
         onOpenItem: (item: { kind: "skill"; id: string }) => void;
       }
@@ -759,7 +761,7 @@ export function RoomView({
     }
   }
   const agentName = (agentId: string) =>
-    agentNames.get(agentId) ?? formerAgentNames.get(agentId) ?? (personal ? "Metis" : "Agent");
+    agentNames.get(agentId) ?? formerAgentNames.get(agentId) ?? (personal ? (personal.agentName ?? "Metis") : "Agent");
   // #1235: who wrote a message, with only what this view already shows: the Room's role and status, and the agent as
   // the API shows it to this person. Metis has no card.
   const authorCard = (author: { type: "user" | "agent"; id: string }): AuthorCardSubject | undefined => {
@@ -1040,7 +1042,7 @@ export function RoomView({
               start: (
                 <WorkEmptyState
                   icon={MessageSquare}
-                  title="Ask Metis anything"
+                  title={`Ask ${personal.agentName ?? "Metis"} anything`}
                   description="Only you can read this conversation."
                 />
               ),
@@ -1141,7 +1143,11 @@ export function RoomView({
             draftKey={draftKey}
             initialMention={initialMention}
             initialText={initialText}
-            {...(personal && { mentionable: false, autoFocus: true, placeholder: "Ask Metis…" })}
+            {...(personal && {
+              mentionable: false,
+              autoFocus: true,
+              placeholder: `Ask ${personal.agentName ?? "Metis"}…`,
+            })}
             {...(isDirect && { mentionable: false })}
             onDraftChange={(text) => {
               draft.current = text;
@@ -1208,7 +1214,7 @@ export function RoomView({
       {settings === null && contextOpen && (
         <RoomContext
           roomName={personal?.title ?? roomName}
-          {...(personal && { scope: "Metis answers only from what you can read." })}
+          {...(personal && personal.agentName === undefined && { scope: "Metis answers only from what you can read." })}
           reply={contextReply}
           onViewAnswer={() => {
             closeContext();

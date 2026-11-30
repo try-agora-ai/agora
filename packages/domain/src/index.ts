@@ -223,6 +223,7 @@ export {
   listTools,
   listToolUsers,
   mayCreateSkills,
+  mayTalkToAgent,
   openCitedFile,
   openConversation,
   previewAgentKnowledgeImpact,

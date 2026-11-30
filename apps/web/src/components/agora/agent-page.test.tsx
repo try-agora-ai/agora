@@ -43,6 +43,10 @@ function renderPage(
   const api = fakeApiFetch({
     [`/api/agents/${ID}`]: { status: 200, body: ATLAS },
     [`/api/agents/${ID}/rooms`]: { status: 200, body: ROOMS },
+    [`/api/agents/${ID}/talk-audience`]: {
+      status: 200,
+      body: { kind: "workspace", people: [], groups: [], canChange: false, choices: null },
+    },
     ...routes,
   });
   const client = createApiClient({ fetch: api.fetch });
@@ -86,7 +90,7 @@ it("Info shows the agent's model, version, authors, instructions, Tools and Skil
     within(info)
       .getAllByRole("heading", { level: 2 })
       .map((heading) => heading.textContent),
-  ).toEqual(["Instructions", "Tools", "Skills"]);
+  ).toEqual(["Who can talk to this agent", "Instructions", "Tools", "Skills"]);
   expect(screen.queryByText("Archived")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Edit" }));
   fireEvent.click(screen.getByRole("button", { name: "All agents" }));
@@ -204,7 +208,7 @@ it("an agent without Tools or Skills shows neither section", async () => {
     within(info)
       .getAllByRole("heading", { level: 2 })
       .map((heading) => heading.textContent),
-  ).toEqual(["Instructions"]);
+  ).toEqual(["Who can talk to this agent", "Instructions"]);
 });
 
 // fails if: while the agent is read the page shows an error, a failed reading does not say why with Try again, or

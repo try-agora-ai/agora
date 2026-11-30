@@ -9,6 +9,7 @@ import {
   type MessageParts,
   renameConversation,
   rewriteDraft,
+  startAgentConversation,
   uploadAttachment,
 } from "@/lib/api.ts";
 import { conversationTitleOf } from "@/lib/conversation-title.ts";
@@ -21,6 +22,8 @@ type Props = {
   banner?: ReactNode;
   /** #848: a suggestion to edit or send; opening never sends it. */
   asking?: string | undefined;
+  /** ADR-0169: the agent of the catalog the conversation starts with, who answers in place of Metis. */
+  agent?: { id: string; name: string } | undefined;
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
   /** "Create your first agent", while the workspace has none (#647). */
@@ -57,6 +60,7 @@ export function ConversationHome({
   user,
   banner,
   asking,
+  agent,
   failureText,
   firstAgent,
   checklist,
@@ -80,7 +84,9 @@ export function ConversationHome({
 
   /** The conversation of this home, created once; a failure leaves it to the next try. */
   function conversation(title?: string) {
-    started.current ??= createConversation(client, title).then((result) => {
+    started.current ??= (
+      agent ? startAgentConversation(client, agent.id, title) : createConversation(client, title)
+    ).then((result) => {
       if (!result.ok) started.current = null;
       if (!result.ok && result.failure === "unauthenticated") onSignedOut();
       return result;
@@ -125,8 +131,8 @@ export function ConversationHome({
             compact
             autoFocus
             mentionable={false}
-            placeholder="Ask Metis…"
-            roomName="Metis"
+            placeholder={`Ask ${agent?.name ?? "Metis"}…`}
+            roomName={agent?.name ?? "Metis"}
             // Stryker disable next-line ArrayDeclaration: a compact composer draws no typing row, so it never reads these.
             typingNames={[]}
             candidates={[]}
@@ -153,7 +159,10 @@ export function ConversationHome({
               return { ok: false, message: failureText("unexpected") };
             }}
           />
-          <ul aria-label="Suggested questions" className="flex flex-col gap-1">
+          {agent && (
+            <p className="text-center text-13 text-muted-foreground">{`Only you can read your conversation with ${agent.name}.`}</p>
+          )}
+          <ul hidden={agent !== undefined} aria-label="Suggested questions" className="flex flex-col gap-1">
             {SUGGESTIONS.map((suggestion) => (
               <li key={suggestion}>
                 <Button

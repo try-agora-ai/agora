@@ -38,7 +38,7 @@ export const ConversationSummary = z.strictObject({
   title: z.string().nullable(),
   createdAt: z.iso.datetime(),
   /** ADR-0169: the agent the conversation is with; `null` with Metis. */
-  agentId: AgentId.nullable(),
+  agentId: AgentId.nullable().default(null),
 });
 export type ConversationSummary = z.infer<typeof ConversationSummary>;
 

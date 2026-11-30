@@ -118,6 +118,9 @@ import {
   type StartCallBody,
   StartConnectionResponse,
   StopRunResponse,
+  type TalkAudienceBody,
+  TalkAudienceResponse,
+  TalkableAgentsResponse,
   TeamTemplateListResponse,
   ToolCatalogResponse,
   ToolListResponse,
@@ -337,6 +340,14 @@ export async function fetchConversation(
 /** ADR-0086: a new conversation of the person, with its title when it has one. */
 export const createConversation = (client: ApiClient, title: string | undefined) =>
   read(() => client.conversations.$post({ json: { title } }), 201, ConversationSummary);
+
+/** ADR-0169: a new conversation of the person with an agent of the catalog, who answers it in place of Metis. */
+export const startAgentConversation = (client: ApiClient, agentId: string, title: string | undefined) =>
+  read(() => client.conversations.$post({ json: { title, agentId } }), 201, ConversationSummary);
+
+/** ADR-0169: the agents the person may open a conversation with, by name. */
+export const fetchTalkableAgents = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client.conversations.agents.$get(undefined, { init: { signal } }), 200, TalkableAgentsResponse);
 
 /** ADR-0086: the owner gives the conversation a title. A refusal carries the message to show. */
 export async function renameConversation(
@@ -1413,6 +1424,22 @@ export const fetchAgentRooms = (client: ApiClient, agentId: string, signal?: Abo
     () => client.agents[":agentId"].rooms.$get({ param: { agentId } }, { init: { signal } }),
     200,
     AgentRoomsResponse,
+  );
+
+/** ADR-0169: who talks to the agent in a personal conversation, and whether the person may change it. */
+export const fetchTalkAudience = (client: ApiClient, agentId: string, signal?: AbortSignal) =>
+  read(
+    () => client.agents[":agentId"]["talk-audience"].$get({ param: { agentId } }, { init: { signal } }),
+    200,
+    TalkAudienceResponse,
+  );
+
+/** ADR-0169: who manages the agent sets who talks to it; a refusal carries what to say. */
+export const saveTalkAudience = (client: ApiClient, agentId: string, audience: TalkAudienceBody) =>
+  act(
+    () => client.agents[":agentId"]["talk-audience"].$put({ param: { agentId }, json: audience }),
+    // A person or a group no longer of the workspace: the API's 422 says which kind.
+    (res) => (res.status === 422 ? refusal(res) : answer([200], TalkAudienceResponse)(res)),
   );
 
 export const previewAgentKnowledgeImpact = (
