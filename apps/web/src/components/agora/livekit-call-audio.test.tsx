@@ -90,13 +90,23 @@ const mic = vi.hoisted(() => {
   };
 });
 
+const room = vi.hoisted(() => {
+  let onDisconnected: ((reason?: unknown) => void) | undefined;
+  return {
+    set: (handler: ((reason?: unknown) => void) | undefined) => {
+      onDisconnected = handler;
+    },
+    disconnect: (reason?: unknown) => onDisconnected?.(reason),
+  };
+});
+
 vi.mock("livekit-client", () => ({
   ConnectionState: {
     Connected: "connected",
     Reconnecting: "reconnecting",
     SignalReconnecting: "signalReconnecting",
   },
-  DisconnectReason: { CLIENT_INITIATED: "CLIENT_INITIATED" },
+  DisconnectReason: { CLIENT_INITIATED: "CLIENT_INITIATED", DUPLICATE_IDENTITY: "DUPLICATE_IDENTITY" },
   MediaDeviceFailure: {
     PermissionDenied: "PermissionDenied",
     getFailure: (error: unknown) => {
@@ -113,7 +123,16 @@ vi.mock("@livekit/components-react", async () => {
   const { useSyncExternalStore } = await import("react");
   const useRevision = () => useSyncExternalStore(mic.subscribe, mic.revision);
   return {
-    LiveKitRoom: ({ children }: { children: import("react").ReactNode }) => children,
+    LiveKitRoom: ({
+      children,
+      onDisconnected,
+    }: {
+      children: import("react").ReactNode;
+      onDisconnected?: (reason?: unknown) => void;
+    }) => {
+      room.set(onDisconnected);
+      return children;
+    },
     RoomAudioRenderer: () => null,
     useConnectionState: () => "connected",
     useParticipants: () => {
@@ -228,4 +247,34 @@ it("a refused microphone says how to allow it, and a click during the prompt doe
   expect(screen.queryByRole("button", { name: "Unmute" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Mute" })).toBeNull();
   expect(screen.getByRole("button", { name: "Leave" })).toBeEnabled();
+});
+
+// fails if: the server dropping this tab because the same person joined elsewhere is an ordinary leave, or that tab
+// keeps reporting disconnects (and would reconnect), or a network drop is told as the other tab
+it("a duplicate identity tells that the call moved and stops there, and any other disconnect still just leaves", () => {
+  const onGone = vi.fn();
+  const { unmount } = render(
+    <LiveKitCallAudio url="wss://media.test" token="a-token" onGone={onGone}>
+      {() => <p>In the call</p>}
+    </LiveKitCallAudio>,
+  );
+  act(() => room.disconnect("DUPLICATE_IDENTITY"));
+  expect(onGone).toHaveBeenCalledTimes(1);
+  expect(onGone).toHaveBeenCalledWith("moved");
+  onGone.mockClear();
+  act(() => room.disconnect("UNKNOWN_REASON"));
+  expect(onGone).not.toHaveBeenCalled();
+  unmount();
+
+  render(
+    <LiveKitCallAudio url="wss://media.test" token="a-token" onGone={onGone}>
+      {() => <p>In the call</p>}
+    </LiveKitCallAudio>,
+  );
+  act(() => room.disconnect("UNKNOWN_REASON"));
+  expect(onGone).toHaveBeenCalledTimes(1);
+  expect(onGone).toHaveBeenCalledWith("left");
+  onGone.mockClear();
+  act(() => room.disconnect("CLIENT_INITIATED"));
+  expect(onGone).not.toHaveBeenCalled();
 });

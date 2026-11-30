@@ -16,6 +16,7 @@ const POLL_MS = 5_000;
 type Presence = { kind: "out" } | { kind: "joining" } | { kind: "failed"; message: string };
 
 const CONNECT_FAILED = "Couldn't connect to the call. Try again.";
+const MOVED_TAB = "You joined this call from another tab.";
 
 /**
  * #1043: the Room's call: read when the Room opens, read again when the log brings an event of a call and every few
@@ -150,10 +151,16 @@ export function useRoomCall({
     setPresence({ kind: "out" });
   }
 
-  /** The media server let the person go: the channel closed, or it could not take them in. */
-  function gone(reason: "left" | "failed") {
+  /** The media server let the person go: the channel closed, it could not take them in, or another tab took the call. */
+  function gone(reason: "left" | "failed" | "moved") {
     setConnection(null);
-    setPresence(reason === "failed" ? { kind: "failed", message: CONNECT_FAILED } : { kind: "out" });
+    setPresence(
+      reason === "failed"
+        ? { kind: "failed", message: CONNECT_FAILED }
+        : reason === "moved"
+          ? { kind: "failed", message: MOVED_TAB }
+          : { kind: "out" },
+    );
   }
 
   /** Ends the call; resolves with whether it ended. */

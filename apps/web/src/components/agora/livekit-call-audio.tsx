@@ -118,7 +118,8 @@ function Session({
  */
 export default function LiveKitCallAudio({ url, token, onGone, children }: CallAudioProps) {
   const [problem, setProblem] = useState<MicrophoneProblem>(null);
-  // A failure to connect also disconnects: the person is told it failed, not that the call let them go.
+  // Set once a terminal outcome was told. A connect error also disconnects, and the person is told it failed, not
+  // that the call let them go. A tab replaced by another one is terminal too: a later disconnect must not overwrite it.
   const failed = useRef(false);
   return (
     <LiveKitRoom
@@ -137,6 +138,13 @@ export default function LiveKitCallAudio({ url, token, onGone, children }: CallA
       onDisconnected={(reason) => {
         // The person's own Leave unmounts this; nothing to tell.
         if (failed.current || reason === DisconnectReason.CLIENT_INITIATED) return;
+        // The server drops the older tab when the same person joins again. That is not a network drop: reconnecting
+        // would take the call back from the tab that just joined, and the person is told where it went.
+        if (reason === DisconnectReason.DUPLICATE_IDENTITY) {
+          failed.current = true;
+          onGone("moved");
+          return;
+        }
         onGone("left");
       }}
     >
