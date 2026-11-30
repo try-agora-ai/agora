@@ -27,8 +27,6 @@ const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
 const cal = { subject: "google-cal", email: "cal@acme.test", name: "Cal" };
 const bob = { subject: "google-bob", email: "bob@globex.test", name: "Bob" };
-const dan = { subject: "google-dan", email: "dan@initech.test", name: "Dan" };
-const eve = { subject: "google-eve", email: "eve@initech.test", name: "Eve" };
 const TOKEN = "lin_api_dedicated-account";
 const ISSUE = { title: "Checkout fails on Safari", team: "ENG" };
 
@@ -336,21 +334,12 @@ it("a refresh changing the operation waits for the action a rule approved to mov
   expect(linear.calls.filter((call) => call.operation === "create_issue")).toHaveLength(1);
 });
 
-// fails if: the migration's backfill binds an approval or a rule given before an operation left and came back to the
-// row that came back, an authorization of another revision (#1407)
-it("the backfill of 0119 binds a rule to the operation only when its row already existed when the rule was given", async () => {
-  const clock = movableClock("2026-03-01T08:00:00.000Z");
-  const { deps, linear } = await withLinear(clock);
+// fails if: an "Always allow" from before migration 0119 still approves after it, though nothing tells which revision
+// of the operation it was given for (#1407, decision of the orchestrator)
+it("after the backfill of 0119 an Always allow from before it no longer approves, and the next request waits", async () => {
+  const { deps, linear } = await withLinear();
   const room = await roomWithLinear(deps, linear);
   await alwaysAllowed(deps, room);
-  clock.advance(DAY);
-  linear.removeOperation("create_issue");
-  await refresh(deps);
-  clock.advance(DAY);
-  linear.restoreOperation("create_issue");
-  await refresh(deps);
-  const kept = await roomWithLinear(deps, linear, { owner: dan, member: eve });
-  await alwaysAllowed(deps, kept);
   // Back to before 0119: no revisions anywhere, as the rows were when the migration ran.
   await deps.db.$client.query("update tool_operation set revision_id = null");
   await deps.db.$client.query("update approval set operation_revision_id = null");
@@ -360,15 +349,32 @@ it("the backfill of 0119 binds a rule to the operation only when its row already
     await deps.db.$client.query(statement);
   }
 
-  const { rows } = await deps.db.$client.query<{ workspace_id: string; operation_revision_id: string | null }>(
-    "select workspace_id, operation_revision_id from approval_rule",
-  );
-  const byWorkspace = new Map(rows.map((row) => [row.workspace_id, row.operation_revision_id]));
-  expect(rows).toHaveLength(2);
-  expect(byWorkspace.get(room.owner.workspaceId)).toBeNull();
-  expect(byWorkspace.get(kept.owner.workspaceId)).not.toBeNull();
   expect(await listApprovalRules(deps, room.owner, {})).toEqual([]);
-  expect(await listApprovalRules(deps, kept.owner, {})).toHaveLength(1);
+  const triggerSeq = await askAgain(deps, room.owner, room.roomId, room.agentId);
+  const second = await askApproval(deps, room.owner, { ...room, triggerSeq, args: ISSUE });
+  expect((await findApproval(deps.db, room.owner, second.approvalId))?.status).toBe("pending");
+});
+
+// fails if: the backfill of 0119 binds an approval asked before an operation left and came back to the row that came
+// back, so an "Always allow" given with it later would hold for another revision (#1407)
+it("the backfill of 0119 binds an approval to the operation only when its row already existed at the request", async () => {
+  const clock = movableClock("2026-03-01T08:00:00.000Z");
+  const { deps, linear } = await withLinear(clock);
+  const room = await roomWithLinear(deps, linear);
+  const asked = await askApproval(deps, room.owner, { ...room, triggerSeq: room.requestSeq, args: ISSUE });
+  linear.removeOperation("create_issue");
+  await refresh(deps);
+  clock.advance(1_000);
+  linear.restoreOperation("create_issue");
+  await refresh(deps);
+  await deps.db.$client.query("update tool_operation set revision_id = null");
+  await deps.db.$client.query("update approval set operation_revision_id = null");
+  const sql = await readFile(new URL("../../../migrations/0119_tool_operation_refresh.sql", import.meta.url), "utf8");
+  for (const statement of sql.split("--> statement-breakpoint").filter((each) => /^\s*(--.*\n)*\s*UPDATE/.test(each))) {
+    await deps.db.$client.query(statement);
+  }
+
+  expect((await findApproval(deps.db, room.owner, asked.approvalId))?.operationRevisionId).toBeNull();
 });
 
 // fails if: a request a rule approved before the operation changed still runs once the refresh changed it (#1407)
