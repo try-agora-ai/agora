@@ -5,9 +5,11 @@ import type { Mailer } from "../../ports/mailer.ts";
 import { directSignInOf, makeTestDeps } from "../../testing/deps.ts";
 import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testing/fake-linear-mcp-server.ts";
 import { joinRoom } from "../../testing/join-room.ts";
+import { lockWaiters } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { ATLAS, mentionOf } from "../../testing/runs.ts";
 import { linearTool, toolServerFor } from "../../testing/tools.ts";
+import { testWorker } from "../../testing/worker.ts";
 import { createAgent } from "../agents/index.ts";
 import { setWorkspacePlan } from "../billing/index.ts";
 import { removeMember } from "../identity/index.ts";
@@ -67,7 +69,9 @@ async function atlasIn(deps: TestDeps, owner: AuthContext) {
   if (!agent.ok) throw new Error(agent.error.code);
   const added = await addRoomAgent(deps, owner, { roomId: room.id, eventId: randomUUID(), agentId: agent.value.id });
   if (!added.ok) throw new Error(added.error.code);
-  const ask = async (asker: AuthContext, { routine = false, failFirst = false } = {}) => {
+  /** `answerAt` runs once the Run works, before its answer: the test moves the clock to when it is answered. */
+  type AskOptions = { routine?: boolean; failFirst?: boolean; answerAt?: () => void };
+  const ask = async (asker: AuthContext, { routine = false, failFirst = false, answerAt }: AskOptions = {}) => {
     const text = "@Atlas sum it up";
     const message = await postMessage(deps, asker, {
       roomId: room.id,
@@ -93,6 +97,7 @@ async function atlasIn(deps: TestDeps, owner: AuthContext) {
     }
     const working = await changeRunState(deps, asker, { runId, status: "working" });
     if (!working.ok) throw new Error(working.error.code);
+    answerAt?.();
     const posted = await postRunReply(deps, asker, { runId, text: "Done." });
     if (!posted.ok) throw new Error(posted.error.code);
   };
@@ -470,6 +475,68 @@ it("an Owner removed while another Owner's email is sending gets no email", asyn
   };
 
   await sweepOnboarding({ ...deps, mailer: removingMailer });
+
+  expect(sent(deps)).toEqual([["ada@acme.test", "welcome"]]);
+});
+
+// fails if: the source is read only as it is when "activated" is decided, so a Tool usable within the 7 days stops
+// counting when the fifth Run, asked on the seventh day, is answered in the day after them
+it("a Tool usable within the 7 days still activates when the fifth Run asked in them is answered on the eighth day", async () => {
+  linear = await startFakeLinearMcpServer(TOKEN);
+  const { deps, moveTo } = movableDeps({ toolServer: toolServerFor(linear) });
+  const acme = await ownerOf(deps, ada, "Acme");
+  await linearTool(deps, acme, linear, { token: TOKEN, read: ["list_issues"] });
+  const ask = await atlasIn(deps, acme);
+  for (const at of [HOUR, 2 * HOUR, 3 * HOUR, DAY + HOUR]) {
+    moveTo(after(at));
+    await ask(acme);
+  }
+  moveTo(after(7 * DAY - HOUR));
+  const seventhDay = await sweepOnboarding(deps);
+
+  await ask(acme, { answerAt: () => moveTo(after(7 * DAY + HOUR)) });
+  const eighthDay = await sweepOnboarding(deps);
+
+  expect([seventhDay.activated, eighthDay.activated]).toEqual([0, 1]);
+});
+
+// fails if: the Owner is checked and the email claimed in two steps, so a removal committed between them still lets the
+// email go to someone no longer in the workspace
+it("an Owner whose removal is committing while their email is claimed gets no email", async () => {
+  const { deps } = movableDeps();
+  const acme = await ownerOf(deps, ada, "Acme");
+  const cidOwner = await personIn(deps, acme.workspaceId, cid, "owner");
+  const removal = await testWorker().db.$client.connect();
+  let swept = false;
+  let committed: Promise<void> | undefined;
+  // Once Ada's email is claimed, a removal of Cid starts as `removeMember` makes it (the workspace row first, ADR-0026,
+  // then the member's) and commits once Cid's claim waits on it, or once the sweep ended without waiting.
+  const removingMailer = {
+    send: async (email: Parameters<typeof deps.mailer.send>[0]) => {
+      if (email.to === "ada@acme.test" && committed === undefined) {
+        await removal.query("begin");
+        await removal.query("select id from workspace where id = $1 for no key update", [acme.workspaceId]);
+        await removal.query(
+          "update workspace_member set status = 'removed', removed_at = now() where workspace_id = $1 and user_id = $2",
+          [acme.workspaceId, cidOwner.auth.userId],
+        );
+        committed = (async () => {
+          await expect
+            .poll(async () => swept || (await lockWaiters()) >= 1, { timeout: 5_000, interval: 10 })
+            .toBe(true);
+          await removal.query("commit");
+        })();
+      }
+      return deps.mailer.send(email);
+    },
+  };
+  try {
+    await sweepOnboarding({ ...deps, mailer: removingMailer });
+    swept = true;
+    await committed;
+  } finally {
+    removal.release();
+  }
 
   expect(sent(deps)).toEqual([["ada@acme.test", "welcome"]]);
 });

@@ -1,5 +1,5 @@
 {
-  "id": "867b701c-0199-40b6-964a-1fa6524f2b4f",
+  "id": "ae29b100-ee65-449e-955d-4a58823b76b2",
   "prevId": "44b039d0-74ec-49d3-84b3-9daaea3f3cd5",
   "version": "7",
   "dialect": "postgresql",
@@ -8934,6 +8934,12 @@
         },
         "first_value_at": {
           "name": "first_value_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source_seen_at": {
+          "name": "source_seen_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
