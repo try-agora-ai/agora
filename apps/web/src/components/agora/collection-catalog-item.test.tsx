@@ -99,3 +99,24 @@ it("names the people maintaining a Collection in its list row", () => {
     "Our product knowledge Open to everyone · Maintained by Bruno Costa, Gabriela Melo Sources: 0 items Access: Open to everyone Used by: Not used yet",
   );
 });
+
+// fails if: the Company does not read as the whole company's, or a restricted row does not say for whom (#1409)
+it.each([
+  [{ audience: "open", isCompany: true, peopleWithAccess: 0 }, "Whole company", "Whole company"],
+  [{ audience: "restricted", peopleWithAccess: 4 }, "Restricted", "Restricted · 4 people"],
+  [{ audience: "restricted", peopleWithAccess: 1 }, "Restricted", "Restricted · 1 person"],
+  [{ audience: "restricted", peopleWithAccess: null }, "Restricted", "Restricted"],
+] as const)("tells who reads %o", (change, metadata, access) => {
+  render(
+    <CollectionCatalogItem
+      collection={{ ...docs, ...change, description: "Our product knowledge" }}
+      dataSources={null}
+      onOpen={() => undefined}
+      onEdit={() => undefined}
+      onRemove={() => undefined}
+    />,
+  );
+  expect(screen.getByRole("button", { name: "Docs" })).toHaveAccessibleDescription(
+    `Our product knowledge ${metadata} Sources: 0 items Access: ${access} Used by: Not used yet`,
+  );
+});

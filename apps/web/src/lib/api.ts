@@ -1533,7 +1533,14 @@ type ItemBody = { dataSourceId: string; nodeId?: string };
 
 export const createCollection = (
   client: ApiClient,
-  body: { name: string; items: ItemBody[]; audience?: "open" | "restricted"; description?: string },
+  body: {
+    name: string;
+    items: ItemBody[];
+    audience?: "open" | "restricted";
+    description?: string;
+    /** #1409: groups that read a restricted one from its creation. */
+    groupIds?: string[];
+  },
 ) => collectionChange(() => client.collections.$post({ json: body }), answer([201], CollectionResponse));
 
 export const renameCollection = (client: ApiClient, collectionId: string, name: string, description?: string) =>

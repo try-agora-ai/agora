@@ -108,6 +108,17 @@ it("a version Agora saved when the model was retired says so in Last edited by",
   expect(within(info).queryByText("A former member")).toBeNull();
 });
 
+// fails if: the version Agora saved to give the agent the Company (#1409) reads as a retired model's
+it("a version Agora saved to give the agent the Company says so in Last edited by", async () => {
+  renderPage({
+    [`/api/agents/${ID}`]: { status: 200, body: { ...ATLAS, editedBy: null, editReason: "company_collection" } },
+  });
+
+  const info = await screen.findByRole("tabpanel", { name: "Info" });
+
+  expect(within(info).getByText("Agora, when every agent was given the Company")).toBeVisible();
+});
+
 // fails if: Used by does not name the Rooms the person sees, names none it should count, counts wrong, or a Room does
 // not open
 it("Used by names the Rooms the person sees, counts the others, and opens a Room", async () => {

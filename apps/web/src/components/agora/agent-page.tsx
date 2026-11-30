@@ -32,9 +32,16 @@ type Props = {
 
 const nameOf = (author: AgentResponse["createdBy"]) => author.name ?? "A former member";
 
-/** #1309: who saved the current version; Agora itself, when it moved the agent off a retired model. */
+/**
+ * #1309: who saved the current version; Agora itself, when it moved the agent off a retired model or, #1409, gave it
+ * the Company.
+ */
 const editorOf = (agent: AgentResponse) =>
-  agent.editedBy === null ? "Agora, when the agent's model was retired" : nameOf(agent.editedBy);
+  agent.editedBy !== null
+    ? nameOf(agent.editedBy)
+    : agent.editReason === "company_collection"
+      ? "Agora, when every agent was given the Company"
+      : "Agora, when the agent's model was retired";
 
 const collectionsText = (count: number) => (count === 1 ? "1 Collection" : `${count} Collections`);
 

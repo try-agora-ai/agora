@@ -15,8 +15,15 @@ export const collectionRemovable = (
 export const collectionRole = (value: string): "reader" | "maintainer" =>
   value === "maintainer" ? "maintainer" : "reader";
 
-export const collectionAudience = (audience: Audience): string | null =>
-  audience === undefined ? null : audience === "open" ? "Open to everyone" : "Restricted";
+/** #1409: the Company reads as the whole company's, every other open Collection as open to everyone. */
+export const collectionAudience = (audience: Audience, isCompany?: boolean): string | null =>
+  isCompany === true
+    ? "Whole company"
+    : audience === undefined
+      ? null
+      : audience === "open"
+        ? "Open to everyone"
+        : "Restricted";
 
 /**
  * #944: the sections of Library's Collections, open ones first, each in the order the API gives; one without a
@@ -64,8 +71,8 @@ export function revokePresentation(collection: Knowledge, person: { name: string
   };
 }
 
-export function collectionMetadata(collection: Pick<CollectionResponse, "audience" | "maintainers">) {
-  return [collectionAudience(collection.audience), collectionMaintainers(collection.maintainers)]
+export function collectionMetadata(collection: Pick<CollectionResponse, "audience" | "maintainers" | "isCompany">) {
+  return [collectionAudience(collection.audience, collection.isCompany), collectionMaintainers(collection.maintainers)]
     .filter((value) => value !== null)
     .join(" · ");
 }
