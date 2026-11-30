@@ -98,7 +98,7 @@ async function checkRequester(kind: "operation" | "search", mode: "active" | "re
   const runtime = new FakeAgentRuntime().willCallTools(
     [
       {
-        tool: kind === "operation" ? "tracker__search" : "search_library",
+        tool: kind === "operation" ? "tracker_shared__search" : "search_library",
         args: { query: RESULT },
         before: async () => {
           offered.resolve();
@@ -127,7 +127,7 @@ async function checkRequester(kind: "operation" | "search", mode: "active" | "re
   );
   try {
     await offered.promise;
-    expect(runtime.toolsOffered).toEqual([["search_library", "tracker__search", "wait_for_run"]]);
+    expect(runtime.toolsOffered).toEqual([["search_library", "tracker_shared__search", "wait_for_run"]]);
     if (mode === "removed" || mode === "owner") {
       expect(
         (await removeRoomMember(deps, owner, { roomId, userId: requester.userId, eventId: randomUUID() })).ok,

@@ -192,7 +192,7 @@ it("approving runs the operation once, with the request's arguments, and the age
   const { deps, linear } = await withLinear();
   const { request, owner, member } = await queuedRun(deps, linear);
   const runtime = new FakeAgentRuntime()
-    .willAskApproval("linear__create_issue", ISSUE)
+    .willAskApproval("linear_acme__create_issue", ISSUE)
     .willResume((result) => (result.includes('"ENG-2"') ? "Filed ENG-2." : "It was not filed."));
   const worker = await runWorkerFor(env, runtime, { deps });
 
@@ -216,6 +216,27 @@ it("approving runs the operation once, with the request's arguments, and the age
   expect(approvalTrail(events)).toEqual(["approval.requested", "approval.approved", "action.finished executed"]);
 });
 
+// fails if: the run's workflow, its history or the approval drops the deferred tools a paused reply loaded, so the
+// reply that goes on cannot declare them again (#1403, ADR-0167)
+it("the reply that goes on after an approval gets the paused transcript with the tools it had loaded", async () => {
+  const { deps, linear } = await withLinear();
+  const { request, owner, member } = await queuedRun(deps, linear);
+  const runtime = new FakeAgentRuntime()
+    .willAskApproval("linear_acme__create_issue", ISSUE, { loaded: ["linear_acme__get_issue"] })
+    .willResume(() => "Filed ENG-2.");
+  const worker = await runWorkerFor(env, runtime, { deps });
+
+  const end = await worker.runUntil(async () => {
+    await launcher.launch(request);
+    const asked = await requested(deps, owner, request.roomId);
+    expect((await decide(deps, member, asked, request.roomId, "approve")).ok).toBe(true);
+    return ended(request);
+  });
+
+  expect(end).toEqual({ outcome: "posted" });
+  expect(runtime.resumedFrom.map((transcript) => transcript.loaded)).toEqual([["linear_acme__get_issue"]]);
+});
+
 const DECLINED_WITHOUT_REASON =
   "Bea declined this action: it was not done. They gave no reason: do not ask for this action again in this reply. Say that it was not done.";
 
@@ -225,7 +246,7 @@ it("declining tells the agent who declined, nothing reaches the server, and the 
   const { deps, linear } = await withLinear();
   const { request, owner, member } = await queuedRun(deps, linear);
   const runtime = new FakeAgentRuntime()
-    .willAskApproval("linear__create_issue", ISSUE)
+    .willAskApproval("linear_acme__create_issue", ISSUE)
     .willResume((result) => `Not filed: ${result}`);
   const worker = await runWorkerFor(env, runtime, { deps });
 
@@ -260,12 +281,12 @@ it("declining with a reason forces the next step: a model that only reports asks
   deps.oauth.restore();
   const corrected = { ...ISSUE, team: "OPS" };
   const openai = new FakeOpenAiResponses().willAnswer(
-    { kind: "tool_call", name: "linear__create_issue", args: ISSUE, usage: { input: 1, output: 1 } },
+    { kind: "tool_call", name: "linear_acme__create_issue", args: ISSUE, usage: { input: 1, output: 1 } },
     // A model that, left free, only reports the decline.
     {
       kind: "reports_unless_forced",
       text: "Bea declined, so I did not file it.",
-      forced: { name: "linear__create_issue", args: corrected },
+      forced: { name: "linear_acme__create_issue", args: corrected },
       usage: { input: 1, output: 1 },
     },
     { kind: "reply", text: "Filed ENG-2 for OPS.", usage: { input: 1, output: 1 } },
@@ -289,7 +310,11 @@ it("declining with a reason forces the next step: a model that only reports asks
 
     expect(end).toEqual({ outcome: "posted" });
     // The first call that goes on names the declined Tool: the provider lets the model call only it (ADR-0136).
-    expect(toolChoices(openai)).toEqual([undefined, { type: "function", name: "linear__create_issue" }, undefined]);
+    expect(toolChoices(openai)).toEqual([
+      undefined,
+      { type: "function", name: "linear_acme__create_issue" },
+      undefined,
+    ]);
     // The model reads the reason as the person's words (ADR-0119).
     expect(JSON.stringify(openai.requests[1]?.body)).toContain(
       "Their reason, in their words: <decline_reason>Use the team OPS instead of ENG</decline_reason>",
@@ -317,12 +342,12 @@ it("declining with a reason forces the same Tool first: a model that prefers say
   deps.oauth.restore();
   const corrected = { ...ISSUE, team: "OPS" };
   const openai = new FakeOpenAiResponses().willAnswer(
-    { kind: "tool_call", name: "linear__create_issue", args: ISSUE, usage: { input: 1, output: 1 } },
+    { kind: "tool_call", name: "linear_acme__create_issue", args: ISSUE, usage: { input: 1, output: 1 } },
     // What GPT-6 Luna did in the staging: given the choice, it only restates the decline.
     {
       kind: "prefers_cannot_follow",
       text: "Bea declined, so I did not file it.",
-      forced: { name: "linear__create_issue", args: corrected },
+      forced: { name: "linear_acme__create_issue", args: corrected },
       why: { blocker: "You declined it.", reply: "You declined, so I will not ask again." },
       usage: { input: 1, output: 1 },
     },
@@ -345,7 +370,11 @@ it("declining with a reason forces the same Tool first: a model that prefers say
     });
 
     expect(end).toEqual({ outcome: "posted" });
-    expect(toolChoices(openai)).toEqual([undefined, { type: "function", name: "linear__create_issue" }, undefined]);
+    expect(toolChoices(openai)).toEqual([
+      undefined,
+      { type: "function", name: "linear_acme__create_issue" },
+      undefined,
+    ]);
     expect(linear.calls).toEqual([{ operation: "create_issue", args: corrected }]);
     const events = await eventsOf(deps, owner, request.roomId);
     expect(agentReplies(events)).toEqual(["Filed ENG-2 for OPS."]);
@@ -367,11 +396,11 @@ it("declining without a reason forces nothing: the model's report is the reply a
   const { request, owner, member } = await queuedRun(deps, linear, { model: PI_MODEL });
   deps.oauth.restore();
   const openai = new FakeOpenAiResponses().willAnswer(
-    { kind: "tool_call", name: "linear__create_issue", args: ISSUE, usage: { input: 1, output: 1 } },
+    { kind: "tool_call", name: "linear_acme__create_issue", args: ISSUE, usage: { input: 1, output: 1 } },
     {
       kind: "reports_unless_forced",
       text: "Bea declined, so I did not file it.",
-      forced: { name: "linear__create_issue", args: { ...ISSUE, team: "OPS" } },
+      forced: { name: "linear_acme__create_issue", args: { ...ISSUE, team: "OPS" } },
       usage: { input: 1, output: 1 },
     },
   );
@@ -403,7 +432,7 @@ it("with a short time, the request expires, the agent goes on without the action
   const { deps, linear } = await withLinear();
   const { request, owner, member } = await queuedRun(deps, linear);
   const runtime = new FakeAgentRuntime()
-    .willAskApproval("linear__create_issue", ISSUE)
+    .willAskApproval("linear_acme__create_issue", ISSUE)
     .willResume((result) => `Not filed: ${result}`);
   const worker = await runWorkerFor(env, runtime, { deps, settings: { approvalTtlMs: 1_500 } });
 
@@ -431,7 +460,7 @@ it("a change of the Room's permissions before the request redoes the generation 
   const { deps, linear } = await withLinear();
   const { request, owner, unlink } = await queuedRun(deps, linear);
   const runtime = new FakeAgentRuntime()
-    .willAskApproval("linear__create_issue", ISSUE, { after: unlink })
+    .willAskApproval("linear_acme__create_issue", ISSUE, { after: unlink })
     .willReply("I can no longer file issues here.");
   const worker = await runWorkerFor(env, runtime, { deps });
 
@@ -454,7 +483,7 @@ it("unlinking the Tool's audience before the execution leaves the action not all
   const { request, owner, member, unlink } = await queuedRun(deps, linear);
   // The Room's permissions moved: the generation starts over from the Room, not from the paused transcript.
   const runtime = new FakeAgentRuntime()
-    .willAskApproval("linear__create_issue", ISSUE)
+    .willAskApproval("linear_acme__create_issue", ISSUE)
     .willReply("The Linear Tool is no longer available here.");
   const worker = await runWorkerFor(env, runtime, { deps });
 
@@ -488,8 +517,8 @@ it("a request the gate refused opens no wait: the next one gets its place back a
     await roomAgentsKnow(deps, owner, request.roomId, design.value.id);
   };
   const runtime = new FakeAgentRuntime()
-    .willAskApproval("linear__create_issue", ISSUE, { after: linkAnother })
-    .willAskApproval("linear__create_issue", ISSUE)
+    .willAskApproval("linear_acme__create_issue", ISSUE, { after: linkAnother })
+    .willAskApproval("linear_acme__create_issue", ISSUE)
     .willResume(() => "Filed it.");
   const worker = await runWorkerFor(env, runtime, { deps });
 
@@ -518,7 +547,7 @@ it("while the run waits, another request to the same agent in the Room starts an
   const { deps, linear } = await withLinear();
   const { request, owner, member } = await queuedRun(deps, linear);
   const runtime = new FakeAgentRuntime()
-    .willAskApproval("linear__create_issue", ISSUE)
+    .willAskApproval("linear_acme__create_issue", ISSUE)
     .willReply("Friday.")
     .willResume(() => "Filed it.");
   const worker = await runWorkerFor(env, runtime, { deps });
@@ -556,7 +585,9 @@ it("while the run waits, another request to the same agent in the Room starts an
 it("waiting for the decision longer than the run's total time does not end it in timeout", async () => {
   const { deps, linear } = await withLinear();
   const { request, owner, member } = await queuedRun(deps, linear);
-  const runtime = new FakeAgentRuntime().willAskApproval("linear__create_issue", ISSUE).willResume(() => "Filed it.");
+  const runtime = new FakeAgentRuntime()
+    .willAskApproval("linear_acme__create_issue", ISSUE)
+    .willResume(() => "Filed it.");
   const worker = await runWorkerFor(env, runtime, { deps, settings: { maxDurationMs: 3_000 } });
 
   const end = await worker.runUntil(async () => {
@@ -603,7 +634,7 @@ it("killing the worker during the execution leaves the action interrupted, and t
   const { request, owner, member } = await queuedRun(deps, linear);
   const settings = { ...defaultSettings(), heartbeatIntervalMs: 300, heartbeatTimeoutMs: 2_000 };
   const runtime = new FakeAgentRuntime()
-    .willAskApproval("linear__create_issue", ISSUE)
+    .willAskApproval("linear_acme__create_issue", ISSUE)
     .willResume((result) => `Interrupted: ${result}`);
   const first = await runWorkerFor(env, runtime, { deps, settings });
   const asked = await first.runUntil(async () => {

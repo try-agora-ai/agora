@@ -61,7 +61,7 @@ async function answeredWithTools(deps: TestDeps, server: FakeLinearMcpServer, au
   const runtime = new FakeAgentRuntime().willCallTools(
     [
       { tool: "search_library", args: { query: "when do we ship" } },
-      { tool: "linear__list_issues", args: { team: "ENG" } },
+      { tool: "linear_acme__list_issues", args: { team: "ENG" } },
     ],
     () => "Friday, and ENG-1 is open.",
   );
@@ -151,7 +151,11 @@ it("a call whose record fails still gives the model the Tool's result, and only 
     create trigger refuse_tool_call before insert on run_tool_call for each row execute function refuse_tool_call();
   `);
   try {
-    const runtime = new FakeAgentRuntime().willCallTool("linear__list_issues", { team: "ENG" }, (output) => output);
+    const runtime = new FakeAgentRuntime().willCallTool(
+      "linear_acme__list_issues",
+      { team: "ENG" },
+      (output) => output,
+    );
     const generated = await generateRunReply({ ...deps, agentRuntime: runtime }, owner, {
       runId: run.runId,
       contextTokens: 1000,

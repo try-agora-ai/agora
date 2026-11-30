@@ -14,7 +14,7 @@ import type { RunToolsInput } from "./tool-gateway.ts";
 // #250: `search_library`, the tool of a run that reaches the index only through the Room's Collections (D15 of epic #2;
 // Retrieval Tools, in the model). The Tool Gateway (`runTools`) offers it in a Room with a Collection.
 
-export const SEARCH_LIBRARY = "search_library";
+const SEARCH_LIBRARY = "search_library";
 
 /**
  * #319: a period back from now, as Dust's `relativeTimeFrame`: a whole number and a unit, hours, days, weeks, months
