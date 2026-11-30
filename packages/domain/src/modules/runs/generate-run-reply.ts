@@ -263,7 +263,7 @@ async function generate(
     },
   };
   // #1411 (ADR-0171): a welcome, set off by someone entering the Room, acts on nothing: no tool, no reaction.
-  const welcome = (await findRunWelcome(deps.db, auth, run.retryOf ?? run.id)) !== undefined;
+  const welcome = (await findRunWelcome(deps.db, auth, run)) !== undefined;
   const offered = async (input: RunToolsInput): Promise<Awaited<ReturnType<typeof runTools>>> =>
     welcome ? { tools: [], instructions: null } : runTools(deps, auth, input);
   let { tools, instructions } = await offered(toolInput);

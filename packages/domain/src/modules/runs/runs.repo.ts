@@ -905,18 +905,30 @@ export async function isWelcomed(db: Db | Tx, auth: WorkspaceScope, roomId: stri
   return row !== undefined;
 }
 
+/** #1411 (ADR-0171): the run a welcome mark was written with; a "Try again" of it shares its Room, trigger and agent. */
+const welcomed = alias(run, "welcomed");
+
 /**
- * #1411 (ADR-0171): the welcome `runId` is, who it greets and the first task it suggests; none for any other run. A
- * "Try again" of a welcome passes the run it repeats.
+ * #1411 (ADR-0171): the welcome `run` is, who it greets and the first task it suggests; none for any other run. A
+ * "Try again", and a "Try again" of that, answers the same entry with the same agent (`retryRun`), so the whole chain
+ * is found by the Room, the trigger and the agent of the run the mark was written with.
  */
 export async function findRunWelcome(
   db: Db | Tx,
   auth: WorkspaceScope,
-  runId: string,
+  of: { roomId: string; triggerSeq: number; agentId: string },
 ): Promise<{ userId: string; firstTask: string | null } | undefined> {
   const [row] = await db
     .select({ userId: runWelcome.userId, firstTask: runWelcome.firstTask })
     .from(runWelcome)
-    .where(and(inWorkspace(runWelcome.workspaceId, auth), eq(runWelcome.runId, runId)));
+    .innerJoin(welcomed, and(eq(welcomed.workspaceId, runWelcome.workspaceId), eq(welcomed.id, runWelcome.runId)))
+    .where(
+      and(
+        inWorkspace(runWelcome.workspaceId, auth),
+        eq(runWelcome.roomId, of.roomId),
+        eq(welcomed.triggerSeq, of.triggerSeq),
+        eq(welcomed.agentId, of.agentId),
+      ),
+    );
   return row;
 }

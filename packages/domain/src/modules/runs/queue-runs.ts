@@ -6,7 +6,7 @@ import { uuidv7 } from "../../platform/ids.ts";
 import type { Logger } from "../../platform/logger.ts";
 import { err, ok } from "../../platform/result.ts";
 import { findAgentRecord } from "../agents/index.ts";
-import { holdCreditsForWelcomeIn, type RunRefusal } from "../billing/index.ts";
+import { admitRunIn, type RunRefusal } from "../billing/index.ts";
 import { canAgentAnswer, canPostMessage, type RoomKind } from "../policy/index.ts";
 import {
   announceRoomEvent,
@@ -92,7 +92,7 @@ export function queuedRun(
       // Stryker disable next-line ObjectLiteral: queueRuns and queueRunsIn only compare the code to event_id_conflict and answer [] for any other refusal, so err({}) writes and returns the same.
       if (access.value.archived) return err({ code: "room_archived" as const });
       if (input.chatTurn !== undefined) return admitChatTurn(tx, auth, input, agentId, input.chatTurn);
-      if (input.welcome !== undefined) return admitWelcome(tx, deps, auth, input, agentId);
+      if (input.welcome !== undefined) return admitWelcome(tx, deps, auth, input, { runId, agentId });
       return ok(undefined);
     },
     change: async (tx: Tx) => {
@@ -100,6 +100,9 @@ export function queuedRun(
       // appendEvent runs change only after authorize succeeds, under the same Room lock.
       // ADR-0169: in a personal conversation, only the agent it was opened with is "in the Room".
       const inRoom = kind !== "personal" || conversationAgentId === agentId;
+      // #1411: a welcome's lead was found in the Room under this lock, and its credits are already reserved.
+      if (input.welcome !== undefined && (!agent || !canAgentAnswer(auth, { kind, origin: agent.origin, inRoom })))
+        throw new Error("The lead agent of a welcome cannot answer in its Room");
       if (!agent || !canAgentAnswer(auth, { kind, origin: agent.origin, inRoom }))
         // Stryker disable next-line ObjectLiteral: queueRuns and queueRunsIn only compare the code to event_id_conflict and answer [] for any other refusal, so err({}) writes and returns the same.
         return err({ code: "agent_not_found" as const });
@@ -128,7 +131,9 @@ export function queuedRun(
       return ok(undefined);
     },
     // ADR-0151: admitted with its reservation of credits, or refused, after its queued event and under the same lock.
+    // #1411 (ADR-0171): a welcome was admitted, and its credits reserved, in `authorize`, before anything was written.
     after: async (tx: Tx) => {
+      if (input.welcome !== undefined) return;
       admission.refused = await admitQueuedRunIn(tx, deps, auth, {
         runId,
         roomId: input.roomId,
@@ -158,13 +163,17 @@ async function admitChatTurn(
   return queued >= maxQueued ? err({ code: "agent_queue_full" as const }) : ok(undefined);
 }
 
-/** #1411 (ADR-0171): under the Room's lock, whether the welcome of the requester by `agentId` may still be written. */
+/**
+ * #1411 (ADR-0171): under the Room's lock, whether the welcome of the requester by `agentId` may still be written, and
+ * its admission (ADR-0151): the credits reserved under the run's id, or the refusal, before the run, its event or the
+ * mark exist, so a refusal (a held plan, the agent's cap, too few credits) writes nothing at all, not even a line.
+ */
 async function admitWelcome(
   tx: Tx,
   deps: Pick<Deps, "clock" | "logger" | "billing">,
   auth: AuthContext,
   input: QueueInput,
-  agentId: string,
+  { runId, agentId }: { runId: string; agentId: string },
 ) {
   const facts = await findRoomWelcomeFacts(tx, auth, input.roomId);
   if ((facts?.teamTemplate ?? null) === null) return err<WelcomeRefusal>({ code: "not_a_team_room" });
@@ -172,8 +181,7 @@ async function admitWelcome(
   if (facts.leadAgentId !== agentId || !(await listRoomAgentIds(tx, auth, input.roomId)).includes(agentId))
     return err<WelcomeRefusal>({ code: "no_lead" });
   if (await isWelcomed(tx, auth, input.roomId, auth.userId)) return err<WelcomeRefusal>({ code: "already_welcomed" });
-  // ADR-0151: decided as the admission in `after` will decide it, so a refused welcome writes no line in the Room.
-  if ((await holdCreditsForWelcomeIn(tx, deps, auth, { agentId })) !== null)
+  if ((await admitRunIn(tx, deps, auth, { runId, agentId })) !== null)
     return err<WelcomeRefusal>({ code: "no_credits" });
   return ok(undefined);
 }

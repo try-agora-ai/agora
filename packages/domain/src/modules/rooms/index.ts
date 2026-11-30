@@ -131,6 +131,7 @@ export {
   findEventBySeq,
   findEventSeqs,
   findEventsBySeqs,
+  findLastAgentEntrySeq,
   findLastAgentMessageText,
   findLastAgentSuspension,
   findLastPersonMessageSeqAfter,

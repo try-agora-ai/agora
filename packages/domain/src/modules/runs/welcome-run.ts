@@ -1,8 +1,10 @@
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
+import type { Tx } from "../../platform/db/tx.ts";
 import { errorFields } from "../../platform/logger.ts";
-import { findActiveRole } from "../identity/index.ts";
+import { err } from "../../platform/result.ts";
+import { findActiveRole, holdActiveRole } from "../identity/index.ts";
 import { appendEvent, type RoomNotFound } from "../rooms/index.ts";
 import { logRunCreated, queuedRun, type WelcomeRefusal } from "./queue-runs.ts";
 
@@ -30,6 +32,7 @@ export async function queueWelcomeRun(
   // ADR-0151: the credits are decided and reserved at one instant, as for a Routine's message.
   const at = deps.clock.now();
   const pinned = { ...deps, clock: { now: () => at } };
+  let held: Awaited<ReturnType<typeof holdActiveRole>> = null;
   const { event, steps, admission } = queuedRun(
     pinned,
     auth,
@@ -44,12 +47,21 @@ export async function queueWelcomeRun(
   const outcome = await appendEvent<
     | { code: "agent_not_found" | "not_room_admin" | "room_archived" | "called_only" | "agent_queue_full" }
     | WelcomeRefusal
+    | { code: "not_a_member" }
     | RoomNotFound
-  >(pinned, auth, event, steps);
+  >(pinned, auth, event, {
+    ...steps,
+    // ADR-0026: the person's membership of the workspace, held before the Room's lock, so a removal finishes first.
+    before: async (tx: Tx) => {
+      held = await holdActiveRole(tx, auth, input.userId);
+    },
+    authorize: async (tx: Tx) => (held === null ? err({ code: "not_a_member" as const }) : steps.authorize(tx)),
+  });
   if (!outcome.ok) {
     switch (outcome.error.code) {
       case "room_not_found":
       case "not_room_admin":
+      case "not_a_member":
         return "not_a_member";
       case "room_archived":
         return "room_archived";
@@ -73,7 +85,8 @@ export async function queueWelcomeRun(
   if (outcome.value.resent) return "already_welcomed";
   const queued = outcome.value.event;
   if (queued.type !== "run.state_changed") throw new Error("The queued event of a welcome has another type");
-  if (admission.refused !== undefined) throw new Error("A welcome was refused at its admission after its check");
+  // A welcome is admitted, or refused with nothing written, in `authorize` (`admitWelcome`).
+  if (admission.refused !== undefined) throw new Error("A welcome was refused at its admission after it was written");
   const runId = queued.payload.runId;
   logRunCreated(deps.logger, input.roomId, { runId, agentId: input.agentId, created: true, status: "queued" });
   try {

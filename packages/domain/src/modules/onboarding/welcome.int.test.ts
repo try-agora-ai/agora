@@ -1,15 +1,30 @@
 import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
-import { spendCredits } from "../../testing/billing.ts";
+import { heldPlanWithCredits, spendCredits } from "../../testing/billing.ts";
 import { directSignInOf, makeTestDeps } from "../../testing/deps.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
 import { FakeModelProvider } from "../../testing/fakes/model-provider.ts";
-import { personIn } from "../../testing/people.ts";
-import { findCreditBalance } from "../billing/index.ts";
+import { FakePaymentProvider } from "../../testing/fakes/payment-provider.ts";
+import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
+import { findCreditBalance, grantCredits } from "../billing/index.ts";
 import { entryAccess } from "../library/index.ts";
-import { changeRoomWelcome, getRoom, listRoomEvents, postMessage, removeRoomMember } from "../rooms/index.ts";
-import { buildRunContext, changeRunState, generateRunReply, postRunReply } from "../runs/index.ts";
+import {
+  addRoomMember,
+  changeRoomWelcome,
+  getRoom,
+  listRoomEvents,
+  postMessage,
+  removeRoomMember,
+} from "../rooms/index.ts";
+import {
+  buildRunContext,
+  changeRunState,
+  generateRunReply,
+  postMessageAndRequestRuns,
+  postRunReply,
+  retryRun,
+} from "../runs/index.ts";
 import { createTeamFromTemplate } from "./create-team.ts";
 import { createWorkspaceWithOnboarding } from "./onboarding.ts";
 import { sweepOnboarding } from "./onboarding-sweep.ts";
@@ -108,8 +123,7 @@ it("a person entering a team Room is welcomed once: entering again, or applying 
   await createTeamFromTemplate(deps, owner, { templateId: "product" });
 
   expect(welcomed(deps)).toEqual([owner.userId, beaAuth.userId]);
-  // Applying again puts no agent in the Room: no entry, so no welcome is even tried.
-  expect(welcomeLines(deps)).toEqual(["queued", "queued", "already_welcomed"]);
+  expect(welcomeLines(deps)).toEqual(["queued", "queued", "already_welcomed", "already_welcomed"]);
 });
 
 // fails if: an Owner who joins a team Room by "Join Room" is not greeted
@@ -249,4 +263,146 @@ it("an answered welcome is not the workspace's first value", async () => {
   const swept = await sweepOnboarding(deps);
 
   expect(swept.firstValues).toEqual([]);
+});
+
+/** Generates `runId`'s reply as `auth`, with a model that answers `text`. */
+async function generate(deps: TestDeps, auth: AuthContext, runId: string, text = "Welcome!") {
+  return generateRunReply({ ...deps, agentRuntime: new FakeAgentRuntime().willReply(text) }, auth, {
+    runId,
+    contextTokens: 100_000,
+    runWait: { pollMs: 2_000, maxMs: 600_000 },
+    searchTopK: { fallback: 8, byModel: {} },
+    signal: new AbortController().signal,
+    limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 },
+    spent: { steps: 0, activeMs: 0, costMicroUsd: 0 },
+    onSpent: () => undefined,
+    unknownUsageCalls: 0,
+    onProgress: () => undefined,
+  });
+}
+
+/** The welcome `runId` fails, and `auth` clicks "Try again": the run that repeats it. */
+async function failAndRetry(deps: TestDeps, auth: AuthContext, roomId: string, runId: string) {
+  await changeRunState(deps, auth, { runId, status: "working" });
+  await changeRunState(deps, auth, { runId, status: "failed", outcome: "model_unavailable" });
+  const retried = await retryRun(deps, auth, { roomId, runId });
+  if (!retried.ok) throw new Error(retried.error.code);
+  return retried.value.runId;
+}
+
+/** Bea, added to the Product team's Room by Ada, and the run of her welcome. */
+async function beaWelcomed(deps: TestDeps) {
+  const owner = await ownerOf(deps, ada);
+  const team = await productTeam(deps, owner);
+  const { auth: beaAuth } = await personIn(deps, owner.workspaceId, bea, "member");
+  await addMember(deps, owner, team.roomId, beaAuth.userId);
+  const run = deps.runLauncher.launched.at(-1);
+  if (run?.requestedBy !== beaAuth.userId) throw new Error("Bea was not welcomed");
+  return { owner, beaAuth, ...team, runId: run.runId };
+}
+
+// fails if: a welcome already queued still calls the model or posts after the Room's switch went off, or after the
+// person greeted left the Room while an admin's "Try again" asks for it
+it("a queued welcome does not answer once the switch is off, nor once the person greeted left the Room", async () => {
+  const deps = testDeps();
+  const { owner, beaAuth, roomId, runId } = await beaWelcomed(deps);
+  const retried = await failAndRetry(deps, owner, roomId, runId);
+  const removed = await removeRoomMember(deps, owner, { roomId, eventId: randomUUID(), userId: beaAuth.userId });
+  if (!removed.ok) throw new Error(removed.error.code);
+  await changeRunState(deps, owner, { runId: retried, status: "working" });
+
+  const afterLeaving = await generate(deps, owner, retried);
+
+  const { auth: cidAuth } = await personIn(deps, owner.workspaceId, cid, "member");
+  await addMember(deps, owner, roomId, cidAuth.userId);
+  const cidRun = deps.runLauncher.launched.at(-1)?.runId ?? "";
+  await changeRoomWelcome(deps, owner, { roomId, welcomeNewMembers: false });
+  await changeRunState(deps, cidAuth, { runId: cidRun, status: "working" });
+  const afterOff = await generate(deps, cidAuth, cidRun);
+
+  expect(afterLeaving).toEqual({ ok: false, error: { code: "requester_lost_access" } });
+  expect(afterOff).toEqual({ ok: false, error: { code: "agent_not_in_room" } });
+});
+
+// fails if: a "Try again" of a "Try again" of a welcome reads the Room, gets tools, or forgets whom it greets
+it("a welcome tried again twice still greets the same person, with no history and no tools", async () => {
+  const deps = testDeps();
+  const { owner, roomId, runId } = await beaWelcomed(deps);
+  const secret = "The launch date is March 3rd";
+  const message = await postMessage(deps, owner, { roomId, eventId: randomUUID(), text: secret });
+  if (!message.ok) throw new Error(message.error.code);
+
+  const second = await failAndRetry(deps, owner, roomId, await failAndRetry(deps, owner, roomId, runId));
+  const context = await buildRunContext(deps, owner, { runId: second, contextTokens: 100_000 });
+  if (!context.ok) throw new Error(context.error.code);
+
+  expect(context.value.messages).toHaveLength(1);
+  expect(context.value.messages[0]).toContain("Bea Lima");
+  expect([context.value.systemPrompt, ...context.value.messages].join("\n")).not.toContain(secret);
+});
+
+// fails if: a mention of the lead while it welcomes someone is fed into the welcome instead of getting its own run
+it("a mention of the lead while it is welcoming someone gets a run of its own", async () => {
+  const deps = testDeps();
+  const { owner, leadId, roomId, runId } = await beaWelcomed(deps);
+  await changeRunState(deps, owner, { runId, status: "working" });
+  const text = "@PM what should we build next?";
+  const mention = { type: "agent" as const, id: leadId };
+
+  const posted = await postMessageAndRequestRuns(deps, owner, {
+    roomId,
+    eventId: randomUUID(),
+    text,
+    mentions: [mention],
+    mentionSpans: [{ ...mention, start: 0, end: 3 }],
+  });
+
+  expect(posted.ok).toBe(true);
+  expect(deps.runLauncher.launched.at(-1)).toMatchObject({ requestedBy: owner.userId, agentId: leadId });
+  expect(deps.runLauncher.launched.at(-1)?.runId).not.toBe(runId);
+});
+
+// fails if: a workspace whose plan is held gets a welcome run or a refusal line, decided apart from the reservation
+it("with the plan held, nobody is welcomed and the Room shows no line of it", async () => {
+  const deps = testDeps({
+    billing: { enforcement: "on", runReserveMillicredits: RESERVE },
+    payments: new FakePaymentProvider(),
+  });
+  // A workspace on a paid plan: the Trial has no payment to fail.
+  const { auth: owner } = await ownerOfNewWorkspace(deps, ada);
+  await heldPlanWithCredits(deps, owner);
+
+  const { roomId } = await productTeam(deps, owner);
+
+  expect(welcomed(deps)).toEqual([]);
+  expect(await runStates(deps, owner, roomId)).toEqual([]);
+  expect(welcomeLines(deps)).toEqual(["no_credits"]);
+});
+
+// fails if: a welcome lost after the entry committed is never given: the resent entry, or the template applied again
+// once the credits came, still greets nobody
+it("a welcome lost after the entry is given when the entry is resent, or the template applied again", async () => {
+  const deps = testDeps({ billing: { enforcement: "on", runReserveMillicredits: RESERVE } });
+  const owner = await ownerOf(deps, ada);
+  await leaveCredits(deps, owner, 0);
+  const { roomId } = await productTeam(deps, owner);
+  const granted = await grantCredits(deps, owner, {
+    kind: "top_up",
+    amountMillicredits: 2 * RESERVE,
+    expiresAt: null,
+    source: "operator",
+    actor: "operator:test",
+    idempotencyKey: "welcome-credits",
+  });
+  if (!granted.ok) throw new Error(granted.error.code);
+  const { auth: beaAuth } = await personIn(deps, owner.workspaceId, bea, "member");
+  const entry = { roomId, eventId: randomUUID(), userId: beaAuth.userId };
+  const lost = await addRoomMember(deps, owner, entry, entryAccess);
+  if (!lost.ok) throw new Error(lost.error.code);
+
+  await createTeamFromTemplate(deps, owner, { templateId: "product" });
+  const resent = await addRoomMemberAndWelcome(deps, owner, entry, entryAccess);
+
+  expect(resent.ok && resent.value.resent).toBe(true);
+  expect(welcomed(deps)).toEqual([owner.userId, beaAuth.userId]);
 });

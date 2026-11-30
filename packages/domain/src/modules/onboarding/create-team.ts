@@ -19,7 +19,7 @@ import {
   type TeamTemplateAgent,
   templateInstructions,
 } from "./team-templates.ts";
-import { type WelcomeDeps, welcomeToTeamRoom } from "./welcome.ts";
+import { type WelcomeDeps, welcomeTeamRoomCreator } from "./welcome.ts";
 
 type TeamDeps = Parameters<typeof createAgent>[0] & Parameters<typeof addRoomAgent>[0] & WelcomeDeps;
 
@@ -91,10 +91,8 @@ export async function createTeamFromTemplate(
 
   const room = seen.length === 0 ? null : await joinTeamRoom(deps, auth, template, seen);
   await recordTeamTemplate(deps.db, auth, template.id, deps.clock.now());
-  // #1411 (ADR-0171): the team's lead greets whoever made the Room, once; applying again greets nobody new.
-  if (room !== null && room.enteredAt !== null) {
-    await welcomeToTeamRoom(deps, auth, { roomId: room.roomId, userId: auth.userId, triggerSeq: room.enteredAt });
-  }
+  // #1411 (ADR-0171): the team's lead greets whoever made the Room, once; applying again recovers a lost welcome.
+  if (room !== null) await welcomeTeamRoomCreator(deps, auth, room.roomId);
   // Counts and the template's id only: the names and the tasks are Room content (ADR-0014).
   deps.logger.info("team template applied", {
     workspaceId: toPublicId("workspace", auth.workspaceId),
@@ -181,19 +179,16 @@ async function joinTeamRoom(
   auth: AuthContext,
   template: TeamTemplate,
   agents: TeamAgent[],
-): Promise<{ roomId: string; created: boolean; inRoom: Set<string>; enteredAt: number | null } | null> {
+): Promise<{ roomId: string; created: boolean; inRoom: Set<string> } | null> {
   if (template.roomName === null) throw new Error(`The template ${template.id} has agents but no Room name`);
   const opened = await openTeamRoom(deps, auth, { teamTemplate: template.id, name: template.roomName });
   if (!opened.ok) return null;
   const { roomId, created } = opened.value;
   const inRoom = new Set<string>();
-  // #1411: the seq of the first agent's entry in this click, the welcome's trigger.
-  let enteredAt: number | null = null;
   for (const agent of agents) {
     const added = await addRoomAgent(deps, auth, { roomId, eventId: uuidv7(deps.clock.now()), agentId: agent.id });
     if (added.ok) {
       inRoom.add(agent.id);
-      enteredAt ??= added.value.event.seq;
       continue;
     }
     switch (added.error.code) {
@@ -216,7 +211,7 @@ async function joinTeamRoom(
         return assertNever(added.error);
     }
   }
-  return { roomId, created, inRoom, enteredAt };
+  return { roomId, created, inRoom };
 }
 
 function assertNever(value: never): never {

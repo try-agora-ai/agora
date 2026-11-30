@@ -54,7 +54,6 @@ export {
   debitRunCall,
   hasModelCredits,
   holdCreditsForRunIn,
-  holdCreditsForWelcomeIn,
   type RunRefusal,
   releaseRunIn,
   runCreditsOf,

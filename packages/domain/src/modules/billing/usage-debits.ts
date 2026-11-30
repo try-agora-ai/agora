@@ -294,26 +294,6 @@ export async function holdCreditsForRunIn(
 }
 
 /**
- * #1411 (ADR-0171): why the welcome's Run would be refused at its admission (a held plan, the agent's `hard` cap, or too
- * few credits for its reservation), or `null`, decided as `admitRunIn` will decide it in the same transaction and
- * holding the balance's lock until it ends: a welcome that would be refused is not written, so the Room shows no line
- * of it. Always `null` in shadow.
- */
-export async function holdCreditsForWelcomeIn(
-  tx: Tx,
-  deps: Pick<Deps, "clock" | "logger" | "billing">,
-  scope: WorkspaceScope,
-  input: { agentId: string },
-): Promise<RunRefusal | null> {
-  const gate = await spendGate(deps, tx, scope);
-  if (!deps.billing || gate.shadow !== null) return null;
-  if (gate.held) return "plan_held";
-  const capped = await agentCapIn(tx, deps, scope, { agentId: input.agentId, cycleStartedAt: gate.cycleStartedAt });
-  if (capped === "refuse") return "agent_cap";
-  return (await availableCreditsIn(tx, deps, scope)) >= deps.billing.runReserveMillicredits ? null : "credit_limit";
-}
-
-/**
  * ADR-0151: why a Run asked for now would be refused (#1349: a held plan, or too few credits), or `null`, read without
  * holding anything: a Routine's scheduled firing is skipped when it would be.
  */

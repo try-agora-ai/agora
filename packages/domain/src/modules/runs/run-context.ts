@@ -244,7 +244,7 @@ export async function buildRunContext(
   // The run's Room is in the same workspace by a foreign key, and Rooms are never deleted.
   if (!roster) throw new Error("The Room of a run was not found");
   // #1411 (ADR-0171): a welcome (or its "Try again") reads only what it needs to greet; nothing of the Room's history.
-  const welcome = await findRunWelcome(deps.db, auth, run.retryOf ?? run.id);
+  const welcome = await findRunWelcome(deps.db, auth, run);
   if (welcome) return ok(await welcomeContext(deps, auth, { run, version, roomName: roster.name, welcome }));
   // #307, G1: the section is made of the run's Room, and the instructions are the version's own, by its row's id.
   // ADR-0169: a catalog agent answers a personal conversation too; Metis alone has its platform Skills and memory.

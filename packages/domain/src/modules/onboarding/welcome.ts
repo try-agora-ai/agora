@@ -2,7 +2,7 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import { findAgentSummaries } from "../agents/index.ts";
-import { addRoomMember, findRoomWelcomeFacts, joinRoom } from "../rooms/index.ts";
+import { addRoomMember, findLastAgentEntrySeq, findRoomWelcomeFacts, joinRoom } from "../rooms/index.ts";
 import { queueWelcomeRun, type WelcomeOutcome } from "../runs/index.ts";
 import { findTeamTemplate } from "./team-templates.ts";
 
@@ -27,7 +27,7 @@ function firstTaskFor(teamTemplate: string, leadTemplateAgent: string | null): s
  * Room, or a person already welcomed, gets nothing, and the entry stands either way. `room welcome` counts each outcome;
  * nothing of a name nor of the text (ADR-0014).
  */
-export async function welcomeToTeamRoom(
+async function welcomeToTeamRoom(
   deps: WelcomeDeps,
   scope: WorkspaceScope,
   input: { roomId: string; userId: string; triggerSeq: number },
@@ -64,7 +64,8 @@ async function welcomeOutcome(
 
 /**
  * #1411 (ADR-0171): an admin adds a person to a Room (`addRoomMember`), and, once the entry is committed, the team's
- * lead welcomes them if the Room is a team's. A resend of the same entry welcomes nobody again.
+ * lead welcomes them if the Room is a team's. A resend of the same entry tries the welcome again, for a welcome lost
+ * after the entry committed; the mark keeps it to one.
  */
 export async function addRoomMemberAndWelcome(
   deps: WelcomeDeps & Parameters<typeof addRoomMember>[0],
@@ -73,7 +74,7 @@ export async function addRoomMemberAndWelcome(
   entry: Parameters<typeof addRoomMember>[3],
 ): ReturnType<typeof addRoomMember> {
   const added = await addRoomMember(deps, auth, input, entry);
-  if (added.ok && !added.value.resent) {
+  if (added.ok) {
     await welcomeToTeamRoom(deps, auth, {
       roomId: input.roomId,
       userId: input.userId,
@@ -91,7 +92,7 @@ export async function joinRoomAndWelcome(
   entry: Parameters<typeof joinRoom>[3],
 ): ReturnType<typeof joinRoom> {
   const joined = await joinRoom(deps, auth, input, entry);
-  if (joined.ok && !joined.value.resent) {
+  if (joined.ok) {
     await welcomeToTeamRoom(deps, auth, {
       roomId: input.roomId,
       userId: auth.userId,
@@ -99,4 +100,21 @@ export async function joinRoomAndWelcome(
     });
   }
   return joined;
+}
+
+/**
+ * #1411 (ADR-0171): whoever created a team Room is welcomed by its lead, with the lead's latest entry into the Room as
+ * the trigger. Applying the template again tries it again, for a welcome lost after the Room was written; the mark
+ * keeps it to one, and only the Room's creator is welcomed this way (anyone else, by their own entry).
+ */
+export async function welcomeTeamRoomCreator(
+  deps: WelcomeDeps,
+  auth: AuthContext,
+  roomId: string,
+): Promise<WelcomeOutcome | undefined> {
+  const facts = await findRoomWelcomeFacts(deps.db, auth, roomId);
+  if (facts?.createdBy !== auth.userId || facts.leadAgentId === null) return undefined;
+  const triggerSeq = await findLastAgentEntrySeq(deps.db, auth, roomId, facts.leadAgentId);
+  if (triggerSeq === undefined) return undefined;
+  return welcomeToTeamRoom(deps, auth, { roomId, userId: auth.userId, triggerSeq });
 }

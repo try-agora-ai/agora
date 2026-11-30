@@ -1122,11 +1122,13 @@ export async function findRoomWelcomeFacts(
       teamTemplate: string | null;
       leadAgentId: string | null;
       welcomeNewMembers: boolean;
+      createdBy: string;
     }
   | undefined
 > {
   const [row] = await db
     .select({
+      createdBy: room.createdBy,
       kind: room.kind,
       archivedAt: room.archivedAt,
       teamTemplate: room.teamTemplate,
@@ -1138,6 +1140,32 @@ export async function findRoomWelcomeFacts(
   if (row === undefined) return undefined;
   const { archivedAt, ...rest } = row;
   return { ...rest, archived: archivedAt !== null };
+}
+
+/**
+ * #1411 (ADR-0171): the seq of the agent's latest entry into the Room (`agent.added`), the trigger of the welcome of
+ * whoever created a team Room; none when it never entered.
+ */
+export async function findLastAgentEntrySeq(
+  db: Db | Tx,
+  auth: WorkspaceScope,
+  roomId: string,
+  agentId: string,
+): Promise<number | undefined> {
+  const [row] = await db
+    .select({ seq: roomEvent.seq })
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, auth),
+        eq(roomEvent.roomId, roomId),
+        eq(roomEvent.type, "agent.added"),
+        sql`${roomEvent.payload}->>'agentId' = ${agentId}`,
+      ),
+    )
+    .orderBy(desc(roomEvent.seq))
+    .limit(1);
+  return row?.seq;
 }
 
 /** #1411 (ADR-0171): switches whether the team Room's lead welcomes new members. */
