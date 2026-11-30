@@ -71,8 +71,8 @@ export class FakeOAuthProviders {
   readonly photoRequests: string[] = [];
   /** #1203: whether the reader cancelled an `endless` body, instead of reading on. */
   endlessCancelled = false;
-  /** The account each access token was issued for, as the provider knows who calls Graph. */
-  private readonly issued = new Map<string, FakeAccount>();
+  /** The provider and account each access token was issued for, as the provider knows who calls Graph. */
+  private readonly issued = new Map<string, { provider: SignInProvider; account: FakeAccount }>();
   private readonly approved = new Map<string, { provider: SignInProvider; account: FakeAccount }>();
   // Codes count every approval made, not the ones still open: a redeemed code leaves `approved`, so its size would
   // repeat a code that another person, still on the way back, holds (#1440).
@@ -110,7 +110,7 @@ export class FakeOAuthProviders {
     // A code is good once and only at the provider that issued it, as at the real ones.
     if (!grant || grant.provider !== provider) return json(400, { error: "invalid_grant" });
     this.approved.delete(code);
-    this.issued.set(`access-${code}`, grant.account);
+    this.issued.set(`access-${code}`, grant);
     return json(200, {
       access_token: `access-${code}`,
       token_type: "Bearer",
@@ -125,9 +125,11 @@ export class FakeOAuthProviders {
     const address = url.href;
     const account =
       address === GRAPH_PHOTO
-        ? this.issued.get(request.headers.get("authorization")?.replace(/^Bearer /, "") ?? "")
-        : // The address serves the photo the account has now: the one of its latest sign-in.
-          [...this.issued.values()].findLast((known) => known.photo && googlePicture(known) === address);
+        ? this.issued.get(request.headers.get("authorization")?.replace(/^Bearer /, "") ?? "")?.account
+        : // The address serves the photo the account has now at Google: the one of its latest Google sign-in.
+          [...this.issued.values()].findLast(
+            (known) => known.provider === "google" && known.account.photo && googlePicture(known.account) === address,
+          )?.account;
     if (address !== GRAPH_PHOTO && !account) {
       throw new Error(`FakeOAuthProviders: unscripted call to GET ${url.origin}${url.pathname}`);
     }
