@@ -6,8 +6,8 @@ import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testin
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { mentionOf, roomWithAgent } from "../../testing/runs.ts";
 import { askApproval, linearTool, toolServerFor } from "../../testing/tools.ts";
-import { changeWorkspaceRole } from "../library/change-workspace-role.ts";
 import {
+  changeWorkspaceRole,
   classifyToolOperations,
   listRoomTools,
   listToolAccessLevels,

@@ -132,12 +132,13 @@ it("a Tool for a Collection applies in the Room only for an agent of it that kno
   const { deps, linear } = await withLinear();
   const { owner, roomId, agentId } = await roomWithAgent(deps, ada);
   const sales = await collectionOf(deps, owner, "Sales playbook");
+  // ADR-0168: the Tool, connected before Scout exists, is Atlas's only.
+  const toolId = await linearTool(deps, owner, linear, { token: TOKEN, audienceCollectionId: sales });
+  await giveAtlasTools(deps, owner, agentId, [toolId]);
   const scout = await createAgent(deps, owner, { ...ATLAS, name: "Scout", collectionIds: [sales] });
   if (!scout.ok) throw new Error(scout.error.code);
   const added = await addRoomAgent(deps, owner, { roomId, eventId: randomUUID(), agentId: scout.value.id });
   expect(added.ok).toBe(true);
-  const toolId = await linearTool(deps, owner, linear, { token: TOKEN, audienceCollectionId: sales });
-  await giveAtlasTools(deps, owner, agentId, [toolId]);
 
   expect(summary(await listRoomSettingsTools(deps, owner, roomId))).toEqual([
     { name: "Linear", agents: ["Atlas"], read: 2, needsApproval: 1, refusal: "audience_not_in_room" },

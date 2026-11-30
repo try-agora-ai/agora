@@ -372,15 +372,16 @@ async function openAdd(routes: Parameters<typeof renderApp>[0], server = "Linear
   return rendered;
 }
 
-// fails if: Connect does not send Linear's address with the token and the account, step two marks any operation Read by
-// itself or hides the server's hint, Add tool does not save the audience and the operations marked, or the token shows
-// again anywhere after it was sent
-it("adding Linear: every operation arrives Needs approval with the server's hint, and the token never shows again", async () => {
+// fails if: Connect does not send Linear's address with the token and the account, step two does not show each
+// operation as the API classified it (ADR-0168) or hides the server's hint, Add tool does not save the audience and the
+// classes changed, or the token shows again anywhere after it was sent
+it("adding Linear: each operation arrives as the API classified it, with the server's hint, and the token never shows again", async () => {
   const { api } = await openAdd({
     "/api/library/tools": [NO_TOOLS, { status: 200, body: { tools: [LINEAR] } }],
     "POST /api/library/tools": { status: 201, body: CONNECTED },
     [`PUT /api/library/tools/${LINEAR.id}/audience`]: { status: 200, body: { ...CONNECTED, audience: PRODUCT_DOCS } },
     [`PUT /api/library/tools/${LINEAR.id}/operations`]: { status: 200, body: LINEAR },
+    [`/api/library/tools/${LINEAR.id}/access`]: { status: 200, body: { items: [] } },
   });
 
   // #717: a token only by Add MCP server.
@@ -391,12 +392,14 @@ it("adding Linear: every operation arrives Needs approval with the server's hint
 
   const setUp = await screen.findByRole("dialog", { name: "Set up Linear" });
   expect(
-    within(setUp).getByText("Linear offers 3 operations. Choose where agents can use them and which ones only read."),
+    within(setUp).getByText(
+      "Linear offers 3 operations. Choose where agents can use them, check what each one does, and how far each agent may go.",
+    ),
   ).toBeVisible();
-  expect(within(setUp).getByText("0 of 3 marked Read")).toBeVisible();
+  expect(within(setUp).getByText("0 of 3 Read")).toBeVisible();
   for (const name of ["create_issue", "get_issue", "list_issues"]) {
     const row = within(setUp).getByRole("listitem", { name });
-    expect(within(row).getByRole("radio", { name: "Needs approval" })).toBeChecked();
+    expect(within(row).getByRole("radio", { name: "Write" })).toBeChecked();
     expect(within(row).getByRole("radio", { name: "Read" })).not.toBeChecked();
   }
   expect(
@@ -410,7 +413,7 @@ it("adding Linear: every operation arrives Needs approval with the server's hint
   fireEvent.click(
     within(within(setUp).getByRole("listitem", { name: "list_issues" })).getByRole("radio", { name: "Read" }),
   );
-  expect(within(setUp).getByText("1 of 3 marked Read")).toBeVisible();
+  expect(within(setUp).getByText("1 of 3 Read")).toBeVisible();
   fireEvent.pointerDown(within(setUp).getByRole("button", { name: "Audience: Workspace" }), {
     button: 0,
     ctrlKey: false,
@@ -637,7 +640,7 @@ it.each([
   expect(await screen.findByText("Account")).toBeVisible();
   expect(screen.queryByText("Token")).toBeNull();
   expect(screen.getByText(text)).toBeVisible();
-  expect(screen.getByText(/reaches agents only after Reconnect, and as Needs approval\.$/)).toBeVisible();
+  expect(screen.getByText(/reaches agents only after Reconnect\.$/)).toBeVisible();
 });
 
 // fails if: a Tool connected with a token calls it an account, or tells to Reconnect instead of Update list
@@ -648,7 +651,7 @@ it("a Tool connected with a token says so under Token", async () => {
   expect(await screen.findByText("Token")).toBeVisible();
   expect(screen.queryByText("Account")).toBeNull();
   expect(screen.getByText("Saved on Oct 25. Agora never shows it again.")).toBeVisible();
-  expect(screen.getByText(/reaches agents only after Update list, and as Needs approval\.$/)).toBeVisible();
+  expect(screen.getByText(/reaches agents only after Update list\.$/)).toBeVisible();
 });
 
 // fails if: choosing a Collection as the audience does not send it
@@ -772,7 +775,7 @@ it("a Tool's page shows its address, the token only as saved, its audience and e
   expect(screen.getByRole("heading", { name: "Operations · 3" })).toBeVisible();
   expect(screen.getByText(/^Updated Oct 25, \d{1,2}:\d{2} [AP]M$/)).toBeVisible();
   const create = screen.getByRole("listitem", { name: "create_issue" });
-  expect(within(create).getByRole("radio", { name: "Needs approval" })).toBeChecked();
+  expect(within(create).getByRole("radio", { name: "Write" })).toBeChecked();
   expect(within(create).getByText("Create a new issue in a team.")).toBeVisible();
   const list = screen.getByRole("listitem", { name: "list_issues" });
   expect(within(list).getByRole("radio", { name: "Read" })).toBeChecked();
@@ -888,7 +891,7 @@ it("Replace token sends the new key; refused, it clears the field and the old on
   expect(document.body.innerHTML).not.toContain(TOKEN);
 });
 
-// fails if: Update list does not read the operations again, a new one is not marked New and Needs approval, or the one
+// fails if: Update list does not read the operations again, a new one is not marked New with its class, or the one
 // the server stopped offering is not named
 it("Update list asks for the key again, marks the new operations New, and names the one that left", async () => {
   const updated = {
@@ -907,12 +910,12 @@ it("Update list asks for the key again, marks the new operations New, and names 
 
   expect(
     await screen.findByText(
-      "Linear offers 1 new operation, archive_issue. It needs approval until you mark it Read. get_issue isn't offered anymore, so agents can't use it.",
+      "Linear offers 1 new operation, archive_issue. Check the class Agora suggested. get_issue isn't offered anymore, so agents can't use it.",
     ),
   ).toBeVisible();
   const archive = screen.getByRole("listitem", { name: "archive_issue" });
   expect(within(archive).getByText("New")).toBeVisible();
-  expect(within(archive).getByRole("radio", { name: "Needs approval" })).toBeChecked();
+  expect(within(archive).getByRole("radio", { name: "Write" })).toBeChecked();
   expect(screen.queryByRole("listitem", { name: "get_issue" })).toBeNull();
   expect(screen.getByText("Updated just now")).toBeVisible();
   expect(api.bodies).toEqual([{ token: TOKEN }]);

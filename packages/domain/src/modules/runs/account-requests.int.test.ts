@@ -350,7 +350,7 @@ it("a write waiting beside the request is counted, and reads as a write", async 
 
 // fails if: the run asked for an account is offered a Tool its agent was not given, whatever its account
 it("a personal Tool its agent was not given is not offered, with or without an account", async () => {
-  const { deps, toolServer, owner, member, roomId, agentId } = await setUp();
+  const { deps, toolServer, owner, member, roomId, agentId, toolId } = await setUp();
   const other = "https://mcp.linear.test/mcp";
   toolServer.serve(other, "linear-token", [operation("list_projects", true)]);
   const started = await startToolOAuth(deps, owner, {
@@ -365,6 +365,8 @@ it("a personal Tool its agent was not given is not offered, with or without an a
     owner,
     deps.connectionCredentials.approveMcp(started.value.authorizationUrl, "linear-token"),
   );
+  // ADR-0168: the new Tool came to Atlas too; its editor takes it away, leaving GitHub only.
+  await giveAtlasTools(deps, owner, agentId, [toolId]);
 
   const { offered } = await askedForAccount(deps, member, roomId, agentId);
 

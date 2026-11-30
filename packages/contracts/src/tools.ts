@@ -123,9 +123,10 @@ const ToolOperationResponse = z.strictObject({
   readOnlyHint: z.boolean(),
   /**
    * ADR-0168: where `access` came from: the server's annotation, the verb of its name, the judge, an Owner, or
-   * `judge_pending` (sensitive until the judge answers); null for an operation listed before ADR-0168.
+   * `judge_pending` (sensitive until the judge answers); null for an operation listed before ADR-0168, and from an API
+   * before it.
    */
-  classifiedBy: z.enum(["annotation", "verb", "judge", "judge_pending", "owner"]).nullable(),
+  classifiedBy: z.enum(["annotation", "verb", "judge", "judge_pending", "owner"]).nullable().default(null),
 });
 
 /** A Tool: "Connected by <person> on <date>" under the account named, its audience and its operations, never its token. */

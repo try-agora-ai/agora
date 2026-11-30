@@ -5,7 +5,7 @@ import { stackInfo } from "./stack.ts";
 
 /**
  * #393: the Owner connects the stack's fake Linear for the Collection Delivery, with create_issue needing approval, and
- * gives its Tool to Atlas. #442: shared with the archive journey, which needs a pending approval too. #755, #758
+ * Atlas has its Tool (ADR-0168: every active agent gets a new Tool; the Owner sets Atlas to Ask for approval). #442: shared with the archive journey, which needs a pending approval too. #755, #758
  * (ADR-0082): a Tool for a Collection applies only to an agent that knows it, and a Room no longer links one, so Atlas
  * learns Delivery in the same edit.
  */
@@ -35,9 +35,14 @@ export async function connectLinear(owner: Person) {
   for (const operation of ["list_issues", "get_issue"]) {
     await setup.getByRole("listitem", { name: operation, exact: true }).getByText("Read", { exact: true }).click();
   }
+  // ADR-0168: Agora suggested create_issue a Write, and Atlas got the Tool at Read and write; the journeys need its
+  // write to wait for approval, so the Owner narrows Atlas to Ask for approval here.
   await expect(
-    setup.getByRole("listitem", { name: "create_issue", exact: true }).getByRole("radio", { name: "Needs approval" }),
+    setup.getByRole("listitem", { name: "create_issue", exact: true }).getByRole("radio", { name: "Write" }),
   ).toBeChecked();
+  const atlasAccess = setup.getByRole("radiogroup", { name: "Access of Atlas", exact: true });
+  await atlasAccess.getByText("Ask for approval", { exact: true }).click();
+  await expect(atlasAccess.getByRole("radio", { name: "Ask for approval" })).toBeChecked();
   await setup.getByRole("button", { name: "Add tool", exact: true }).click();
   await expect(setup).toHaveCount(0);
   await page.goto("/library/agents");
@@ -48,15 +53,7 @@ export async function connectLinear(owner: Person) {
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   // #431, #812: the editor is a modal, and the button of an agent that exists is Review changes, whose dialog saves.
   const edit = page.getByRole("form", { name: "Edit Atlas", exact: true });
-  // #740: Tools are chosen in the catalog Add capabilities, which adds what was marked from its footer.
-  await edit.getByRole("button", { name: "Add capabilities", exact: true }).click();
-  const catalog = page.getByRole("dialog", { name: "Add capabilities", exact: true });
-  await catalog
-    .getByRole("list", { name: "Catalog", exact: true })
-    .getByRole("button", { name: "Linear", exact: true })
-    .click();
-  await catalog.getByRole("button", { name: "Add capabilities (1)", exact: true }).click();
-  await expect(catalog).toHaveCount(0);
+  // ADR-0168: a Tool connected is every active agent's already, so Atlas has Linear before this edit.
   await expect(edit.getByRole("listitem", { name: "Linear", exact: true })).toBeVisible();
   if ((await edit.getByRole("listitem", { name: "Delivery", exact: true }).count()) === 0) {
     await addKnowledge(page, edit, ["Delivery"]);

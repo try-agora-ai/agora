@@ -33,7 +33,8 @@ import { FilterSelect } from "./filter-select.tsx";
 import { FormDialog } from "./form-dialog.tsx";
 import { LoadError } from "./load-error.tsx";
 import { Notice } from "./notice.tsx";
-import { OperationRow } from "./operation-row.tsx";
+import { type Access, OperationRow } from "./operation-row.tsx";
+import { ToolAccessLevels } from "./tool-access-levels.tsx";
 
 type Props = {
   client: ApiClient;
@@ -512,7 +513,10 @@ function SetUpStep({
   const [audience, setAudience] = useState(WORKSPACE);
   // What the API kept, not what the dialog started with: a retry after a failure sends the audience only if it differs.
   const [savedAudience, setSavedAudience] = useState(WORKSPACE);
-  const [read, setRead] = useState<Set<string>>(new Set());
+  // ADR-0168: the classes Agora suggested, as the Owner corrects them; only the changed ones are sent.
+  const [classes, setClasses] = useState<Map<string, Access>>(
+    () => new Map(tool.operations.map((operation) => [operation.name, operation.access])),
+  );
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -551,7 +555,10 @@ function SetUpStep({
       }
       setSavedAudience(audience);
     }
-    const marked = [...read].map((name) => ({ name, access: "read" as const }));
+    const marked = tool.operations.flatMap((operation) => {
+      const access = classes.get(operation.name) ?? operation.access;
+      return access === operation.access ? [] : [{ name: operation.name, access }];
+    });
     if (marked.length > 0 && !settle(await classifyToolOperations(client, tool.id, marked))) {
       setSubmitting(false);
       return;
@@ -572,7 +579,7 @@ function SetUpStep({
       open
       onClose={() => void leave()}
       title={`Set up ${tool.name}`}
-      description={`${tool.name} offers ${count} ${count === 1 ? "operation" : "operations"}. Choose where agents can use them and which ones only read.`}
+      description={`${tool.name} offers ${count} ${count === 1 ? "operation" : "operations"}. Choose where agents can use them, check what each one does, and how far each agent may go.`}
       submitLabel="Add tool"
       submittingText={`Adding ${tool.name}…`}
       onSubmit={add}
@@ -606,11 +613,14 @@ function SetUpStep({
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-4">
             <span className="text-13 leading-4.25 font-medium">Operations</span>
-            <span className="text-xs leading-4.25 text-muted-foreground">{`${read.size} of ${count} marked Read`}</span>
+            <span className="text-xs leading-4.25 text-muted-foreground">{`${
+              [...classes.values()].filter((access) => access === "read").length
+            } of ${count} Read`}</span>
           </div>
           <p className="text-xs leading-normal text-muted-foreground">
-            Every operation needs approval: someone in the Room approves each call before it runs. Mark as Read only the
-            ones that just read. "Server: read-only" is what the server says about itself, a hint and not a guarantee.
+            Agora suggested what each operation does; correct it where it is wrong. A Sensitive one always waits for
+            someone in the Room to approve it. "Server: read-only" is what the server says about itself, a hint and not
+            a guarantee.
           </p>
           <ul
             aria-label="Operations"
@@ -621,21 +631,22 @@ function SetUpStep({
                 key={operation.name}
                 name={operation.name}
                 description={operation.description}
-                access={read.has(operation.name) ? "read" : "write"}
+                access={classes.get(operation.name) ?? operation.access}
+                classifiedBy={operation.classifiedBy}
                 readOnlyHint={operation.readOnlyHint}
                 disabled={submitting}
-                onChange={(access) =>
-                  setRead((current) => {
-                    const next = new Set(current);
-                    if (access === "read") next.add(operation.name);
-                    else next.delete(operation.name);
-                    return next;
-                  })
-                }
+                onChange={(access) => setClasses((current) => new Map(current).set(operation.name, access))}
               />
             ))}
           </ul>
         </div>
+        {/* ADR-0168: every active agent got the Tool at Read and write; the Owner narrows it here or later. */}
+        <ToolAccessLevels
+          client={client}
+          by={{ toolId: tool.id }}
+          failureText={failureText}
+          onSignedOut={onSignedOut}
+        />
       </div>
     </FormDialog>
   );
