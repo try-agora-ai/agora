@@ -1,5 +1,6 @@
 import type {
   AgentListResponse,
+  BillingOverviewResponse,
   ChecklistItemId,
   InviteSentResponse,
   OnboardingResponse,
@@ -9,8 +10,9 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { NO_ROOMS, renderApp, SIGNED_IN, USER, WORKSPACE } from "../testing/render-app.tsx";
 
-// Launch pack (ADR-0121): the Owner of a new workspace walks three short steps, read from the server, and keeps a
-// "Get started" checklist on Work's home whose rows come from the workspace's data.
+// Launch pack (ADR-0121): the Owner of a new workspace walks the first run, read from the server, and keeps a "Get
+// started" checklist on Work's home whose rows come from the workspace's data. #1412 (ADR-0172): the first run is a page
+// of its own, before Work, in five steps; its end opens the first team's Room, and the checkout comes back to it.
 
 const NOTHING_DONE = (["team", "tool", "knowledge", "invite", "ask"] as const).map((id: ChecklistItemId) => ({
   id,
@@ -21,7 +23,9 @@ const onboarding = (step: OnboardingResponse["step"], extra: Partial<OnboardingR
   body: {
     step,
     companyDescription: null,
+    companyArea: null,
     teamTemplate: null,
+    landingRoomId: null,
     checklist: { dismissed: false, items: NOTHING_DONE },
     ...extra,
   } satisfies OnboardingResponse,
@@ -58,63 +62,75 @@ const TEMPLATES = {
   } satisfies TeamTemplateListResponse,
 };
 const AGENTS = { status: 200, body: { agents: [], canCreate: true } };
-const BASE = { "/api/me": SIGNED_IN, "/api/rooms": NO_ROOMS, "/api/agents": AGENTS };
+const BASE = {
+  "/api/me": SIGNED_IN,
+  "/api/rooms": NO_ROOMS,
+  "/api/agents": AGENTS,
+  // The checklist reads the Trial's credits and end (#1412); a workspace past it has nothing to show there.
+  "/api/billing": { status: 200, body: { plan: "starter" } },
+};
 
-// fails if: the steps do not open at the server's step, an answer is not sent, or the next step is not the server's
-it("the Owner answers what the company does, then picks a team that is created in one click", async () => {
+const ROOM_ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1";
+const TRIAL = {
+  plan: "trial",
+  status: "trial",
+  cycle: { startedAt: "2026-11-30T09:00:00.000Z", endsAt: "2026-12-30T09:00:00.000Z" },
+  pastDueSince: null,
+  credits: {
+    availableMillicredits: 1_850_000,
+    reservedMillicredits: 0,
+    cycleGrantedMillicredits: 2_000_000,
+    cycleUsedMillicredits: 150_000,
+    coversNewRun: true,
+  },
+  grants: [],
+  storage: { storedFileBytes: 0, storedFileBytesLimit: null, indexedChunks: 0, indexedChunksLimit: null },
+  canManagePayments: true,
+  payments: null,
+} satisfies BillingOverviewResponse;
+
+// fails if: the first run shows over Work instead of before it, or its end does not open the Room the server names
+it("the first run is a page before Work, and its end opens the first team's Room", async () => {
   const { api } = renderApp({
     ...BASE,
-    "/api/onboarding": [onboarding("company"), onboarding("team"), onboarding("invite")],
-    "PUT /api/onboarding/company": onboarding("team"),
-    "/api/team-templates": TEMPLATES,
-    "POST /api/team-templates/product/team": {
-      status: 201,
-      body: {
-        agents: [{ id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", name: "PM", inRoom: true }],
-        roomId: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1",
-        firstTasks: [
-          {
-            agent: { id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", name: "PM" },
-            text: "what should we build next?",
-          },
-        ],
-      },
-    },
+    "/api/onboarding": onboarding("plan"),
+    "/api/billing": { status: 200, body: TRIAL },
+    "POST /api/onboarding/plan/done": onboarding("done", { landingRoomId: ROOM_ID }),
   });
 
-  const company = await screen.findByRole("form", { name: "Welcome to Agora" });
-  fireEvent.change(within(company).getByLabelText("What does your company do?"), {
-    target: { value: "We sell solar panels to farms." },
-  });
-  fireEvent.click(within(company).getByRole("button", { name: "Continue" }));
+  const plan = await screen.findByRole("form", { name: "Choose how to continue" });
+  expect(screen.getByText("Step 5 of 5")).toBeVisible();
+  expect(screen.queryByRole("heading", { level: 1, name: "What are we working on, Ada?" })).toBeNull();
+  fireEvent.click(await within(plan).findByRole("button", { name: "Continue on Trial" }));
 
-  const team = await screen.findByRole("form", { name: "Start with a ready team" });
-  expect(within(team).getByText("Step 2 of 3")).toBeVisible();
-  const product = await within(team).findByRole("button", { name: /Product team/ });
-  expect(product).toHaveAttribute("aria-pressed", "true");
-  expect(product).toHaveTextContent("Works well with Linear, Notion");
-  fireEvent.click(within(team).getByRole("button", { name: "Create team" }));
-
-  expect(await screen.findByRole("form", { name: "Invite your teammates" })).toBeVisible();
-  expect(api.bodies).toContainEqual({ description: "We sell solar panels to farms." });
-  expect(api.requests).toContain("POST /api/team-templates/product/team");
+  await waitFor(() => expect(window.location.pathname).toBe(`/rooms/${ROOM_ID}`));
+  expect(api.bodies).toContainEqual({ choice: "trial" });
 });
 
-// fails if: Skip does not answer the step with nothing
-it("Skip on the company step sends no description", async () => {
-  const { api } = renderApp({
+// fails if: the end of the first run with no Room to open leaves the page up, or moves away from Work's home
+it("with no Room to open, the end of the first run shows Work's home", async () => {
+  renderApp({
     ...BASE,
-    "/api/onboarding": [onboarding("company"), onboarding("team")],
-    "PUT /api/onboarding/company": onboarding("team"),
-    "/api/team-templates": TEMPLATES,
+    "/api/onboarding": onboarding("plan"),
+    "/api/billing": { status: 200, body: TRIAL },
+    "POST /api/onboarding/plan/done": onboarding("done"),
   });
 
-  fireEvent.click(
-    within(await screen.findByRole("form", { name: "Welcome to Agora" })).getByRole("button", { name: "Skip" }),
+  fireEvent.click(await screen.findByRole("button", { name: "Continue on Trial" }));
+
+  expect(await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" })).toBeVisible();
+  expect(screen.queryByRole("form", { name: "Choose how to continue" })).toBeNull();
+});
+
+// fails if: the way back from the checkout is not told on the plan step, or stays in the address for a reload
+it("back from a canceled checkout, the plan step says so and the address drops it", async () => {
+  renderApp(
+    { ...BASE, "/api/onboarding": onboarding("plan"), "/api/billing": { status: 200, body: TRIAL } },
+    "/?checkout=canceled",
   );
 
-  await screen.findByRole("form", { name: "Start with a ready team" });
-  expect(api.bodies).toContainEqual({ description: null });
+  expect(await screen.findByText("Checkout canceled. You're still on the Trial.")).toBeVisible();
+  await waitFor(() => expect(window.location.href).toBe("http://localhost:3000/"));
 });
 
 const INVITE_LINK = "http://localhost:5173/invite#token=tok_fabio";
@@ -192,19 +208,21 @@ it("the checklist shows what is done and leads to each place; Dismiss closes it 
   const items = NOTHING_DONE.map((item) => (item.id === "team" ? { ...item, done: true } : item));
   const { api } = renderApp({
     ...BASE,
+    "/api/billing": { status: 200, body: TRIAL },
     "/api/onboarding": onboarding("done", { checklist: { dismissed: false, items } }),
     "POST /api/onboarding/checklist/dismiss": onboarding("done", { checklist: { dismissed: true, items } }),
   });
 
   const checklist = await screen.findByRole("region", { name: "Get started" });
   expect(within(checklist).getByText("1 of 5 done")).toBeVisible();
+  expect(await within(checklist).findByText(/^150 of 2,000 Trial credits used · ends on Dec 30/)).toBeVisible();
   expect(within(checklist).getByText("(done)")).toBeInTheDocument();
   expect(within(checklist).queryByRole("button", { name: "Create your team" })).toBeNull();
   fireEvent.click(within(checklist).getByRole("button", { name: "Dismiss Get started" }));
 
   await waitFor(() => expect(screen.queryByRole("region", { name: "Get started" })).toBeNull());
   expect(api.requests).toContain("POST /api/onboarding/checklist/dismiss");
-  expect(screen.queryByRole("form", { name: "Welcome to Agora" })).toBeNull();
+  expect(screen.queryByRole("form", { name: "Your workspace" })).toBeNull();
 });
 
 // fails if: a checklist row does not open its page
@@ -234,8 +252,9 @@ it("a member sees neither the steps nor the checklist, and does not ask for them
   expect(screen.queryByRole("region", { name: "Get started" })).toBeNull();
 });
 
-// fails if: the home keeps offering "Create your first agent" after the team created the workspace's agents
-it("after the team is created, the home no longer offers Create your first agent", async () => {
+// fails if: the checklist's "Create your team" does not open the team step, or the home keeps offering "Create your
+// first agent" after the team created the workspace's agents
+it("Create your team from the checklist opens the team step, and the home then reads the agents again", async () => {
   const { api } = renderApp({
     ...BASE,
     "/api/agents": [
@@ -267,29 +286,30 @@ it("after the team is created, the home no longer offers Create your first agent
         } satisfies AgentListResponse,
       },
     ],
-    "/api/onboarding": [onboarding("team"), onboarding("done")],
+    "/api/onboarding": onboarding("done"),
     "/api/team-templates": TEMPLATES,
     "POST /api/team-templates/product/team": {
       status: 201,
       body: {
         agents: [{ id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", name: "PM", inRoom: true }],
-        roomId: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1",
-        firstTasks: [
-          {
-            agent: { id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", name: "PM" },
-            text: "what should we build next?",
-          },
-        ],
+        roomId: ROOM_ID,
+        firstTasks: [],
       },
     },
   });
 
-  const team = await screen.findByRole("form", { name: "Start with a ready team" });
-  expect(await screen.findByRole("button", { name: "Create your first agent", hidden: true })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Create your first agent" })).toBeVisible();
+  fireEvent.click(
+    within(await screen.findByRole("region", { name: "Get started" })).getByRole("button", {
+      name: "Create your team",
+    }),
+  );
+  const team = await screen.findByRole("form", { name: "Your team" });
+  expect(screen.queryByText(/Step \d of 5/)).toBeNull();
   await within(team).findByRole("button", { name: /Product team/ });
   fireEvent.click(within(team).getByRole("button", { name: "Create team" }));
 
-  await waitFor(() => expect(screen.queryByRole("form", { name: "Start with a ready team" })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("form", { name: "Your team" })).toBeNull());
   await waitFor(() => expect(api.requests.filter((call) => call === "GET /api/agents")).toHaveLength(2));
   await waitFor(() => expect(screen.queryByRole("button", { name: "Create your first agent" })).toBeNull());
 });

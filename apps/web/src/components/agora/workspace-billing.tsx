@@ -44,7 +44,7 @@ const LOADING: Loaded = {
   kind: "loading",
 };
 
-const PLAN_NAME: Record<Overview["plan"], string> = {
+export const PLAN_NAME: Record<Overview["plan"], string> = {
   trial: "Trial",
   starter: "Starter",
   growth: "Growth",

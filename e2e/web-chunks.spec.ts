@@ -302,7 +302,14 @@ test("an Owner going to Manage gets People beside the same sidebar, with no othe
     // ADR-0121: an Owner's shell reads the first run's state; this workspace is past it.
     "GET /api/onboarding": {
       status: 200,
-      body: { step: "done", companyDescription: null, teamTemplate: null, checklist: { dismissed: true, items: [] } },
+      body: {
+        step: "done",
+        companyDescription: null,
+        companyArea: null,
+        teamTemplate: null,
+        landingRoomId: null,
+        checklist: { dismissed: true, items: [] },
+      },
     },
   });
   await page.goto("/");

@@ -34,6 +34,7 @@ import {
   CollectionPeopleResponse,
   CollectionResponse,
   CollectionRoomsResponse,
+  type CompanyStepBody,
   ConnectionChildListResponse,
   ConnectionDocumentListResponse,
   ConnectionListResponse,
@@ -83,6 +84,7 @@ import {
   PlanChangeResponse,
   type PlanCheckoutBody,
   PlanCheckoutResponse,
+  type PlanStepBody,
   Problem,
   type ProblemCode,
   PushSettingsResponse,
@@ -931,9 +933,15 @@ export const fetchSpendPause = (client: ApiClient, signal?: AbortSignal) =>
 export const releaseSpendPause = (client: ApiClient) =>
   act(() => client.billing["spend-pause"].release.$post(), noContent);
 
-/** ADR-0150: the payment provider's checkout of a paid plan, where the browser goes next. */
-export const startPlanCheckout = (client: ApiClient, plan: PlanCheckoutBody["plan"]) =>
-  act(() => client.billing.checkout.$post({ json: { plan } }), answer([200], PlanCheckoutResponse));
+/**
+ * ADR-0150: the payment provider's checkout of a paid plan, where the browser goes next. #1412 (ADR-0172): it comes back
+ * to Billing, or to the end of the first run.
+ */
+export const startPlanCheckout = (
+  client: ApiClient,
+  plan: PlanCheckoutBody["plan"],
+  returnTo: NonNullable<PlanCheckoutBody["returnTo"]> = "billing",
+) => act(() => client.billing.checkout.$post({ json: { plan, returnTo } }), answer([200], PlanCheckoutResponse));
 
 /** ADR-0152: the payment provider's portal; `subscription_required` for a workspace that never checked out. */
 export const openBillingPortal = (client: ApiClient) =>
@@ -2347,9 +2355,20 @@ export async function fetchOnboarding(
   return read(async () => res, 200, OnboardingResponse);
 }
 
-/** "What does your company do?": one sentence, or `null` to skip it. */
-export const answerCompanyStep = (client: ApiClient, description: string | null) =>
-  act(() => client.onboarding.company.$put({ json: { description } }), answer([200], OnboardingResponse));
+/**
+ * The workspace step: what the company does in one sentence, or `null` to skip it; #1412: its area and a new name for
+ * the workspace, when given.
+ */
+export const answerCompanyStep = (client: ApiClient, body: CompanyStepBody) =>
+  act(() => client.onboarding.company.$put({ json: body }), answer([200], OnboardingResponse));
+
+/** #1412 (ADR-0172): the knowledge step left, with a file or a Tool, or skipped. */
+export const finishKnowledgeStep = (client: ApiClient) =>
+  act(() => client.onboarding.knowledge.done.$post(), answer([200], OnboardingResponse));
+
+/** #1412 (ADR-0172): the plan step left, on the Trial or after the checkout; the plan itself is the webhook's. */
+export const finishPlanStep = (client: ApiClient, choice: PlanStepBody["choice"]) =>
+  act(() => client.onboarding.plan.done.$post({ json: { choice } }), answer([200], OnboardingResponse));
 
 /** The invite step left, with or without an invite sent. */
 export const finishInviteStep = (client: ApiClient) =>

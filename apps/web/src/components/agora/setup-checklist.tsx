@@ -1,9 +1,14 @@
-import type { ChecklistItemId, OnboardingResponse } from "@agora/contracts";
+import type { BillingOverviewResponse, ChecklistItemId, OnboardingResponse } from "@agora/contracts";
 import { ArrowRight, Circle, CircleCheck, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { type ApiClient, fetchBillingOverview } from "@/lib/api.ts";
+import { formatCredits } from "@/lib/credits.ts";
+import { formatDate } from "@/lib/date-format.ts";
 import { CONNECTIONS_PATH, NEW_CONVERSATION_PATH, PEOPLE_PATH, TOOLS_PATH } from "@/lib/route.ts";
 
 type Props = {
+  client: ApiClient;
   checklist: OnboardingResponse["checklist"];
   /** Opens a page of Work by its address. */
   go: (path: string) => void;
@@ -33,8 +38,9 @@ const ROWS: Record<ChecklistItemId, { label: string; hint: string; path: string 
  * Launch pack (ADR-0121): "Get started", the first-run checklist on Work's home, for the Owner of a new workspace.
  * Each row is done by the workspace's data and leads to where it is done; Dismiss closes it for good.
  */
-export function SetupChecklist({ checklist, go, onCreateTeam, onDismiss }: Props) {
+export function SetupChecklist({ client, checklist, go, onCreateTeam, onDismiss }: Props) {
   const done = checklist.items.filter((item) => item.done).length;
+  const trial = useTrial(client);
   return (
     <section
       aria-labelledby="setup-checklist-title"
@@ -48,6 +54,7 @@ export function SetupChecklist({ checklist, go, onCreateTeam, onDismiss }: Props
           <p className="text-13 leading-5 text-muted-foreground">
             {done} of {checklist.items.length} done
           </p>
+          {trial !== null && <p className="text-xs leading-normal text-muted-foreground">{trial}</p>}
         </div>
         <Button type="button" variant="ghost" size="icon-sm" onClick={onDismiss} aria-label="Dismiss Get started">
           <X aria-hidden />
@@ -86,4 +93,23 @@ export function SetupChecklist({ checklist, go, onCreateTeam, onDismiss }: Props
       </ul>
     </section>
   );
+}
+
+/**
+ * #1412 (ADR-0172): on the Trial, the credits used of the Trial's and when it ends, from Billing; nothing on another
+ * plan, or when Billing cannot be read.
+ */
+function useTrial(client: ApiClient): string | null {
+  const [overview, setOverview] = useState<BillingOverviewResponse | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchBillingOverview(client, controller.signal).then((result) => {
+      if (!controller.signal.aborted && result.ok) setOverview(result.value);
+    });
+    return () => controller.abort();
+  }, [client]);
+  if (overview === null || overview.plan !== "trial") return null;
+  const { cycleUsedMillicredits, cycleGrantedMillicredits } = overview.credits;
+  const used = `${formatCredits(cycleUsedMillicredits)} of ${formatCredits(cycleGrantedMillicredits)} Trial credits used`;
+  return overview.cycle === null ? used : `${used} · ends on ${formatDate(new Date(overview.cycle.endsAt))}`;
 }
