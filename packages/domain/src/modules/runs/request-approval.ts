@@ -111,7 +111,8 @@ export async function requestApproval(
    * still approve this write here, read under the Room's lock; nothing for a request for an account.
    */
   const ruleThatApproves = async (tx: Tx) => {
-    if (action.needsAccount) return undefined;
+    // #1407: an operation the Tool no longer offers has no revision, and no rule approves it.
+    if (action.needsAccount || operationRevisionId === null) return undefined;
     const rules = await findMatchingApprovalRules(tx, auth, {
       agentId: run.agentId,
       toolId: action.toolId,

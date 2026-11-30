@@ -84,9 +84,14 @@ export async function findApprovalRule(
   db: Db | Tx,
   auth: AuthContext,
   ruleId: string,
-): Promise<(ApprovalRuleRecord & { revoked: boolean }) | undefined> {
+): Promise<(ApprovalRuleRecord & { revoked: boolean; operationRevisionId: string | null }) | undefined> {
   const [row] = await db
-    .select({ ...columns, revokedAt: approvalRule.revokedAt, holds: sql<boolean>`${holdsForContract}` })
+    .select({
+      ...columns,
+      operationRevisionId: approvalRule.operationRevisionId,
+      revokedAt: approvalRule.revokedAt,
+      holds: sql<boolean>`${holdsForContract}`,
+    })
     .from(approvalRule)
     .where(and(inWorkspace(approvalRule.workspaceId, auth), eq(approvalRule.id, ruleId)))
     .limit(1);
