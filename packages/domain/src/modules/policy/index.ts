@@ -20,6 +20,7 @@ export {
   type SignUpRefusal,
 } from "./can-create-workspace.ts";
 export { canDecideApproval } from "./can-decide-approval.ts";
+export { canDecideToolRequest, canSeeToolRequest } from "./can-decide-tool-request.ts";
 export { canDismissRun } from "./can-dismiss-run.ts";
 export { canEditAgentKnowledge } from "./can-edit-agent-knowledge.ts";
 export { agentsAreIdleInCall, spendVelocityReached } from "./can-fire-routine.ts";

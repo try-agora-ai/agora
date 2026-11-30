@@ -77,6 +77,7 @@ import {
   NodeListResponse,
   OnboardingResponse,
   OwnToolAccountListResponse,
+  PendingToolRequestsResponse,
   type PlanChangeBody,
   PlanChangeResponse,
   type PlanCheckoutBody,
@@ -103,6 +104,7 @@ import {
   RoomMemorySettingsBody,
   RoomResponse,
   RoomToolListResponse,
+  RoomToolRequestsResponse,
   RoomTurnTakingBody,
   RoutineFiringListResponse,
   RoutineListResponse,
@@ -122,6 +124,7 @@ import {
   ToolCatalogResponse,
   ToolListResponse,
   ToolOperationChangesResponse,
+  ToolRequestDecisionResponse,
   ToolResponse,
   ToolUsersResponse,
   type UpdateRoutineBody,
@@ -2167,6 +2170,25 @@ export const fetchApprovalRules = (client: ApiClient, agentId?: string, signal?:
 /** ADR-0119: revokes a rule; the agent's next identical action asks the Room again. */
 export const revokeApprovalRule = (client: ApiClient, ruleId: string) =>
   act(() => client["approval-rules"][":ruleId"].$delete({ param: { ruleId } }), noContent);
+
+/** #1405: the requests for a Tool of the Room the person may see, and whether they decide them; none for who may not. */
+export const fetchRoomToolRequests = (client: ApiClient, roomId: string, signal?: AbortSignal) =>
+  read(
+    () => client["tool-requests"].room[":roomId"].$get({ param: { roomId } }, { init: { signal } }),
+    200,
+    RoomToolRequestsResponse,
+  );
+
+/** #1405: the pending requests for a Tool of the workspace, for an Owner in Manage. */
+export const fetchPendingToolRequests = (client: ApiClient, signal?: AbortSignal) =>
+  read(() => client["tool-requests"].$get(undefined, { init: { signal } }), 200, PendingToolRequestsResponse);
+
+/** #1405: an Owner gives the agent the Tool, or declines; a refusal says why (decided already, Tool unavailable). */
+export const decideToolRequest = (client: ApiClient, toolRequestId: string, decision: "accept" | "decline") =>
+  act(
+    () => client["tool-requests"][":toolRequestId"].decision.$post({ param: { toolRequestId }, json: { decision } }),
+    answer([200], ToolRequestDecisionResponse),
+  );
 
 /** ADR-0101: role changes remain scoped to the Collection's access policy. */
 export const setCollectionGrantRole = (

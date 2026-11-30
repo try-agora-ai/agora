@@ -5,6 +5,7 @@ import { type OperationSearchScope, type RoomTool, readOperationSearchScope } fr
 import type { UnavailableOperationReason } from "../policy/index.ts";
 import { parseOperationQuery, rankOperations, termsOf } from "./operation-search.ts";
 import { operationAlias } from "./operation-tools.ts";
+import { REQUEST_TOOL } from "./request-tool-tool.ts";
 import type { RunToolsInput } from "./tool-gateway.ts";
 
 // #1404 (ADR-0167): the search of operations. Above a threshold, the operations of the Tools that apply in the Room
@@ -65,7 +66,8 @@ export function findOperationsTool(
 ): { tool: AgentTool; loadByName: (name: string) => () => Promise<AgentToolOutput> } {
   // Every name loaded before a pause counts in the limit, even one whose operation left the Tool since: it was loaded
   // in this Run, and forgetting it would let the Run load past LOADED_MAX.
-  const loaded = new Set(input.loadedBefore ?? []);
+  // #1405: `request_tool` is loaded with a suggestion, outside the limit of operations.
+  const loaded = new Set((input.loadedBefore ?? []).filter((name) => name !== REQUEST_TOOL));
   const budget = Math.min(LOADED_MAX, DECLARED_MAX - fixedCount);
   const ended = (content: string, outcome: OperationSearchOutcome, found: number, load: string[] = []) => ({
     content,
@@ -130,7 +132,7 @@ export function findOperationsTool(
       ...notAvailable.map((each) => `- ${each.name}: exists, not available in this Room: ${REASONS[each.reason]}.`),
       ...suggested.map(
         (each) =>
-          `- The Tool ${each.name} is in the workspace but was not given to you: tell who asked that an Owner of the workspace can give it to you.`,
+          `- The Tool ${each.name} (${each.prefix}) is in the workspace but was not given to you: ask the Owners for it with ${REQUEST_TOOL}, and tell who asked.`,
       ),
       ...missing
         .filter((name) => !notAvailable.some((each) => each.name === name))
@@ -153,7 +155,9 @@ export function findOperationsTool(
           : notAvailable.length > 0 || suggested.length > 0
             ? "not_available"
             : "none";
-    return ended([...lines, ...notes].join("\n"), outcome, found.length, toLoad);
+    // #1405: a Tool named that the agent lacks loads the request for it, the only way the run learns of the action.
+    const loads = suggested.length > 0 ? [...toLoad, REQUEST_TOOL] : toLoad;
+    return ended([...lines, ...notes].join("\n"), outcome, found.length, loads);
   }
 
   return {

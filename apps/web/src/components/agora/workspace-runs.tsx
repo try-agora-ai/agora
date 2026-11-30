@@ -18,6 +18,7 @@ import { FilterSelect } from "./filter-select.tsx";
 import { LibraryFilterRow } from "./library-filters.tsx";
 import { LibraryHeading } from "./library-heading.tsx";
 import { LibraryListContent } from "./library-list-content.tsx";
+import { PendingToolRequests } from "./pending-tool-requests.tsx";
 import { type RunDecisions, RunDetail } from "./run-detail.tsx";
 import { formatTotalCost, RUN_COLUMNS, RunRow } from "./run-row.tsx";
 
@@ -249,6 +250,8 @@ export function WorkspaceRuns({
         description={`Every run of an agent in ${workspaceName}: who asked for it, what it cost and what the gate and the checker decided about its answer. Costs are estimates, from the tokens the model's provider reports and the model's prices.`}
       />
       {banner}
+      {/* #1405: the agents' requests for a Tool wait here for an Owner, as on their cards in the Rooms. */}
+      <PendingToolRequests client={client} onSignedOut={onSignedOut} />
       <div className="flex items-end justify-between gap-4">
         <LibraryFilterRow>
           <FilterSelect label="Period" width="w-38" value={period} options={PERIODS} onChange={setPeriod} />

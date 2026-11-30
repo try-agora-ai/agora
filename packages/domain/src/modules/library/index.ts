@@ -118,6 +118,12 @@ export { startToolOAuth, startToolReconnection } from "./start-tool-oauth.ts";
 export { toolAccountLabels } from "./tool-account-labels.ts";
 export { findToolCatalogId } from "./tool-mark.ts";
 export { listToolOperationChanges } from "./tool-operation-changes.ts";
+export {
+  decideToolRequest,
+  listPendingToolRequests,
+  listRoomToolRequests,
+  requestToolForAgent,
+} from "./tool-requests.ts";
 export { listToolUsers } from "./tool-users.ts";
 export type { ToolView } from "./tool-view.ts";
 export {

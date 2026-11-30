@@ -162,7 +162,8 @@ it("a run with 300 operations declares only its fixed tools and the search, and 
   const { reply } = await generate(deps, owner, roomId, agentId, runtime);
 
   expect(runtime.toolsDeclared).toEqual([FIXED]);
-  expect(runtime.toolsOffered[0]).toHaveLength(302);
+  // The 300 operations, the two fixed tools and, deferred until the search names a Tool the agent lacks, request_tool.
+  expect(runtime.toolsOffered[0]).toHaveLength(303);
   expect(runtime.toolsLoaded).toEqual([["linear_acme__list_issues"]]);
   const [found, called] = textOf(reply).split("\n---\n");
   expect(found).toBe(
@@ -296,7 +297,7 @@ it("a Tool retired after the search is no longer found, and its loaded operation
 });
 
 const SUGGESTION =
-  "- The Tool GitHub is in the workspace but was not given to you: tell who asked that an Owner of the workspace can give it to you.";
+  "- The Tool GitHub (github_acme) is in the workspace but was not given to you: ask the Owners for it with request_tool, and tell who asked.";
 
 /** The Room of `setUp` with a Tool GitHub of the workspace Atlas was not given. */
 async function withGitHub() {
