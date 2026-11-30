@@ -6,11 +6,12 @@ import {
   MeResponse,
   Problem,
   ToolListResponse,
+  ToolOperationChangesResponse,
   ToolResponse,
   ToolUsersResponse,
   WorkspaceResponse,
 } from "@agora/contracts";
-import { createMcpToolServer } from "@agora/domain";
+import { createMcpToolServer, refreshToolOperations } from "@agora/domain";
 import {
   type FakeLinearMcpServer,
   makeTestDeps,
@@ -285,6 +286,7 @@ const routesOf = (toolId: string) =>
     ["GET", "/library/tools", undefined],
     ["GET", `/library/tools/${toolId}`, undefined],
     ["GET", `/library/tools/${toolId}/agents`, undefined],
+    ["GET", `/library/tools/${toolId}/changes`, undefined],
     ["PUT", `/library/tools/${toolId}/audience`, { audience: null }],
     ["PUT", `/library/tools/${toolId}/operations`, { operations: [{ name: "list_issues", access: "off" }] }],
     ["POST", `/library/tools/${toolId}/token`, { token: TOKEN }],
@@ -314,6 +316,29 @@ it("an Owner reads which agents have the Tool", async () => {
   expect(used.agents).toEqual([
     { id: atlas.id, name: "Atlas", archived: false },
     { id: old.id, name: "Old Atlas", archived: true },
+  ]);
+});
+
+// fails if: the Owner cannot read what the daily refresh changed in the Tool's list, or reads it in another shape (#1407)
+it("an Owner reads the operation the daily refresh found new on the server", async () => {
+  const { deps, app, linear } = await withLinear();
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const tool = await createdTool(app, owner.session, linear.url);
+  const changes = () => app.request(`/library/tools/${tool.id}/changes`, { headers: owner.session });
+  expect((await expectJson(await changes(), 200, ToolOperationChangesResponse)).changes).toEqual([]);
+  linear.addOperation("archive_issue", false);
+
+  await refreshToolOperations({ ...deps, toolTokens: deps.toolTokens });
+
+  const read = await expectJson(await changes(), 200, ToolOperationChangesResponse);
+  expect(read.changes).toEqual([
+    {
+      operation: "archive_issue",
+      change: "added",
+      before: null,
+      after: expect.objectContaining({ access: "write" }),
+      at: "2026-01-01T00:00:00.000Z",
+    },
   ]);
 });
 

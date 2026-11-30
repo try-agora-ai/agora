@@ -220,6 +220,31 @@ export const ToolUsersResponse = z.strictObject({
 });
 export type ToolUsersResponse = z.infer<typeof ToolUsersResponse>;
 
+/** #1407: an operation as a change of a Tool's list recorded it: its description, its schema and how it may be used. */
+const ToolOperationState = z.strictObject({
+  description: z.string().nullable(),
+  inputSchema: z.record(z.string(), z.unknown()),
+  access: ToolOperationAccess,
+});
+
+/**
+ * #1407 (ADR-0063, amended): response of `GET /library/tools/:toolId/changes`, what the daily refresh of the Tool's list
+ * changed, the most recent first: an operation the server started offering (`before` null), one whose description or
+ * schema changed, or one it stopped offering (`after` null).
+ */
+export const ToolOperationChangesResponse = z.strictObject({
+  changes: z.array(
+    z.strictObject({
+      operation: z.string(),
+      change: z.enum(["added", "changed", "removed"]),
+      before: ToolOperationState.nullable(),
+      after: ToolOperationState.nullable(),
+      at: z.iso.datetime(),
+    }),
+  ),
+});
+export type ToolOperationChangesResponse = z.infer<typeof ToolOperationChangesResponse>;
+
 /** Response of `GET /library/tools`: the oldest first. */
 export const ToolListResponse = z.strictObject({ tools: z.array(ToolResponse) });
 export type ToolListResponse = z.infer<typeof ToolListResponse>;

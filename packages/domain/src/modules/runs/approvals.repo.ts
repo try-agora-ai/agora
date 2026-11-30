@@ -61,6 +61,8 @@ export type ApprovalRecord = {
   declineReason: string | null;
   /** Launch pack (ADR-0119): the standing rule that approved it; `decidedBy` is who made the rule. */
   ruleId: string | null;
+  /** #1407: the revision of the operation the request was written under; an "Always allow" holds for it alone. */
+  operationRevisionId: string | null;
 };
 
 type ApprovalKind = "write" | "account";
@@ -81,6 +83,7 @@ const columns = {
   kind: approval.kind,
   declineReason: approval.declineReason,
   ruleId: approval.ruleId,
+  operationRevisionId: approval.operationRevisionId,
 };
 
 const isStatus = (value: string): value is ApprovalStatus => Object.hasOwn(TRANSITIONS, value);

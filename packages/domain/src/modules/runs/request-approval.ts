@@ -6,7 +6,13 @@ import { uuidv7 } from "../../platform/ids.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findActiveRole } from "../identity/index.ts";
-import { findOperationAccess, findToolAccountMode, findToolCatalogId, findWriteLevel } from "../library/index.ts";
+import {
+  findOperationAccess,
+  findToolAccountMode,
+  findToolCatalogId,
+  findWriteLevel,
+  holdOperationRevision,
+} from "../library/index.ts";
 import { canMakeApprovalRule, canManageTools, canRunWithoutApproval } from "../policy/index.ts";
 import {
   announceAttention,
@@ -87,6 +93,7 @@ export async function requestApproval(
   let byRule: { ruleId: string; createdBy: string; role: AuthContext["role"] } | undefined;
   // ADR-0168: or the agent's "Read and write" level on the Tool, in the name of the Owner who set it.
   let byLevel: { grantedBy: string; role: AuthContext["role"] } | undefined;
+  let operationRevisionId: string | null = null;
   const payload: {
     approvalId: string;
     runId: string;
@@ -120,7 +127,8 @@ export async function requestApproval(
    * still approve this write here, read under the Room's lock; nothing for a request for an account.
    */
   const ruleThatApproves = async (tx: Tx) => {
-    if (action.needsAccount) return undefined;
+    // #1407: an operation the Tool no longer offers has no revision, and no rule approves it.
+    if (action.needsAccount || operationRevisionId === null) return undefined;
     // ADR-0168: a sensitive operation asks a person every time, whatever rule was made for it.
     const sensitive =
       (await findOperationAccess(tx, auth, { toolId: action.toolId, operation: action.operation })) === "sensitive";
@@ -168,6 +176,9 @@ export async function requestApproval(
     const request = { text: "", permissionsVersion: input.permissionsVersion };
     const decided = checkBeforePost(run, request, { permissionsVersion: current, citedOutside: 0 });
     if (decided.decision !== "release") return err({ code: "permissions_changed" });
+    // #1407: the operation's revision, held until the request is written: a refresh changing it waits, so a rule that
+    // approves here was given for the revision the request is asked under.
+    operationRevisionId = (await holdOperationRevision(tx, auth, action.toolId, action.operation)) ?? null;
     byLevel = await levelThatApproves(tx);
     byRule = byLevel ? undefined : await ruleThatApproves(tx);
     // The event is written after `authorize`, from this same object: the request says the rule approved it.
@@ -216,6 +227,7 @@ export async function requestApproval(
             createdAt: now,
             expiresAt,
             kind: action.needsAccount ? "account" : "write",
+            operationRevisionId,
           },
           byRule,
           byLevel,

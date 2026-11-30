@@ -36,6 +36,7 @@ import { isUnclear, OperationRow } from "./operation-row.tsx";
 import { ProviderMark } from "./provider-mark.tsx";
 import { ReplaceTokenDialog } from "./replace-token-dialog.tsx";
 import { ToolAccessLevels } from "./tool-access-levels.tsx";
+import { ToolChanges, useToolChanges } from "./tool-changes.tsx";
 import { ToolUsedBy, useToolUsers } from "./tool-used-by.tsx";
 import { UnapprovedWrites } from "./unapproved-writes.tsx";
 
@@ -111,6 +112,9 @@ export function ToolPage({
   });
 
   const users = useToolUsers(client, toolId, failureText, onSignedOut);
+  // #1407: the Changes are read the first time their tab is opened.
+  const [changesOpened, setChangesOpened] = useState(false);
+  const changes = useToolChanges(client, toolId, changesOpened, failureText, onSignedOut);
   const reading = useReadRetry(
     useCallback((signal: AbortSignal) => fetchTool(client, toolId, signal), [client, toolId]),
     (read) => {
@@ -272,7 +276,13 @@ export function ToolPage({
         </Notice>
       )}
       {listChange !== null && <Notice variant="info">{listChange.text}</Notice>}
-      <Tabs defaultValue="info" className="flex shrink-0 flex-col gap-5 sm:min-h-0 sm:flex-1">
+      <Tabs
+        defaultValue="info"
+        onValueChange={(value) => {
+          if (value === "changes") setChangesOpened(true);
+        }}
+        className="flex shrink-0 flex-col gap-5 sm:min-h-0 sm:flex-1"
+      >
         <TabsList aria-label="Tool details" className="h-10">
           <TabsTrigger value="info" className="px-3 text-muted-foreground">
             Info
@@ -282,6 +292,9 @@ export function ToolPage({
           </TabsTrigger>
           <TabsTrigger value="access" className="px-3 text-muted-foreground">
             Access
+          </TabsTrigger>
+          <TabsTrigger value="changes" className="px-3 text-muted-foreground">
+            Changes
           </TabsTrigger>
         </TabsList>
         <TabsContent value="info" className="flex shrink-0 flex-col gap-5 sm:min-h-0 sm:flex-1">
@@ -344,7 +357,7 @@ export function ToolPage({
                   {`Operations · ${tool.operations.length}`}
                 </h2>
                 <p className="text-13 leading-5 text-muted-foreground">
-                  {`A Write runs without asking for an agent at Read and write, and asks at Ask for approval. A Sensitive one always waits for someone in the Room to approve it, and one turned Off is never offered to agents. Agora suggests each class; correct it here. What ${tool.name} starts to offer reaches agents only after ${signedIn ? "Reconnect" : "Update list"}.`}
+                  {`A Write runs without asking for an agent at Read and write, and asks at Ask for approval. A Sensitive one always waits for someone in the Room to approve it, and one turned Off is never offered to agents. Agora suggests each class; correct it here. Agora reads the list once a day, or at once with ${signedIn ? "Reconnect" : "Update list"}, and shows what changed in Changes.`}
                 </p>
               </div>
               <span className="shrink-0 self-center text-xs leading-normal text-muted-foreground">
@@ -398,6 +411,9 @@ export function ToolPage({
             onSignedOut={onSignedOut}
           />
           <UnapprovedWrites client={client} toolId={tool.id} failureText={failureText} onSignedOut={onSignedOut} />
+        </TabsContent>
+        <TabsContent value="changes">
+          <ToolChanges reading={changes} />
         </TabsContent>
       </Tabs>
       {dialog !== null && (

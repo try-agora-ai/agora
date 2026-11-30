@@ -125,6 +125,7 @@ import {
   type ToolAccessLevel,
   ToolCatalogResponse,
   ToolListResponse,
+  ToolOperationChangesResponse,
   ToolRequestDecisionResponse,
   ToolResponse,
   ToolUsersResponse,
@@ -1945,6 +1946,14 @@ export const fetchTool = (client: ApiClient, toolId: string, signal?: AbortSigna
   );
 
 /** #429: the agents that have the Tool, its Used by. */
+/** #1407: what the daily refresh changed in a Tool's list, the most recent first. */
+export const fetchToolChanges = (client: ApiClient, toolId: string, signal?: AbortSignal) =>
+  read(
+    () => client.library.tools[":toolId"].changes.$get({ param: { toolId } }, { init: { signal } }),
+    200,
+    ToolOperationChangesResponse,
+  );
+
 export const fetchToolUsers = (client: ApiClient, toolId: string, signal?: AbortSignal) =>
   read(
     () => client.library.tools[":toolId"].agents.$get({ param: { toolId } }, { init: { signal } }),

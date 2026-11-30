@@ -1,4 +1,5 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, gt, inArray, ne, type SQL, sql } from "drizzle-orm";
+import type { PgColumn } from "drizzle-orm/pg-core";
 import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -7,7 +8,21 @@ import { uuidv7 } from "../../platform/ids.ts";
 import type { ToolServerOperation } from "../../ports/tool-server.ts";
 import { agent } from "../agents/index.ts";
 import { type ClassificationSource, classifyOperation, type OperationRisk } from "./classify-operation.ts";
-import { agentVersionTool, connection, tool, toolAccount, toolOperation } from "./library.schema.ts";
+import {
+  agentVersionTool,
+  connection,
+  type ToolOperationState,
+  tool,
+  toolAccount,
+  toolOperation,
+  toolOperationChange,
+} from "./library.schema.ts";
+import {
+  diffToolOperations,
+  type KeptToolOperation,
+  operationFingerprint,
+  type ToolOperationsDiff,
+} from "./tool-operation-diff.ts";
 import { freeToolPrefix, suggestToolPrefix } from "./tool-prefix.ts";
 
 // #382: the only functions that touch `tool` and `tool_operation`, and the Connections of `kind = 'mcp'`. Each one is
@@ -154,7 +169,11 @@ export async function listToolRecords(db: Db | Tx, auth: AuthContext): Promise<T
 }
 
 /** The active Tool of the caller's workspace; `undefined` when there is none with this id in it. */
-export async function findToolRecord(db: Db | Tx, auth: AuthContext, toolId: string): Promise<ToolRecord | undefined> {
+export async function findToolRecord(
+  db: Db | Tx,
+  auth: WorkspaceScope,
+  toolId: string,
+): Promise<ToolRecord | undefined> {
   const [row] = await db
     .select(toolColumns)
     .from(tool)
@@ -185,7 +204,7 @@ export async function findActiveToolNames(
  * The active Tool, its row locked until the transaction ends: two changes to it take turns. It comes after the
  * workspace row and before a Collection's (ADR-0026, order of locks).
  */
-export async function lockToolRecord(tx: Tx, auth: AuthContext, toolId: string): Promise<ToolRecord | undefined> {
+export async function lockToolRecord(tx: Tx, auth: WorkspaceScope, toolId: string): Promise<ToolRecord | undefined> {
   const [locked] = await tx
     .select({ id: tool.id })
     .from(tool)
@@ -294,61 +313,244 @@ export async function insertTool(
 }
 
 /**
- * Brings the Tool's operations to what the server offers now: each one it still offers keeps its class and takes the
- * server's description, schema and hint; one it offers for the first time is classified by `classifyOperation`
- * (ADR-0168), and when no rule decides it starts `sensitive`, `judge_pending`, for the judge's sweep; one it stopped
- * offering is marked removed. How many operations it has after.
+ * Brings the Tool's operations to what the server offers now, by the same comparison as the daily refresh (#1407):
+ * one it still offers as it was keeps how the Owner classified it; one whose description or schema changed takes them,
+ * starts a new revision and, marked "Read", goes back to "Needs approval"; one it offers for the first time is
+ * classified by `classifyOperation` (ADR-0168), sensitive and pending for the judge when no rule decides it; one it
+ * stopped offering is marked removed. Each change is recorded in the Tool's
+ * changes once the Tool has a list, so not at its creation. How many operations it has after.
  */
 export async function syncToolOperations(
   tx: Tx,
-  auth: AuthContext,
+  auth: WorkspaceScope,
   toolId: string,
   offered: ToolServerOperation[],
   now: Date,
 ): Promise<number> {
-  const known = new Set((await listToolOperationRecords(tx, auth, [toolId])).map((each) => each.name));
-  const offeredNames = new Set(offered.map((each) => each.name));
-  const ofTool = and(inWorkspace(toolOperation.workspaceId, auth), eq(toolOperation.toolId, toolId));
-  const isActive = eq(toolOperation.status, "active");
-  const gone = [...known].filter((name) => !offeredNames.has(name));
-  if (gone.length > 0) {
-    await tx
-      .update(toolOperation)
-      .set({ status: "removed", removedAt: now })
-      .where(and(ofTool, isActive, inArray(toolOperation.name, gone)));
+  const kept = await listKeptToolOperations(tx, auth, toolId);
+  await applyToolOperationsDiff(tx, auth, toolId, diffToolOperations(kept, offered), now, { record: kept.length > 0 });
+  return offered.length;
+}
+
+/**
+ * #1407: the active Tools of every workspace, by id, a page of 100 after `after`, for the daily refresh of their lists.
+ * Crosses workspaces on purpose: the refresh is the system's, and each Tool is then read within its own workspace.
+ */
+export async function dangerouslyListActiveTools(
+  db: Db,
+  after?: string,
+): Promise<Array<{ id: string; workspaceId: string }>> {
+  return db
+    .select({ id: tool.id, workspaceId: tool.workspaceId })
+    .from(tool)
+    .where(and(isActiveTool, after ? gt(tool.id, after) : undefined))
+    .orderBy(asc(tool.id))
+    .limit(100);
+}
+
+/** #1407: the Tool's active operations as kept, with their fingerprints, for the comparison with the server's list. */
+export async function listKeptToolOperations(
+  tx: Tx,
+  auth: WorkspaceScope,
+  toolId: string,
+): Promise<KeptToolOperation[]> {
+  const rows = await tx
+    .select({
+      name: toolOperation.name,
+      description: toolOperation.description,
+      inputSchema: toolOperation.inputSchema,
+      access: toolOperation.access,
+      readOnlyHint: toolOperation.readOnlyHint,
+      fingerprint: toolOperation.fingerprint,
+    })
+    .from(toolOperation)
+    .where(
+      and(
+        inWorkspace(toolOperation.workspaceId, auth),
+        eq(toolOperation.toolId, toolId),
+        eq(toolOperation.status, "active"),
+      ),
+    )
+    .orderBy(asc(toolOperation.name));
+  return rows.map((row) => ({ ...row, access: asAccess(row.access) }));
+}
+
+/**
+ * #1407 (ADR-0063, amended): applies what the refresh found to the Tool's operations and records each new, changed and
+ * removed one with how it was before and after. A new one is classified by `classifyOperation` (ADR-0168); a hint alone is applied and
+ * not recorded. The caller holds the Tool's row.
+ */
+export async function applyToolOperationsDiff(
+  tx: Tx,
+  auth: WorkspaceScope,
+  toolId: string,
+  diff: ToolOperationsDiff,
+  now: Date,
+  options: { record: boolean } = { record: true },
+): Promise<void> {
+  const ofOperation = (name: string) =>
+    and(
+      inWorkspace(toolOperation.workspaceId, auth),
+      eq(toolOperation.toolId, toolId),
+      eq(toolOperation.status, "active"),
+      eq(toolOperation.name, name),
+    );
+  const changes: Array<{
+    name: string;
+    change: "added" | "changed" | "removed";
+    before?: ToolOperationState;
+    after?: ToolOperationState;
+  }> = [];
+  for (const operation of diff.removed) {
+    await tx.update(toolOperation).set({ status: "removed", removedAt: now }).where(ofOperation(operation.name));
+    changes.push({ name: operation.name, change: "removed", before: stateOf(operation, operation.access) });
   }
-  for (const operation of offered.filter((each) => known.has(each.name))) {
+  for (const { before, offered, access } of diff.changed) {
     await tx
       .update(toolOperation)
       .set({
-        description: operation.description,
-        inputSchema: operation.inputSchema,
-        readOnlyHint: operation.readOnlyHint,
+        description: offered.description,
+        inputSchema: offered.inputSchema,
+        readOnlyHint: offered.readOnlyHint,
+        fingerprint: operationFingerprint(offered),
+        access,
+        // A new revision: an "Always allow" of the one before no longer holds (ADR-0119).
+        revisionId: uuidv7(now),
       })
-      .where(and(ofTool, isActive, eq(toolOperation.name, operation.name)));
+      .where(ofOperation(offered.name));
+    changes.push({
+      name: offered.name,
+      change: "changed",
+      before: stateOf(before, before.access),
+      after: stateOf(offered, access),
+    });
   }
-  const added = offered.filter((each) => !known.has(each.name));
-  if (added.length > 0) {
-    await tx.insert(toolOperation).values(
-      added.map((operation) => {
-        const classified = classifyOperation(operation);
-        return {
-          id: uuidv7(now),
-          workspaceId: auth.workspaceId,
-          toolId,
-          name: operation.name,
-          description: operation.description,
-          inputSchema: operation.inputSchema,
-          access: classified?.access ?? "sensitive",
-          classifiedBy: classified?.source ?? "judge_pending",
-          readOnlyHint: operation.readOnlyHint,
-          createdAt: now,
-          status: "active",
-        };
-      }),
-    );
+  for (const operation of diff.hintChanged) {
+    await tx.update(toolOperation).set({ readOnlyHint: operation.readOnlyHint }).where(ofOperation(operation.name));
   }
-  return offeredNames.size;
+  for (const operation of diff.added) {
+    const id = uuidv7(now);
+    // ADR-0168: classified by the server's hint and the verb of its name, which only suggest; when no rule decides it
+    // starts sensitive, for the judge's sweep.
+    const classified = classifyOperation(operation);
+    const access = classified?.access ?? "sensitive";
+    await tx.insert(toolOperation).values({
+      id,
+      // Its first revision, never one of a row of the same name before it.
+      revisionId: id,
+      workspaceId: auth.workspaceId,
+      toolId,
+      name: operation.name,
+      description: operation.description,
+      inputSchema: operation.inputSchema,
+      access,
+      classifiedBy: classified?.source ?? "judge_pending",
+      readOnlyHint: operation.readOnlyHint,
+      fingerprint: operationFingerprint(operation),
+      createdAt: now,
+      status: "active",
+    });
+    changes.push({ name: operation.name, change: "added", after: stateOf(operation, access) });
+  }
+  if (changes.length === 0 || !options.record) return;
+  await tx.insert(toolOperationChange).values(
+    changes.map((each) => ({
+      id: uuidv7(now),
+      workspaceId: auth.workspaceId,
+      toolId,
+      operationName: each.name,
+      change: each.change,
+      before: each.before ?? null,
+      after: each.after ?? null,
+      createdAt: now,
+    })),
+  );
+}
+
+const stateOf = (
+  operation: Pick<ToolServerOperation, "description" | "inputSchema">,
+  access: ToolAccess,
+): ToolOperationState => ({ description: operation.description, inputSchema: operation.inputSchema, access });
+
+/** #1407: an operation's revision; a row from before `revision_id` is its own first revision. */
+const revisionOf = sql<string>`coalesce(${toolOperation.revisionId}, ${toolOperation.id})`;
+
+/**
+ * #1407: the revision of the Tool's active operation `name`, `undefined` when the Tool does not offer it. A share lock
+ * holds the operation until the caller's transaction ends: a refresh that changes it waits, so the revision read is the
+ * one in force while the caller writes what depends on it.
+ */
+export async function holdOperationRevision(
+  tx: Tx,
+  auth: WorkspaceScope,
+  toolId: string,
+  name: string,
+): Promise<string | undefined> {
+  const [row] = await tx
+    .select({ revisionId: revisionOf })
+    .from(toolOperation)
+    .where(
+      and(
+        inWorkspace(toolOperation.workspaceId, auth),
+        eq(toolOperation.toolId, toolId),
+        eq(toolOperation.status, "active"),
+        eq(toolOperation.name, name),
+      ),
+    )
+    .for("share");
+  return row?.revisionId;
+}
+
+/**
+ * #1407 (ADR-0063, amended): a condition true while the active operation `operation` of the Tool `toolId` is still in
+ * the revision `revisionId`. An "Always allow" given for an earlier revision (its contract changed, or it left and came
+ * back), or with none known, no longer holds; nor does one for an operation the Tool no longer offers. For the runs
+ * module, which keeps the rules; the operation stays this module's table.
+ */
+export function operationInRevision(columns: {
+  workspaceId: PgColumn;
+  toolId: PgColumn;
+  operation: PgColumn;
+  revisionId: PgColumn;
+}): SQL {
+  return sql`exists (select 1 from ${toolOperation} where ${toolOperation.workspaceId} = ${columns.workspaceId} and ${toolOperation.toolId} = ${columns.toolId} and ${toolOperation.name} = ${columns.operation} and ${toolOperation.status} = 'active' and ${revisionOf} = ${columns.revisionId})`;
+}
+
+/** #1407: a change of a Tool's list, as the refresh recorded it. */
+export type ToolOperationChangeRecord = {
+  operationName: string;
+  change: "added" | "changed" | "removed";
+  before: ToolOperationState | null;
+  after: ToolOperationState | null;
+  createdAt: Date;
+};
+
+/** #1407: the latest `limit` changes of the Tool's list, the most recent first. */
+export async function listToolOperationChangeRecords(
+  db: Db | Tx,
+  auth: AuthContext,
+  toolId: string,
+  limit: number,
+): Promise<ToolOperationChangeRecord[]> {
+  const rows = await db
+    .select({
+      operationName: toolOperationChange.operationName,
+      change: toolOperationChange.change,
+      before: toolOperationChange.before,
+      after: toolOperationChange.after,
+      createdAt: toolOperationChange.createdAt,
+    })
+    .from(toolOperationChange)
+    .where(and(inWorkspace(toolOperationChange.workspaceId, auth), eq(toolOperationChange.toolId, toolId)))
+    .orderBy(desc(toolOperationChange.createdAt), desc(toolOperationChange.id))
+    .limit(limit);
+  return rows.map((row) => {
+    // tool_operation_change_change_check allows only these.
+    if (row.change !== "added" && row.change !== "changed" && row.change !== "removed") {
+      throw new Error(`A change of a Tool's list has an unknown kind: ${row.change}`);
+    }
+    return { ...row, change: row.change };
+  });
 }
 
 /**
@@ -500,7 +702,7 @@ export async function insertVersionTools(
  */
 export async function markNeedsReconnecting(
   db: Db | Tx,
-  auth: AuthContext,
+  auth: WorkspaceScope,
   change: { connectionId: string; credentialId: string; grant: number; at: Date },
 ): Promise<boolean> {
   const marked = await db
@@ -685,6 +887,34 @@ export async function listToolUsers(
 /** Launch pack: whether the workspace has an active Tool, for the checklist's "Connect a tool". */
 export async function hasActiveTool(db: Db | Tx, auth: AuthContext): Promise<boolean> {
   const n = await db.$count(tool, and(inWorkspace(tool.workspaceId, auth), eq(tool.status, "active")));
+  return n > 0;
+}
+
+/**
+ * #1414 (ADR-0174): whether the workspace has a Tool an agent can use: active, with at least one active operation that
+ * is not off. A source of "activated".
+ */
+export async function hasUsableTool(db: Db | Tx, scope: WorkspaceScope): Promise<boolean> {
+  const n = await db.$count(
+    tool,
+    and(
+      inWorkspace(tool.workspaceId, scope),
+      eq(tool.status, "active"),
+      exists(
+        db
+          .select({ id: toolOperation.id })
+          .from(toolOperation)
+          .where(
+            and(
+              eq(toolOperation.workspaceId, tool.workspaceId),
+              eq(toolOperation.toolId, tool.id),
+              eq(toolOperation.status, "active"),
+              ne(toolOperation.access, "off"),
+            ),
+          ),
+      ),
+    ),
+  );
   return n > 0;
 }
 

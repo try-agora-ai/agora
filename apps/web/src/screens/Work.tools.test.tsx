@@ -640,7 +640,11 @@ it.each([
   expect(await screen.findByText("Account")).toBeVisible();
   expect(screen.queryByText("Token")).toBeNull();
   expect(screen.getByText(text)).toBeVisible();
-  expect(screen.getByText(/reaches agents only after Reconnect\.$/)).toBeVisible();
+  expect(
+    screen.getByText(
+      /Agora reads the list once a day, or at once with Reconnect, and shows what changed in Changes\.$/,
+    ),
+  ).toBeVisible();
 });
 
 // fails if: a Tool connected with a token calls it an account, or tells to Reconnect instead of Update list
@@ -651,7 +655,11 @@ it("a Tool connected with a token says so under Token", async () => {
   expect(await screen.findByText("Token")).toBeVisible();
   expect(screen.queryByText("Account")).toBeNull();
   expect(screen.getByText("Saved on Oct 25. Agora never shows it again.")).toBeVisible();
-  expect(screen.getByText(/reaches agents only after Update list\.$/)).toBeVisible();
+  expect(
+    screen.getByText(
+      /Agora reads the list once a day, or at once with Update list, and shows what changed in Changes\.$/,
+    ),
+  ).toBeVisible();
 });
 
 // fails if: choosing a Collection as the audience does not send it
@@ -746,6 +754,97 @@ it("a Tool's Used by read without a session signs the person out", async () => {
     },
   });
   expect(await screen.findByRole("heading", { name: "Welcome to Agora" })).toBeVisible();
+});
+
+const changesOf = (changes: unknown[]) => ({
+  [`/api/library/tools/${LINEAR.id}/changes`]: { status: 200, body: { changes } },
+});
+const state = (description: string, access: "read" | "write" | "off") => ({
+  description,
+  inputSchema: { type: "object" },
+  access,
+});
+
+// fails if: a Tool's Changes does not show what the daily refresh added, changed and removed, how a changed operation
+// was before and after, or reads them before the tab is opened (#1407)
+it("a Tool's Changes shows what the daily refresh found on the server, with how each changed operation was", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 2, 3, 12) });
+  const { api } = pageOf(
+    changesOf([
+      {
+        operation: "archive_issue",
+        change: "added",
+        before: null,
+        after: state("Archive an issue", "write"),
+        at: new Date(2026, 2, 2, 8).toISOString(),
+      },
+      {
+        operation: "list_issues",
+        change: "changed",
+        before: state("List issues", "read"),
+        after: state("List and archive issues", "write"),
+        at: new Date(2026, 2, 2, 8).toISOString(),
+      },
+      {
+        operation: "create_issue",
+        change: "removed",
+        before: state("Create an issue", "write"),
+        after: null,
+        at: new Date(2026, 2, 2, 8).toISOString(),
+      },
+    ]),
+  );
+  await screen.findByRole("heading", { level: 1, name: "Linear" });
+  expect(api.requests).not.toContain(`GET /api/library/tools/${LINEAR.id}/changes`);
+
+  await openUsedBy("Changes");
+
+  const list = await screen.findByRole("list", { name: "Changes to the operations" });
+  expect(
+    within(list)
+      .getAllByRole("listitem")
+      .map((row) => row.textContent),
+  ).toEqual([
+    "archive_issueAdded · Mar 2, 8:00 AMArchive an issueNeeds approval",
+    "list_issuesChanged · Mar 2, 8:00 AMBefore: List issues · ReadAfter: List and archive issues · Needs approval",
+    "create_issueRemoved · Mar 2, 8:00 AMCreate an issue",
+  ]);
+});
+
+// fails if: a change of only the schema of an operation that already needed approval reads as nothing changed (#1407)
+it("a change of only an operation's input schema shows the schema before and after", async () => {
+  pageOf(
+    changesOf([
+      {
+        operation: "create_issue",
+        change: "changed",
+        before: { description: "Create an issue", inputSchema: { type: "object" }, access: "write" },
+        after: {
+          description: "Create an issue",
+          inputSchema: { type: "object", properties: { assignee: { type: "string" } } },
+          access: "write",
+        },
+        at: new Date(2026, 2, 2, 8).toISOString(),
+      },
+    ]),
+  );
+  await openUsedBy("Changes");
+
+  const row = within(await screen.findByRole("list", { name: "Changes to the operations" })).getByRole("listitem");
+  expect(within(row).getByText("Input schema changed")).toBeVisible();
+  expect(within(row).getByRole("figure", { name: "Input schema before" })).toHaveTextContent(
+    'Before{ "type": "object" }',
+  );
+  expect(within(row).getByRole("figure", { name: "Input schema after" })).toHaveTextContent(/After.*"assignee"/);
+});
+
+// fails if: a Tool whose list never changed shows an empty Changes without saying so
+it("a Tool whose list never changed says so in Changes", async () => {
+  pageOf(changesOf([]));
+  await openUsedBy("Changes");
+
+  expect(await screen.findByText("No changes yet")).toBeVisible();
+  expect(screen.queryByRole("list", { name: "Changes to the operations" })).toBeNull();
 });
 
 // fails if: the Tool page omits another year from its metadata, saved token or operation update
