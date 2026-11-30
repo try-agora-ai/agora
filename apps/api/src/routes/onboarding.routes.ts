@@ -118,7 +118,7 @@ export const teamTemplateRoutes = (base: Deps) => {
       const result = await createTeamFromTemplate({ ...deps, logger: c.get("logger") }, c.get("auth"), { templateId });
       if (result.ok) {
         // #1412 (ADR-0172): the first team applied ends the first run's step, once; "Start from scratch" skips it.
-        if (result.value.endedTeamStep) recordOnboardingStep("team", templateId === "scratch" ? "skipped" : "done");
+        if (result.value.endedTeamStep !== null) recordOnboardingStep("team", result.value.endedTeamStep);
         return c.json(toCreatedTeamDto(result.value), 201);
       }
       switch (result.error.code) {

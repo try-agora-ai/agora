@@ -88,21 +88,28 @@ export async function endStep(db: Db | Tx, auth: AuthContext, step: FirstRunStep
 }
 
 /**
- * The first template applied is the team's; a second one adds agents without changing what the step recorded. #1412:
- * `true` when this ended the team step.
+ * #1412 (ADR-0172): the team step's row, held until the caller's transaction ends, so the first template and the end
+ * of the step are decided together; `undefined` for a workspace without the row.
  */
-export async function recordTeamTemplate(
-  db: Db | Tx,
+export async function lockTeamChoice(
+  tx: Tx,
   auth: AuthContext,
-  templateId: string,
-  now: Date,
-): Promise<boolean> {
-  const ended = await endStep(db, auth, "team", now);
-  await db
-    .update(workspaceOnboarding)
-    .set({ teamTemplate: templateId })
-    .where(and(inWorkspace(workspaceOnboarding.workspaceId, auth), isNull(workspaceOnboarding.teamTemplate)));
-  return ended;
+): Promise<{ teamTemplate: string | null; teamChosenAt: Date | null } | undefined> {
+  const [row] = await tx
+    .select({ teamTemplate: workspaceOnboarding.teamTemplate, teamChosenAt: workspaceOnboarding.teamChosenAt })
+    .from(workspaceOnboarding)
+    .where(inWorkspace(workspaceOnboarding.workspaceId, auth))
+    .for("update");
+  return row;
+}
+
+/** #1412 (ADR-0172): writes the team step's choice, under the lock of `lockTeamChoice`. */
+export async function writeTeamChoice(
+  tx: Tx,
+  auth: AuthContext,
+  choice: { teamTemplate: string; teamChosenAt: Date },
+): Promise<void> {
+  await tx.update(workspaceOnboarding).set(choice).where(inWorkspace(workspaceOnboarding.workspaceId, auth));
 }
 
 /** #1414 (ADR-0174): a workspace the onboarding sweep reads: when it was created, and the signals it already gave. */

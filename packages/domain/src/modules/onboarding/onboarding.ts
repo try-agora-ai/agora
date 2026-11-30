@@ -102,17 +102,23 @@ export async function getOnboarding(
   const before = await findOnboarding(deps.db, auth);
   if (!before) return err({ code: "onboarding_not_found" });
   const facts = await factsOf(deps, auth);
-  const byData: Array<[FirstRunStep, boolean]> = [
-    ["team", facts.team],
-    ["knowledge", facts.tool || facts.knowledge],
-    ["invite", facts.teammates],
+  // The steps the data ends, with whether it does and when the step ended, if it already had.
+  const byData: Array<[FirstRunStep, boolean, Date | null]> = [
+    ["team", facts.team, before.teamChosenAt],
+    ["knowledge", facts.tool || facts.knowledge, before.knowledgeStepDoneAt],
+    ["invite", facts.teammates, before.inviteStepDoneAt],
   ];
   const ended: EndedStep[] = [];
   const now = deps.clock.now();
-  for (const [step, done] of byData) {
-    if (done && (await endStep(deps.db, auth, step, now))) ended.push({ step, outcome: "done" });
+  // Whether this reading or another one at the same time ended the step, the row is read again after the attempt, so
+  // the step answered is never one the data already ended.
+  let tried = false;
+  for (const [step, done, endedAt] of byData) {
+    if (!done || endedAt !== null) continue;
+    tried = true;
+    if (await endStep(deps.db, auth, step, now)) ended.push({ step, outcome: "done" });
   }
-  const record = ended.length === 0 ? before : await findOnboarding(deps.db, auth);
+  const record = tried ? await findOnboarding(deps.db, auth) : before;
   if (!record) return err({ code: "onboarding_not_found" });
   return ok({ ...(await viewOf(deps, auth, record, facts)), ended });
 }

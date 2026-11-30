@@ -248,7 +248,45 @@ it("the team step ends with the first team applied, and each step left is report
 
   expect(company.ok && company.value.ended).toEqual([{ step: "company", outcome: "done" }]);
   expect(companyAgain.ok && companyAgain.value.ended).toEqual([]);
-  expect([sales.ok && sales.value.endedTeamStep, support.ok && support.value.endedTeamStep]).toEqual([true, false]);
+  expect([sales.ok && sales.value.endedTeamStep, support.ok && support.value.endedTeamStep]).toEqual(["done", null]);
   expect(knowledge.ok && knowledge.value.ended).toEqual([{ step: "knowledge", outcome: "skipped" }]);
   expect(plan.ok && plan.value.ended).toEqual([{ step: "plan", outcome: "done" }]);
+});
+
+// fails if: a reading that loses the race to end a step by the data answers with the step already ended (#1412)
+it("readings at the same time all answer past the step the data ended, and count it once", async () => {
+  linear = await startFakeLinearMcpServer("lin_api_onboarding");
+  const deps = makeTestDeps({ toolServer: toolServerFor(linear) });
+  const owner = await ownerOf(deps, ada);
+  await answerCompanyStep(deps, owner, { description: null });
+  await createTeamFromTemplate(deps, owner, { templateId: "scratch" });
+  await linearTool(deps, owner, linear, { token: "lin_api_onboarding" });
+
+  const reads = await Promise.all(Array.from({ length: 6 }, () => getOnboarding(deps, owner)));
+
+  expect(reads.map((read) => (read.ok ? read.value.step : read.error.code))).toEqual(Array(6).fill("invite"));
+  expect(reads.flatMap((read) => (read.ok ? read.value.ended : []))).toEqual([{ step: "knowledge", outcome: "done" }]);
+});
+
+// fails if: two teams applied at once end the step twice, or the outcome counted is not the template that stays
+// recorded (#1412)
+it("two teams applied at once end the team step once, with the outcome of the template recorded", async () => {
+  const deps = makeTestDeps({
+    modelProviders: [new FakeModelProvider([{ id: "gpt-6-luna", name: "GPT-6 Luna", provider: "openai" }])],
+  });
+  const owner = await ownerOf(deps, ada);
+  await answerCompanyStep(deps, owner, { description: null });
+
+  const applied = await Promise.all(
+    ["scratch", "sales", "scratch", "support"].map((templateId) => createTeamFromTemplate(deps, owner, { templateId })),
+  );
+  const read = await getOnboarding(deps, owner);
+
+  const ended = applied.flatMap((result) =>
+    result.ok && result.value.endedTeamStep ? [result.value.endedTeamStep] : [],
+  );
+  const recorded = read.ok ? read.value.teamTemplate : null;
+  expect(ended).toHaveLength(1);
+  expect(ended[0]).toBe(recorded === "scratch" ? "skipped" : "done");
+  expect(read.ok && read.value.step).toBe("knowledge");
 });
