@@ -29,7 +29,7 @@ import {
   setToolRequestRoomSeq,
   type ToolRequestStatus,
 } from "./tool-requests.repo.ts";
-import { lockToolRecord } from "./tools.repo.ts";
+import { holdToolRecord } from "./tools.repo.ts";
 
 // #1405: an agent asks the Owners for a Tool of the workspace it was not given; an Owner gives it or declines. Each
 // surface has its rule in `policy`, read again at each use (the review of the discoveries): asking is what the search
@@ -146,8 +146,9 @@ class AlreadyDecided extends Error {}
 /**
  * #1405: an Owner accepts the request, which gives the agent a new version with the Tool, or declines it; the request,
  * the version and the `tool_request.accepted|declined` commit together. Locks in ADR-0026's order: the workspace row,
- * where the role is read again (`holdCreator`), then, to accept, the Tool's (`lockToolRecord`, as a retirement or a
- * change of its audience takes it), so it stays active and for the whole workspace until the commit, then the agent's
+ * where the role is read again (`holdCreator`), then, to accept, the Tool's in share mode (`holdToolRecord`): a
+ * retirement or a change of its audience waits until the commit, and another agent's request for it, which holds the
+ * Room and points at the Tool by a foreign key, does not; then the agent's
  * (`giveAgentTool`), then the Room's (the event), under which the request goes from pending to decided once. Who does
  * not see the request (`canSeeToolRequest`) gets `tool_request_not_found`; who sees it and is not an Owner, `forbidden`.
  */
@@ -181,7 +182,7 @@ export async function decideToolRequest(
       if (status === "accepted") {
         // Locked, then read: a Tool retired, or moved to a Collection's audience, since the request is not given, and
         // neither can happen before this commits.
-        const record = await lockToolRecord(tx, auth, request.toolId);
+        const record = await holdToolRecord(tx, auth, request.toolId);
         if (!record || record.audienceCollectionId !== null) return err({ code: "tool_request_unavailable" });
         const given = await giveAgentTool(tx, { agentTools, agentSkills, agentCollections }, auth, {
           agentId: request.agentId,

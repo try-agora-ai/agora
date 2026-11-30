@@ -7,8 +7,9 @@ import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
 import { joinRoom, leaveRoom } from "../../testing/join-room.ts";
 import { holdingAgent, holdingRoom, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
-import { memberOfRoom, roomWithAgent } from "../../testing/runs.ts";
+import { ATLAS, memberOfRoom, roomWithAgent } from "../../testing/runs.ts";
 import { giveAtlasTools } from "../../testing/tools.ts";
+import { createAgent } from "../agents/index.ts";
 import { enableWorkspaceFeature } from "../identity/index.ts";
 import {
   changeToolAudience,
@@ -18,10 +19,11 @@ import {
   decideToolRequest,
   listPendingToolRequests,
   listRoomToolRequests,
+  requestToolForAgent,
   retireTool,
   setGovernance,
 } from "../library/index.ts";
-import { listRoomEvents, postMessage } from "../rooms/index.ts";
+import { addRoomAgent, listRoomEvents, postMessage } from "../rooms/index.ts";
 import { beginGeneration } from "./begin-generation.ts";
 import { changeRunState } from "./change-run-state.ts";
 import { generateRunReply } from "./generate-run-reply.ts";
@@ -474,4 +476,45 @@ it("a change of the Tool's audience waits for an acceptance already past the Too
   const [accepted, moved] = await all;
   expect(accepted).toEqual({ ok: true, value: { status: "accepted" } });
   expect(moved.ok).toBe(true);
+});
+
+// fails if: an acceptance holds the Tool so another agent's request in the same Room, which holds the Room and points at
+// the Tool by a foreign key, waits for it while the acceptance waits for the Room (a deadlock, 40P01)
+it("another agent's request for the same Tool in the Room does not wait for an acceptance holding the Tool", async () => {
+  const { deps, owner, roomId, agentId } = await setUp();
+  await generate(deps, owner, roomId, agentId, searchAndAsk());
+  const request = await onlyRequest(deps, owner, roomId);
+  const nova = await createAgent(deps, owner, { ...ATLAS, name: "Nova" });
+  if (!nova.ok) throw new Error(nova.error.code);
+  const added = await addRoomAgent(deps, owner, { roomId, eventId: randomUUID(), agentId: nova.value.id });
+  if (!added.ok) throw new Error(added.error.code);
+  let asked = false;
+
+  const { all } = await holdingAgent(agentId, async () => {
+    // The acceptance has taken the Tool, and waits for Atlas's row.
+    const accepted = await startAndWait(1, () =>
+      decideToolRequest(deps, owner, { toolRequestId: request.id, decision: "accept" }),
+    );
+    const novaAsks = await startAndWait(2, () =>
+      requestToolForAgent(deps, owner, {
+        roomId,
+        agentId: nova.value.id,
+        runId: randomUUID(),
+        agentToolIds: [],
+        byRoutine: false,
+        permissionsVersion: null,
+        toolPrefix: "github_acme",
+        reason: REASON,
+      }).finally(() => {
+        asked = true;
+      }),
+    );
+    // Nova's request went through the Room and the Tool's foreign key while the acceptance still held the Tool.
+    await expect.poll(() => asked, { timeout: 5_000, interval: 10 }).toBe(true);
+    return { all: Promise.all([accepted.pending, novaAsks.pending]) };
+  });
+
+  const [accepted, novaAsked] = await all;
+  expect(accepted).toEqual({ ok: true, value: { status: "accepted" } });
+  expect(novaAsked).toEqual({ ok: true, value: { outcome: "requested", toolName: "GitHub" } });
 });

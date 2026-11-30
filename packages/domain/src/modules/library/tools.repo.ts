@@ -174,6 +174,20 @@ export async function lockToolRecord(tx: Tx, auth: AuthContext, toolId: string):
   return locked && findToolRecord(tx, auth, toolId);
 }
 
+/**
+ * #1405: the active Tool, its row held `FOR SHARE` until the transaction ends: a retirement or a change of its audience,
+ * which take it `FOR UPDATE`, waits; an insert that points at it by a foreign key (`FOR KEY SHARE`) does not.
+ */
+export async function holdToolRecord(tx: Tx, auth: AuthContext, toolId: string): Promise<ToolRecord | undefined> {
+  const [held] = await tx
+    .select({ id: tool.id })
+    .from(tool)
+    .where(and(inWorkspace(tool.workspaceId, auth), isActiveTool, eq(tool.id, toolId)))
+    .for("share");
+  // Read again once held, as `lockToolRecord` does.
+  return held && findToolRecord(tx, auth, toolId);
+}
+
 /** The active operations of the Tools among `toolIds`, by Tool and then by name. */
 export async function listToolOperationRecords(
   db: Db | Tx,
