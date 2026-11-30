@@ -87,6 +87,87 @@ describe("the input schema of an operation", () => {
       schema: { type: "object", properties: { key: { type: "string", pattern: 7 } } },
       problem: 'The input schema has a pattern that does not compile: "7".',
     },
+    ...[
+      ["items", "string"],
+      ["additionalProperties", "no"],
+      ["not", 3],
+      ["contains", []],
+      ["propertyNames", null],
+    ].map(([keyword, value]) => ({
+      name: `${keyword} that is not a schema`,
+      schema: { type: "object", properties: { list: { type: "array", [String(keyword)]: value } } },
+      problem: `The input schema has ${keyword} that is not a schema.`,
+    })),
+    {
+      name: "items as a list with an entry that is not a schema",
+      schema: { type: "object", properties: { pair: { type: "array", items: [{ type: "string" }, "number"] } } },
+      problem: "The input schema has items that is not a schema.",
+    },
+    {
+      name: "anyOf that is not a list of schemas",
+      schema: { type: "object", properties: { due: { anyOf: { type: "string" } } } },
+      problem: "The input schema has anyOf that is not a list of schemas.",
+    },
+    {
+      name: "an empty oneOf",
+      schema: { type: "object", properties: { due: { oneOf: [] } } },
+      problem: "The input schema has oneOf that is not a list of schemas.",
+    },
+    {
+      name: "$defs that is not a map of schemas",
+      schema: { type: "object", $defs: { Team: "object" } },
+      problem: "The input schema has $defs that is not a map of schemas.",
+    },
+    {
+      name: "a type list with an unknown type",
+      schema: { type: "object", properties: { n: { type: ["integer", "nul"] } } },
+      problem: 'The input schema has an unknown type "nul".',
+    },
+    {
+      name: "an empty type list",
+      schema: { type: "object", properties: { n: { type: [] } } },
+      problem: "The input schema has an empty list of types.",
+    },
+    {
+      name: "a length that is not a whole number",
+      schema: { type: "object", properties: { t: { type: "string", maxLength: "10" } } },
+      problem: "The input schema has maxLength that is not a whole number of zero or more.",
+    },
+    {
+      name: "a minimum that is not a number",
+      schema: { type: "object", properties: { n: { type: "number", minimum: "0" } } },
+      problem: "The input schema has minimum that is not a number.",
+    },
+    {
+      name: "a multipleOf of zero",
+      schema: { type: "object", properties: { n: { type: "number", multipleOf: 0 } } },
+      problem: "The input schema has multipleOf that is not a number above zero.",
+    },
+    {
+      name: "an enum that is not a list",
+      schema: { type: "object", properties: { s: { enum: "open" } } },
+      problem: "The input schema has an enum that is not a list.",
+    },
+    {
+      name: "uniqueItems that is not true or false",
+      schema: { type: "object", properties: { l: { type: "array", uniqueItems: "yes" } } },
+      problem: "The input schema has uniqueItems that is not true or false.",
+    },
+    {
+      name: "a format that is not text",
+      schema: { type: "object", properties: { d: { type: "string", format: 1 } } },
+      problem: "The input schema has a format that is not text.",
+    },
+    {
+      name: "dependentRequired that is not a map of names",
+      schema: { type: "object", dependentRequired: { a: "b" } },
+      problem: "The input schema has dependentRequired that is not a map of lists of names.",
+    },
+    {
+      name: "a broken reference inside $defs",
+      schema: { type: "object", properties: { t: { $ref: "#/$defs/A" } }, $defs: { A: { $ref: "#/$defs/B" } } },
+      problem: 'The input schema refers to "#/$defs/B", which it does not define.',
+    },
   ])("refuses $name", ({ schema, problem }) => {
     expect(operationSchemaProblem(schema)).toBe(problem);
   });
@@ -101,7 +182,10 @@ describe("the input schema of an operation", () => {
         type: "object",
         properties: {
           title: { type: "string", description: "The title" },
-          labels: { type: "array", items: { type: "string" } },
+          labels: { type: "array", items: { type: "string" }, minItems: 0, maxItems: 10, uniqueItems: true },
+          pair: { type: "array", items: [{ type: "string" }, true], additionalItems: false },
+          amount: { type: "number", minimum: 0, exclusiveMaximum: 100, multipleOf: 0.5 },
+          code: { type: "string", minLength: 1, maxLength: 8, format: "uuid", const: "x" },
           due: { anyOf: [{ type: "string", format: "date" }, { type: "null" }] },
           priority: { type: ["integer", "null"], enum: [0, 1, 2, null] },
           key: { type: "string", pattern: "^[A-Z]+-\\d+$" },
@@ -110,6 +194,7 @@ describe("the input schema of an operation", () => {
         required: ["title"],
         additionalProperties: false,
         $defs: { Team: { type: "object", properties: { key: { type: "string" } } } },
+        dependentRequired: { title: ["team"] },
       },
     },
     {

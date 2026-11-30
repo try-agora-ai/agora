@@ -342,3 +342,16 @@ it("a listing of 101 pages gives server_unavailable, and one of 100 lists them a
   expect(over).toEqual({ ok: false, error: { code: "server_unavailable" } });
   expect(within.ok && within.value).toHaveLength(100);
 });
+
+// fails if: a 429 of the stream the client opens beside the call (GET) is taken for the call's own, so a call that
+// hung after reaching the server reads as refused, and a write as "not done" (#1402)
+it("a 429 of the client's GET stream does not stand for the call, which ends server_unavailable", async () => {
+  linear = await startFakeLinearMcpServer(TOKEN);
+  const client = createMcpToolServer({ allowedHosts: [linear.host], timeoutMs: 1_000 });
+  linear.answerWithStatus(429, { "retry-after": "9" }, { only: "GET" });
+  linear.holdCalls();
+
+  const called = await client.callOperation({ url: linear.url, token: TOKEN }, { operation: "list_issues", args: {} });
+
+  expect(called).toEqual({ ok: false, error: { code: "server_unavailable" } });
+});

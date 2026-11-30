@@ -131,7 +131,11 @@ function pinnedFetch(
     const status = response.statusCode ?? 502;
     // #1402: a 403 or 429 is kept as it arrives, with how long to wait: the SDK's error keeps the status only, and comes
     // only once it has read the body, which may never end before the deadline.
-    if (status === 403 || status === 429) onRefused({ status, retryAfter: answerHeaders.get("retry-after") });
+    // Only a POST carries the client's requests, the operation's among them; the stream it may open beside them with a GET
+    // is not the call, and its refusal must not stand for the call's.
+    if (request.method === "POST" && (status === 403 || status === 429)) {
+      onRefused({ status, retryAfter: answerHeaders.get("retry-after") });
+    }
     const empty = status === 204 || status === 304 || request.method === "HEAD";
     if (empty) response.resume();
     return new Response(empty ? null : streamOf(response), {

@@ -75,9 +75,16 @@ export type FakeLinearMcpServer = {
   delayAnswers(ms: number): void;
   /**
    * #1402: the server answers every request with the token with `status` and `headers`, before any MCP; with
-   * `holdBody`, it sends the status and never ends the body, as a slow proxy.
+   * `holdBody`, it sends the status and never ends the body, as a slow proxy; with `only`, just to requests of that
+   * HTTP method (the stream a client opens with `GET`, say).
    */
-  answerWithStatus(status: number, headers?: Record<string, string>, options?: { holdBody?: boolean }): void;
+  answerWithStatus(
+    status: number,
+    headers?: Record<string, string>,
+    options?: { holdBody?: boolean; only?: string },
+  ): void;
+  /** #1402: the server never answers a call of an operation (`tools/call`), as one that hangs after receiving it. */
+  holdCalls(): void;
   /**
    * #1402: the server answers `tools/list` with these pages as they are, by cursor (the first page has none), past the
    * checks of the official server: a schema it would refuse to send, or a cursor that never ends.
@@ -108,6 +115,13 @@ async function send(response: Response, out: ServerResponse): Promise<void> {
   out.end();
 }
 
+/** Whether `request` is a JSON-RPC call of an operation, `tools/call`. */
+async function isCall(request: Request): Promise<boolean> {
+  if (request.method !== "POST") return false;
+  const message: unknown = await request.json().catch(() => null);
+  return typeof message === "object" && message !== null && "method" in message && message.method === "tools/call";
+}
+
 /** The answer to a `tools/list` among `pages`, by its cursor; `undefined` for any other request. */
 async function rawList(
   request: Request,
@@ -133,7 +147,8 @@ async function rawList(
 export async function startFakeLinearMcpServer(token: string): Promise<FakeLinearMcpServer> {
   let accepted = token;
   let delayMs = 0;
-  let forced: { status: number; headers: Record<string, string>; holdBody: boolean } | undefined;
+  let forced: { status: number; headers: Record<string, string>; holdBody: boolean; only?: string } | undefined;
+  let callsHeld = false;
   let pages: Array<{ cursor?: string; tools: unknown; nextCursor?: unknown }> | undefined;
   const operations = [...LINEAR_OPERATIONS];
   const requests: FakeLinearMcpServer["requests"] = [];
@@ -169,7 +184,7 @@ export async function startFakeLinearMcpServer(token: string): Promise<FakeLinea
       if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
       // Linear answers a missing or wrong API key with 401, before any MCP.
       if (!authorized) return new Response(JSON.stringify({ error: "invalid_token" }), { status: 401 });
-      if (forced) {
+      if (forced && (forced.only === undefined || forced.only === request.method)) {
         const { status, headers, holdBody } = forced;
         const body = holdBody
           ? new ReadableStream<Uint8Array>({ start: (stream) => stream.enqueue(new TextEncoder().encode("{")) })
@@ -177,6 +192,7 @@ export async function startFakeLinearMcpServer(token: string): Promise<FakeLinea
         return new Response(body, { status, headers });
       }
       const mcpRequest = await toRequest(request, `http://${request.headers.host}${request.url}`);
+      if (callsHeld && (await isCall(mcpRequest.clone()))) return new Promise<Response>(() => undefined);
       const listed = pages && (await rawList(mcpRequest.clone(), pages));
       return listed ?? handler.fetch(mcpRequest);
     };
@@ -224,7 +240,15 @@ export async function startFakeLinearMcpServer(token: string): Promise<FakeLinea
       delayMs = ms;
     },
     answerWithStatus(status, headers = {}, options = {}) {
-      forced = { status, headers, holdBody: options.holdBody === true };
+      forced = {
+        status,
+        headers,
+        holdBody: options.holdBody === true,
+        ...(options.only === undefined ? {} : { only: options.only }),
+      };
+    },
+    holdCalls() {
+      callsHeld = true;
     },
     listPages(next) {
       pages = next;

@@ -1,26 +1,75 @@
 // #1402 (P9, ADR-0064): what keeps text from another app inside the label the run gives it. A server cannot open or
-// close a tag of the run in any disguise: upper case, spaces, invisible characters or full-width forms.
+// close a tag of the run in any disguise a reader would still take for it: upper case, spaces, invisible or format
+// characters, combining marks, full-width forms, letters of another script that look Latin, another slash, or a hyphen
+// or space for the underscore.
 
-/** The tags the run labels text with; a tag of the same name inside a label could end it or forge another. */
-const RUN_TAGS = ["tool_result", "run_reply", "room_snapshot", "attachment", "message", "chunk", "skill", "file"];
+/** The tags the run labels text with, by their words; a tag of the same name inside a label could end it or forge one. */
+const RUN_TAGS = [
+  ["tool", "result"],
+  ["run", "reply"],
+  ["room", "snapshot"],
+  ["attachment"],
+  ["message"],
+  ["chunk"],
+  ["skill"],
+  ["file"],
+];
 
-/** After a `<`: spaces around an optional `/`, then a tag of the run as a whole word. */
-const TAG_START = new RegExp(`^\\s*/?\\s*(?:${RUN_TAGS.join("|")})(?![a-z0-9_])`);
+/** After a `<`, once folded: spaces around an optional `/`, then a tag of the run as a whole word. */
+const TAG_START = new RegExp(
+  `^\\s*/?\\s*(?:${RUN_TAGS.map((words) => words.join("[\\s_-]*")).join("|")})(?![a-z0-9_])`,
+);
 
-/** A `<` in any form NFKC folds to it: the ASCII one, the full-width and the small one. */
+/** A `<` in any form NFKD folds to it: the ASCII one, the full-width and the small one. */
 const BRACKETS = new Set(["<", "\u{FF1C}", "\u{FE64}"]);
 
 /** Bidirectional controls and Unicode tag characters: they hide or reorder what a person or the model reads. */
 const HIDDEN = /[\u{061C}\u{200E}\u{200F}\u{202A}-\u{202E}\u{2066}-\u{2069}\u{E0000}-\u{E007F}]/gu;
 
-/** Invisible characters a tag may carry inside it and still read as one. */
-const INVISIBLE = /[\u{00AD}\u{180E}\u{200B}-\u{200D}\u{2060}\u{FEFF}]|\u{034F}/gu;
+/** What a reader does not see as a letter: format characters, combining marks and the Mongolian vowel separator. */
+const UNSEEN = /[\p{Cf}\p{Mn}\p{Me}\u{180E}]/u;
+const UNSEEN_ALL = /[\p{Cf}\p{Mn}\p{Me}\u{180E}]/gu;
 
-/** What may come between a `<` and a tag's name, however long: spaces, invisible characters and a `/` in any form. */
-const BEFORE_NAME = /[\s\u{00AD}\u{180E}\u{200B}-\u{200D}\u{2060}\u{FEFF}/\u{FF0F}]|\u{034F}/u;
+/** Slashes NFKC leaves as they are, which still read as one. */
+const SLASHES = /[\u{2215}\u{2044}\u{29F8}]/gu;
 
-/** How much of a name, after what comes before it, is enough to tell a tag of the run, invisibles inside included. */
-const NAME_LENGTH = 64;
+/** What may come between a `<` and a tag's name, however long: spaces, unseen characters and a slash in any form. */
+const BEFORE_NAME = /[\s/\u{FF0F}\u{2215}\u{2044}\u{29F8}]/u;
+
+/**
+ * Cyrillic and Greek letters that look like the Latin ones of the run's tags, folded to them. Only the probe after a
+ * `<` is folded, to tell a tag; the text keeps its letters.
+ */
+const LOOKALIKES: Record<string, string> = {
+  а: "a",
+  с: "c",
+  е: "e",
+  һ: "h",
+  і: "i",
+  ј: "j",
+  к: "k",
+  м: "m",
+  н: "h",
+  о: "o",
+  р: "p",
+  ѕ: "s",
+  т: "t",
+  у: "y",
+  х: "x",
+  α: "a",
+  ε: "e",
+  ι: "i",
+  κ: "k",
+  ο: "o",
+  ρ: "p",
+  τ: "t",
+  υ: "u",
+  ν: "v",
+};
+const LOOKALIKE = new RegExp(`[${Object.keys(LOOKALIKES).join("")}]`, "gu");
+
+/** How many seen characters of a name, after what comes before it, are enough to tell a tag of the run. */
+const NAME_LENGTH = 32;
 
 /**
  * `text` with the bidirectional controls and Unicode tag characters removed, and every opening or closing tag of the
@@ -37,10 +86,29 @@ export function neutralizeTags(text: string): string {
   return out;
 }
 
-/** Whether a tag of the run starts at `start` of `text`: #1402, however many spaces or invisibles come first. */
+/**
+ * Whether a tag of the run starts at `start` of `text`. #1402: however many spaces, slashes or unseen characters come
+ * before the name, and however many unseen ones are inside it, the probe holds the first seen characters of the name.
+ */
 function opensRunTag(text: string, start: number): boolean {
   let end = start;
-  while (end < text.length && BEFORE_NAME.test(text.charAt(end))) end++;
-  const probe = text.slice(start, end + NAME_LENGTH);
-  return TAG_START.test(probe.normalize("NFKC").replace(INVISIBLE, "").toLowerCase());
+  let seen = 0;
+  let inName = false;
+  while (end < text.length && seen < NAME_LENGTH) {
+    const char = text.charAt(end);
+    end++;
+    if (UNSEEN.test(char)) continue;
+    if (!inName && BEFORE_NAME.test(char)) continue;
+    inName = true;
+    seen++;
+  }
+  const probe = text
+    .slice(start, end)
+    // NFKD, so a mark composed onto a letter comes apart from it and goes with the unseen ones.
+    .normalize("NFKD")
+    .replace(UNSEEN_ALL, "")
+    .replace(SLASHES, "/")
+    .toLowerCase()
+    .replace(LOOKALIKE, (letter) => LOOKALIKES[letter] ?? letter);
+  return TAG_START.test(probe);
 }

@@ -57,8 +57,30 @@ export function operationSchemaProblem(schema: Record<string, unknown>): string 
   return problemIn(schema, schema);
 }
 
+/** Keywords whose value is a whole number of zero or more. */
+const COUNTS = [
+  "minLength",
+  "maxLength",
+  "minItems",
+  "maxItems",
+  "minProperties",
+  "maxProperties",
+  "minContains",
+  "maxContains",
+];
+/** Keywords whose value is a number; `exclusiveMinimum` and `exclusiveMaximum` were true or false before draft 6. */
+const NUMBERS = ["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"];
+
+/**
+ * #1402: what is wrong with one schema of the input schema, its subschemas walked: every keyword of JSON Schema whose
+ * value has a form (a schema, a list or a map of schemas, a type, a number, a pattern, a reference) is checked for it,
+ * since the run's validator (TypeBox, in pi) compiles most malformed ones without a word and then refuses every call,
+ * or a provider refuses the whole request. A keyword it does not know is left alone, as the validators do.
+ */
 function problemIn(schema: unknown, root: Record<string, unknown>): string | null {
-  if (!isObject(schema)) return null;
+  if (typeof schema === "boolean") return null;
+  if (!isObject(schema)) return "The input schema has a subschema that is not an object.";
+  if (Array.isArray(schema.type) && schema.type.length === 0) return "The input schema has an empty list of types.";
   const types = Array.isArray(schema.type) ? schema.type : schema.type === undefined ? [] : [schema.type];
   const unknown = types.find((type) => typeof type !== "string" || !TYPES.has(type));
   if (unknown !== undefined) return `The input schema has an unknown type "${String(unknown)}".`;
@@ -72,21 +94,14 @@ function problemIn(schema: unknown, root: Record<string, unknown>): string | nul
   ];
   const broken = patterns.find((pattern) => !compiles(pattern));
   if (broken !== undefined) return `The input schema has a pattern that does not compile: "${String(broken)}".`;
-  if (schema.required !== undefined) {
-    const names = Array.isArray(schema.required) && schema.required.every((each) => typeof each === "string");
-    if (!names) return "The input schema has a required list that is not a list of names.";
-  }
-  if (schema.properties !== undefined) {
-    if (!isObject(schema.properties)) return "The input schema has properties that are not an object.";
-    if (!Object.values(schema.properties).every(isSchema)) {
-      return "The input schema has a property schema that is not an object.";
-    }
-  }
+  const form = formProblem(schema);
+  if (form !== null) return form;
   const children = [
-    ...Object.values(isObject(schema.properties) ? schema.properties : {}),
-    ...ONE_SCHEMA.flatMap((key) => (key in schema ? [schema[key]] : [])),
+    ...ONE_SCHEMA.flatMap((key) =>
+      key === "items" && Array.isArray(schema[key]) ? schema[key] : key in schema ? [schema[key]] : [],
+    ),
     ...SCHEMA_LIST.flatMap((key) => (Array.isArray(schema[key]) ? schema[key] : [])),
-    ...SCHEMA_MAP.flatMap((key) => {
+    ...["properties", ...SCHEMA_MAP].flatMap((key) => {
       const value = schema[key];
       return isObject(value) ? Object.values(value) : [];
     }),
@@ -97,6 +112,74 @@ function problemIn(schema: unknown, root: Record<string, unknown>): string | nul
   }
   return null;
 }
+
+/** What is wrong with the form of the keywords of `schema` itself, before its subschemas are walked. */
+function formProblem(schema: Record<string, unknown>): string | null {
+  for (const key of ONE_SCHEMA) {
+    if (!(key in schema)) continue;
+    const value = schema[key];
+    // `items` as a list is the tuple form before draft 2020-12.
+    const schemas = key === "items" && Array.isArray(value) ? value : [value];
+    if (!schemas.every(isSchema)) return `The input schema has ${key} that is not a schema.`;
+  }
+  for (const key of SCHEMA_LIST) {
+    if (!(key in schema)) continue;
+    const value = schema[key];
+    if (!Array.isArray(value) || value.length === 0 || !value.every(isSchema)) {
+      return `The input schema has ${key} that is not a list of schemas.`;
+    }
+  }
+  if (schema.properties !== undefined) {
+    if (!isObject(schema.properties)) return "The input schema has properties that are not an object.";
+    if (!Object.values(schema.properties).every(isSchema)) {
+      return "The input schema has a property schema that is not an object.";
+    }
+  }
+  for (const key of SCHEMA_MAP) {
+    if (!(key in schema)) continue;
+    const value = schema[key];
+    if (!isObject(value) || !Object.values(value).every(isSchema)) {
+      return `The input schema has ${key} that is not a map of schemas.`;
+    }
+  }
+  if (schema.required !== undefined && !isNames(schema.required)) {
+    return "The input schema has a required list that is not a list of names.";
+  }
+  if (schema.dependentRequired !== undefined) {
+    const value = schema.dependentRequired;
+    if (!isObject(value) || !Object.values(value).every(isNames)) {
+      return "The input schema has dependentRequired that is not a map of lists of names.";
+    }
+  }
+  if (schema.enum !== undefined && !Array.isArray(schema.enum))
+    return "The input schema has an enum that is not a list.";
+  for (const key of COUNTS) {
+    const value = schema[key];
+    if (value !== undefined && !(Number.isInteger(value) && Number(value) >= 0)) {
+      return `The input schema has ${key} that is not a whole number of zero or more.`;
+    }
+  }
+  for (const key of NUMBERS) {
+    const value = schema[key];
+    const draft4 = typeof value === "boolean" && key.startsWith("exclusive");
+    if (value !== undefined && !draft4 && !(typeof value === "number" && Number.isFinite(value))) {
+      return `The input schema has ${key} that is not a number.`;
+    }
+  }
+  const step = schema.multipleOf;
+  if (step !== undefined && !(typeof step === "number" && Number.isFinite(step) && step > 0)) {
+    return "The input schema has multipleOf that is not a number above zero.";
+  }
+  if (schema.uniqueItems !== undefined && typeof schema.uniqueItems !== "boolean") {
+    return "The input schema has uniqueItems that is not true or false.";
+  }
+  if (schema.format !== undefined && typeof schema.format !== "string") {
+    return "The input schema has a format that is not text.";
+  }
+  return null;
+}
+
+const isNames = (value: unknown) => Array.isArray(value) && value.every((each) => typeof each === "string");
 
 /** Whether `ref` is a pointer inside the schema itself (`#` or `#/…`) that reaches a schema. */
 function resolves(ref: string, root: Record<string, unknown>): boolean {

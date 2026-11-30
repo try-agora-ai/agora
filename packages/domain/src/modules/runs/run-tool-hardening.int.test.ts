@@ -126,8 +126,17 @@ it("an operation with a schema the run cannot offer is not offered, and the Tool
     operation("list_teams", { inputSchema: { type: "array", items: { type: "string" } } }),
     operation("get_team", { inputSchema: { type: "object", properties: { id: { type: "strng" } } } }),
     operation("get_cycle", { inputSchema: { type: "object", properties: { id: { $ref: "#/$defs/Id" } } } }),
+    operation("list_labels", {
+      inputSchema: { type: "object", properties: { names: { type: "array", items: "string" } } },
+    }),
   ]);
-  const { owner, toolId, runId } = await runWithLinear(deps, ["list_issues", "list_teams", "get_team", "get_cycle"]);
+  const { owner, toolId, runId } = await runWithLinear(deps, [
+    "list_issues",
+    "list_teams",
+    "get_team",
+    "get_cycle",
+    "list_labels",
+  ]);
   const runtime = new FakeAgentRuntime().willReply("Nothing.");
 
   await generate(deps, runtime, owner, runId);
@@ -138,6 +147,7 @@ it("an operation with a schema the run cannot offer is not offered, and the Tool
     { name: "get_cycle", problem: 'The input schema refers to "#/$defs/Id", which it does not define.' },
     { name: "get_team", problem: 'The input schema has an unknown type "strng".' },
     { name: "list_issues", problem: null },
+    { name: "list_labels", problem: "The input schema has items that is not a schema." },
     { name: "list_teams", problem: "The input schema is not an object at the top." },
   ]);
 });
