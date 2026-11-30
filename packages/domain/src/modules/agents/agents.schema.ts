@@ -37,6 +37,11 @@ export const agent = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     status: text("status").notNull(),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
+    /**
+     * #1410 (ADR-0175): the team template's agent this one was written for (`<template>.<key>`), `null` for any other.
+     * Applying the template again finds the agent by it, whatever its name now, and never takes a namesake.
+     */
+    templateAgent: text("template_agent"),
   },
   // Typed: the agent and its versions reference each other, and inferring the type would go around in a circle.
   (table): PgTableExtraConfigValue[] => [
@@ -59,6 +64,10 @@ export const agent = pgTable(
     uniqueIndex("agent_workspace_id_name_active_key")
       .on(table.workspaceId, sql`lower(${table.name})`)
       .where(sql`${table.status} = 'active' and ${table.origin} = 'workspace'`),
+    // #1410 (ADR-0175): one active agent per template agent in a workspace, so two clicks at once write one.
+    uniqueIndex("agent_workspace_id_template_agent_active_key")
+      .on(table.workspaceId, table.templateAgent)
+      .where(sql`${table.templateAgent} is not null and ${table.status} = 'active'`),
     uniqueIndex("agent_workspace_id_agora_key").on(table.workspaceId).where(sql`${table.origin} = 'agora'`),
     check("agent_origin_check", sql`${table.origin} in ('workspace', 'agora')`),
     check("agent_status_check", sql`${table.status} in ('active', 'archived')`),

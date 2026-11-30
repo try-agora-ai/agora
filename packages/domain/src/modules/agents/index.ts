@@ -7,7 +7,7 @@ export { type AgentView, seesAgent } from "./agent-view.ts";
 export {
   countActiveAgents,
   dangerouslyFindAgentsByIdSuffix,
-  findActiveAgentIdByName,
+  findActiveTemplateAgent,
   findAgentDescriptions,
   findAgentIdsNamed,
   findAgentRecord,

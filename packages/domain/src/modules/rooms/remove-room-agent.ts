@@ -10,7 +10,7 @@ import type { NamedCollection } from "./entry-access.ts";
 import { authorizeInOpenRoom } from "./member-change.ts";
 import { requireRoomAccess } from "./require-room-access.ts";
 import { logRoomAgentChange, type RoomAgentRefusal, type RoomAgentResult } from "./room-agent-change.ts";
-import { incrementPermissionsVersion, markRoomAgentRemoved } from "./rooms.repo.ts";
+import { handOverTeamLead, incrementPermissionsVersion, markRoomAgentRemoved } from "./rooms.repo.ts";
 
 type RemoveRoomAgentError = Extract<
   RoomAgentRefusal,
@@ -53,6 +53,8 @@ export async function removeRoomAgent(
         const now = deps.clock.now();
         const removed = await markRoomAgentRemoved(tx, auth, input.roomId, input.agentId, now);
         if (!removed) return err({ code: "agent_not_in_room" });
+        // #1410 (ADR-0175): a team Room whose lead leaves gets the next of its agents as lead.
+        await handOverTeamLead(tx, auth, input.roomId, input.agentId);
         const leaving = await deps.agentKnowledge.takeAway(tx, auth, { ...input, now });
         for (const collection of leaving.collections) {
           // Only a Collection the Room no longer has narrows its permissions (#301).

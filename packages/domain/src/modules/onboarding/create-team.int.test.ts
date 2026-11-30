@@ -1,14 +1,26 @@
+import { randomUUID } from "node:crypto";
 import { expect, it } from "vitest";
 import { directSignInOf, makeTestDeps } from "../../testing/deps.ts";
 import { FakeModelProvider } from "../../testing/fakes/model-provider.ts";
 import { setCreationRule } from "../../testing/governance.ts";
 import { type Person, personIn } from "../../testing/people.ts";
-import { getAgent, listAgents, saveModelSettings } from "../agents/index.ts";
-import { findDefaultRoomId, getRoom } from "../rooms/index.ts";
+import { createAgent, editAgent, getAgent, listAgents, saveModelSettings } from "../agents/index.ts";
+import { listCollections, listRoomCollections } from "../library/index.ts";
+import {
+  archiveRoom,
+  findActiveTeamRoom,
+  findDefaultRoomId,
+  getRoom,
+  listRooms,
+  removeRoomAgent,
+  renameRoom,
+  restoreRoom,
+} from "../rooms/index.ts";
 import { createTeamFromTemplate, listTeamTemplates } from "./create-team.ts";
 import { answerCompanyStep, createWorkspaceWithOnboarding, getOnboarding } from "./onboarding.ts";
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
+type Auth = Person["auth"];
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
@@ -27,53 +39,102 @@ const withLuna = () =>
   });
 
 /** A person creates their workspace from the web, which starts its first-run setup. */
-async function ownerOf(deps: TestDeps, account: typeof ada, name = "Acme"): Promise<Person["auth"]> {
+async function ownerOf(deps: TestDeps, account: typeof ada, name = "Acme"): Promise<Auth> {
   const { userId } = await directSignInOf(deps).createPerson(account);
   const created = await createWorkspaceWithOnboarding(deps, { user: { id: userId } }, { name });
   if (!created.ok) throw new Error(created.error.code);
   return { userId, workspaceId: created.value.id, role: "owner" };
 }
 
+async function apply(deps: TestDeps, auth: Auth, templateId: string) {
+  const created = await createTeamFromTemplate(deps, auth, { templateId });
+  if (!created.ok) throw new Error(created.error.code);
+  return created.value;
+}
+
+async function roomOf(deps: TestDeps, auth: Auth, roomId: string | null) {
+  const room = await getRoom(deps, auth, roomId ?? "");
+  if (!room.ok) throw new Error(room.error.code);
+  return room.value;
+}
+
+async function roomCollectionNames(deps: TestDeps, auth: Auth, roomId: string) {
+  const collections = await listRoomCollections(deps, auth, roomId);
+  if (!collections.ok) throw new Error(collections.error.code);
+  return [...new Set(collections.value.map((collection) => collection.name))].sort();
+}
+
 const namesOf = (agents: Array<{ name: string }>) => agents.map((agent) => agent.name).sort();
 
-// fails if: a template does not write its agents, does not put them in the default Room, or uses another model
-it("one click writes the Product team on GPT-6 Luna and puts it in General", async () => {
+// fails if: a template puts its agents in General, or its Room lacks the person as admin, the agents or the Company
+it("one click writes the Product team on GPT-6 Luna, in a Product Room led by PM, reading the Company", async () => {
   const deps = withLuna();
   const owner = await ownerOf(deps, ada);
 
-  const created = await createTeamFromTemplate(deps, owner, { templateId: "product" });
+  const team = await apply(deps, owner, "product");
 
-  if (!created.ok) throw new Error(created.error.code);
-  expect(namesOf(created.value.agents)).toEqual(["PM", "Researcher", "Writer"]);
-  const roomId = await findDefaultRoomId(deps.db, owner);
-  expect(created.value.roomId).toBe(roomId);
-  const room = await getRoom(deps, owner, roomId ?? "");
-  if (!room.ok) throw new Error(room.error.code);
-  expect(namesOf(room.value.agents)).toEqual(["PM", "Researcher", "Writer"]);
+  expect(namesOf(team.agents)).toEqual(["PM", "Researcher", "Writer"]);
+  const room = await roomOf(deps, owner, team.roomId);
+  expect(room.name).toBe("Product");
+  expect(room.members.map((member) => [member.name, member.role])).toEqual([["Ada", "admin"]]);
+  expect(namesOf(room.agents)).toEqual(["PM", "Researcher", "Writer"]);
+  expect(await roomCollectionNames(deps, owner, room.id)).toEqual(["Company"]);
+  const pm = team.agents.find((agent) => agent.name === "PM");
+  expect(await findActiveTeamRoom(deps.db, owner, "product")).toEqual({ id: room.id, leadAgentId: pm?.id });
+  const general = await roomOf(deps, owner, (await findDefaultRoomId(deps.db, owner)) ?? null);
+  expect(general.agents).toEqual([]);
   const agents = (await listAgents(deps, owner)).agents;
   expect(agents.map((agent) => [agent.name, agent.model.id, agent.version]).sort()).toEqual([
     ["PM", "gpt-6-luna", 1],
     ["Researcher", "gpt-6-luna", 1],
     ["Writer", "gpt-6-luna", 1],
   ]);
+  expect(team.firstTasks.map((task) => task.agent.name)).toEqual(["PM", "Researcher", "Writer"]);
 });
 
-// fails if: the workspace's default model is ignored, or a missing GPT-6 Luna falls back to another model silently
-it("uses the workspace's default model, and refuses when neither it nor GPT-6 Luna is allowed", async () => {
+// fails if: a template's Room takes another template's agents, a second Collection, or a name other than its area's
+it("each of the six templates writes its own Room with its agents and the Company, and nothing else", async () => {
   const deps = withLuna();
   const owner = await ownerOf(deps, ada);
-  const saved = await saveModelSettings(deps, owner, {
-    disabledProviders: [],
-    disabledModels: [],
-    defaultModelId: "gpt-6-sol",
-  });
-  if (!saved.ok) throw new Error(saved.error.code);
 
-  const withDefault = await createTeamFromTemplate(deps, owner, { templateId: "support" });
+  const teams = [];
+  for (const id of ["support", "sales", "marketing", "operations", "product", "engineering"]) {
+    teams.push(await apply(deps, owner, id));
+  }
 
-  if (!withDefault.ok) throw new Error(withDefault.error.code);
-  const triage = await getAgent(deps, owner, withDefault.value.agents[0]?.id ?? "");
-  expect(triage.ok && triage.value.model.id).toBe("gpt-6-sol");
+  const rooms = [];
+  for (const team of teams) {
+    const room = await roomOf(deps, owner, team.roomId);
+    rooms.push([room.name, namesOf(room.agents), await roomCollectionNames(deps, owner, room.id)]);
+  }
+  expect(rooms).toEqual([
+    ["Support", ["Guide", "Triage"], ["Company"]],
+    ["Sales", ["Closer", "Outreach", "Scout"], ["Company"]],
+    ["Marketing", ["Copywriter", "Social", "Strategist"], ["Company"]],
+    ["Operations", ["Analyst", "Planner"], ["Company"]],
+    ["Product", ["PM", "Researcher", "Writer"], ["Company"]],
+    ["Engineering", ["Responder", "Reviewer"], ["Company"]],
+  ]);
+  const models = new Set((await listAgents(deps, owner)).agents.map((agent) => agent.model.id));
+  expect([...models]).toEqual(["gpt-6-luna"]);
+});
+
+// fails if: an Owner's GPT-5 default reaches a template agent, another default is ignored, or no model falls back
+it("passes over a GPT-5 default for GPT-6 Luna, keeps another default, and refuses with no model", async () => {
+  const deps = withLuna();
+  const owner = await ownerOf(deps, ada);
+  const choose = (defaultModelId: string) =>
+    saveModelSettings(deps, owner, { disabledProviders: [], disabledModels: [], defaultModelId });
+
+  expect((await choose("gpt-5")).ok).toBe(true);
+  const support = await apply(deps, owner, "support");
+  const triage = await getAgent(deps, owner, support.agents[0]?.id ?? "");
+  expect(triage.ok && triage.value.model.id).toBe("gpt-6-luna");
+
+  expect((await choose("gpt-6-sol")).ok).toBe(true);
+  const engineering = await apply(deps, owner, "engineering");
+  const reviewer = await getAgent(deps, owner, engineering.agents[0]?.id ?? "");
+  expect(reviewer.ok && reviewer.value.model.id).toBe("gpt-6-sol");
 
   const plain = makeTestDeps();
   const other = await ownerOf(plain, linus, "Globex");
@@ -82,6 +143,7 @@ it("uses the workspace's default model, and refuses when neither it nor GPT-6 Lu
     error: { code: "model_not_supported" },
   });
   expect((await listAgents(plain, other)).agents).toEqual([]);
+  expect((await listRooms(plain, other)).map((room) => room.name)).toEqual(["General"]);
 });
 
 // fails if: the company's description does not reach the agents' instructions
@@ -90,28 +152,104 @@ it("puts what the company does in the instructions of each agent", async () => {
   const owner = await ownerOf(deps, ada);
   await answerCompanyStep(deps, owner, { description: "We sell solar panels to farms." });
 
-  const created = await createTeamFromTemplate(deps, owner, { templateId: "engineering" });
+  const team = await apply(deps, owner, "engineering");
 
-  if (!created.ok) throw new Error(created.error.code);
-  const reviewer = await getAgent(deps, owner, created.value.agents[0]?.id ?? "");
+  const reviewer = await getAgent(deps, owner, team.agents[0]?.id ?? "");
   if (!reviewer.ok) throw new Error(reviewer.error.code);
   expect(reviewer.value.instructions).toContain("About the company you work for: We sell solar panels to farms.");
 });
 
-// fails if: a second click writes the team twice or fails instead of resuming
-it("applying the same template twice keeps one team", async () => {
+// fails if: two clicks at once write two Rooms or two teams, or a renamed Room or agent is not found again
+it("applying the same template at once, and again after renaming its Room and an agent, keeps one team", async () => {
   const deps = withLuna();
   const owner = await ownerOf(deps, ada);
 
-  const [first, second] = await Promise.all([
-    createTeamFromTemplate(deps, owner, { templateId: "support" }),
-    createTeamFromTemplate(deps, owner, { templateId: "support" }),
-  ]);
+  const [first, second] = await Promise.all([apply(deps, owner, "support"), apply(deps, owner, "support")]);
 
-  expect(first.ok && second.ok).toBe(true);
+  expect(second.roomId).toBe(first.roomId);
   expect(namesOf((await listAgents(deps, owner)).agents)).toEqual(["Guide", "Triage"]);
-  const room = await getRoom(deps, owner, (await findDefaultRoomId(deps.db, owner)) ?? "");
-  expect(room.ok && namesOf(room.value.agents)).toEqual(["Guide", "Triage"]);
+  const guide = first.agents.find((agent) => agent.name === "Guide");
+  const renamed = await renameRoom(deps, owner, { roomId: first.roomId ?? "", eventId: randomUUID(), name: "Help" });
+  expect(renamed.ok).toBe(true);
+  const current = await getAgent(deps, owner, guide?.id ?? "");
+  if (!current.ok) throw new Error(current.error.code);
+  const edited = await editAgent(deps, owner, current.value.id, {
+    name: "Helper",
+    description: current.value.description,
+    instructions: current.value.instructions,
+    model: current.value.model.id,
+  });
+  expect(edited.ok).toBe(true);
+
+  const third = await apply(deps, owner, "support");
+
+  expect(third.roomId).toBe(first.roomId);
+  expect(namesOf(third.agents)).toEqual(["Helper", "Triage"]);
+  expect(third.firstTasks.map((task) => task.agent.name)).toEqual(["Helper", "Triage", "Helper"]);
+  expect(namesOf((await listAgents(deps, owner)).agents)).toEqual(["Helper", "Triage"]);
+  expect((await listRooms(deps, owner)).map((room) => room.name).sort()).toEqual(["General", "Help"]);
+});
+
+// fails if: an agent of the workspace that only shares a name is taken for the team's agent
+it("a namesake agent is left alone: the team's agent gets the next free name", async () => {
+  const deps = withLuna();
+  const owner = await ownerOf(deps, ada);
+  const namesake = await createAgent(deps, owner, {
+    name: "Guide",
+    description: "Tour guide",
+    instructions: "Show people around.",
+    model: "gpt-5",
+  });
+  if (!namesake.ok) throw new Error(namesake.error.code);
+
+  const team = await apply(deps, owner, "support");
+
+  expect(namesOf(team.agents)).toEqual(["Guide2", "Triage"]);
+  expect(team.agents.map((agent) => agent.id)).not.toContain(namesake.value.id);
+  const room = await roomOf(deps, owner, team.roomId);
+  expect(namesOf(room.agents)).toEqual(["Guide2", "Triage"]);
+  expect(team.firstTasks.map((task) => task.agent.name)).toEqual(["Guide2", "Triage", "Guide2"]);
+  const again = await apply(deps, owner, "support");
+  expect(namesOf(again.agents)).toEqual(["Guide2", "Triage"]);
+});
+
+// fails if: the lead stays on an agent that left, the next agent does not take over, or reapplying moves it back
+it("when the lead leaves the team's Room, the next agent leads; with none left, none does", async () => {
+  const deps = withLuna();
+  const owner = await ownerOf(deps, ada);
+  const team = await apply(deps, owner, "product");
+  const roomId = team.roomId ?? "";
+  const [pm, researcher, writer] = team.agents;
+  const remove = (agentId: string) => removeRoomAgent(deps, owner, { roomId, eventId: randomUUID(), agentId });
+
+  expect((await remove(pm?.id ?? "")).ok).toBe(true);
+  expect((await findActiveTeamRoom(deps.db, owner, "product"))?.leadAgentId).toBe(researcher?.id);
+  expect((await remove(writer?.id ?? "")).ok).toBe(true);
+  expect((await findActiveTeamRoom(deps.db, owner, "product"))?.leadAgentId).toBe(researcher?.id);
+  expect((await remove(researcher?.id ?? "")).ok).toBe(true);
+  expect((await findActiveTeamRoom(deps.db, owner, "product"))?.leadAgentId).toBe(null);
+
+  const again = await apply(deps, owner, "product");
+
+  expect(again.roomId).toBe(roomId);
+  expect(namesOf((await roomOf(deps, owner, roomId)).agents)).toEqual(["PM", "Researcher", "Writer"]);
+  expect((await findActiveTeamRoom(deps.db, owner, "product"))?.leadAgentId).toBe(null);
+});
+
+// fails if: an archived team Room blocks a new one, or restoring it collides with the new one
+it("archiving the team's Room frees the template, and the archived Room can still be restored", async () => {
+  const deps = withLuna();
+  const owner = await ownerOf(deps, ada);
+  const first = await apply(deps, owner, "sales");
+  expect((await archiveRoom(deps, owner, { roomId: first.roomId ?? "", eventId: randomUUID() })).ok).toBe(true);
+
+  const second = await apply(deps, owner, "sales");
+
+  expect(second.roomId).not.toBe(first.roomId);
+  expect(namesOf((await roomOf(deps, owner, second.roomId)).agents)).toEqual(["Closer", "Outreach", "Scout"]);
+  expect((await restoreRoom(deps, owner, { roomId: first.roomId ?? "", eventId: randomUUID() })).ok).toBe(true);
+  expect((await findActiveTeamRoom(deps.db, owner, "sales"))?.id).toBe(second.roomId);
+  expect((await listRooms(deps, owner)).map((room) => room.name).sort()).toEqual(["General", "Sales", "Sales"]);
 });
 
 // fails if: Governance is bypassed by templates (#948)
@@ -127,48 +265,62 @@ it("a member who cannot create agents is refused and nothing is written", async 
   expect(listed.canCreate).toBe(false);
   expect(refused).toEqual({ ok: false, error: { code: "forbidden" } });
   expect((await listAgents(deps, owner)).agents).toEqual([]);
+  expect((await listRooms(deps, owner)).map((room) => room.name)).toEqual(["General"]);
 });
 
-// fails if: a member who may create agents but is not admin of General gets an error instead of the agents
-it("a member allowed to create agents gets them in the catalog, outside General they do not administer", async () => {
+// fails if: a second person applying a template gets into, or writes a second, team Room someone else administers
+it("a member who applies first administers the team's Room; an Owner applying later is not put in it", async () => {
   const deps = withLuna();
   const owner = await ownerOf(deps, ada);
   const member = await personIn(deps, owner.workspaceId, bea, "member");
 
-  const created = await createTeamFromTemplate(deps, member.auth, { templateId: "support" });
+  const byMember = await apply(deps, member.auth, "support");
+  const byOwner = await apply(deps, owner, "support");
 
-  if (!created.ok) throw new Error(created.error.code);
-  expect(created.value.roomId).toBe(null);
+  const room = await roomOf(deps, member.auth, byMember.roomId);
+  expect(room.members.map((one) => [one.name, one.role])).toEqual([["Bea", "admin"]]);
+  expect(byOwner.roomId).toBe(null);
+  expect(namesOf(byOwner.agents)).toEqual(["Guide", "Triage"]);
   expect(namesOf((await listAgents(deps, owner)).agents)).toEqual(["Guide", "Triage"]);
 });
 
-// fails if: a team template reaches another workspace or its default Room
-it("a team written in one workspace is not seen in another", async () => {
+// fails if: a team or its Room reaches another workspace, or one workspace's team stops another's
+it("each workspace gets its own team and Room, and neither sees the other's", async () => {
   const deps = withLuna();
   const acme = await ownerOf(deps, ada);
   const globex = await ownerOf(deps, linus, "Globex");
 
-  await createTeamFromTemplate(deps, acme, { templateId: "product" });
+  const acmeTeam = await apply(deps, acme, "product");
 
   expect((await listAgents(deps, globex)).agents).toEqual([]);
-  const globexRoom = await getRoom(deps, globex, (await findDefaultRoomId(deps.db, globex)) ?? "");
-  expect(globexRoom.ok && globexRoom.value.agents).toEqual([]);
+  expect((await listRooms(deps, globex)).map((room) => room.name)).toEqual(["General"]);
+  expect((await getRoom(deps, globex, acmeTeam.roomId ?? "")).ok).toBe(false);
+  expect(await findActiveTeamRoom(deps.db, globex, "product")).toBe(undefined);
   const onboarding = await getOnboarding(deps, globex);
   expect(onboarding.ok && onboarding.value.step).toBe("company");
+
+  const globexTeam = await apply(deps, globex, "product");
+
+  expect(globexTeam.roomId).not.toBe(acmeTeam.roomId);
+  expect(namesOf(globexTeam.agents)).toEqual(["PM", "Researcher", "Writer"]);
+  const company = (await listCollections(deps, globex)).collections.find((one) => one.isCompany);
+  const globexRoom = await listRoomCollections(deps, globex, globexTeam.roomId ?? "");
+  expect(globexRoom.ok && [...new Set(globexRoom.value.map((one) => one.collectionId))]).toEqual([company?.id]);
 });
 
-// fails if: an unknown template writes anything, or "Start from scratch" writes agents
-it("an unknown template is not found, and Start from scratch writes no agent", async () => {
+// fails if: an unknown template writes anything, or "Start from scratch" writes agents or a Room
+it("an unknown template is not found, and Start from scratch writes no agent nor Room", async () => {
   const deps = withLuna();
   const owner = await ownerOf(deps, ada);
 
-  expect(await createTeamFromTemplate(deps, owner, { templateId: "sales" })).toEqual({
+  expect(await createTeamFromTemplate(deps, owner, { templateId: "legal" })).toEqual({
     ok: false,
     error: { code: "template_not_found" },
   });
   expect(await createTeamFromTemplate(deps, owner, { templateId: "scratch" })).toEqual({
     ok: true,
-    value: { agents: [], roomId: null },
+    value: { agents: [], roomId: null, firstTasks: [] },
   });
   expect((await listAgents(deps, owner)).agents).toEqual([]);
+  expect((await listRooms(deps, owner)).map((room) => room.name)).toEqual(["General"]);
 });

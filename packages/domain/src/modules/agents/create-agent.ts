@@ -46,7 +46,14 @@ export async function createAgent(
    * #1409 (ADR-0170): whether an agent created without Collections reads the Company, as one a person creates through
    * the API or the onboarding does. Seeds and fixtures leave it out and get exactly the Collections they name.
    */
-  options: { readsCompanyByDefault?: boolean } = {},
+  options: {
+    readsCompanyByDefault?: boolean;
+    /**
+     * #1410 (ADR-0175): the team template's agent this one is written for (`<template>.<key>`). Another click that
+     * wrote it at the same time answers `agent_name_taken`, as a namesake does: the caller reads it again by this key.
+     */
+    templateAgent?: string;
+  } = {},
 ): Promise<Result<AgentView, CreateAgentError>> {
   // Outside the transaction: a provider may answer slowly, and nothing is locked yet.
   const catalog = await listSupportedModels(deps, auth);
@@ -86,7 +93,7 @@ export async function createAgent(
       });
       if (!collections.ok) return collections;
       const versionId = uuidv7(now);
-      await insertAgent(tx, auth, { agentId, versionId, fields: stored, now });
+      await insertAgent(tx, auth, { agentId, versionId, fields: stored, now, templateAgent: options.templateAgent });
       await deps.agentTools.giveVersionTools(tx, auth, { agentId, versionId, toolIds: tools.value, now });
       await deps.agentSkills.giveVersionSkills(tx, auth, { agentId, versionId, skillIds: skills.value, now });
       const { collectionIds } = collections.value;

@@ -40,6 +40,12 @@ const TeamTemplate = z.strictObject({
   /** A Lucide icon's name. */
   icon: z.string(),
   agents: z.array(z.strictObject({ name: z.string(), description: z.string(), icon: z.string() })),
+  /** #1410: the name of the team's Room, its area; `null` for the template with no agents. */
+  roomName: z.string().nullable(),
+  /** #1410: Tools that fit the team, by name only; applying the template connects none. */
+  suggestedTools: z.array(z.string()),
+  /** #1410: three first tasks, each for an agent of the team by its name in the template. */
+  firstTasks: z.array(z.strictObject({ agent: z.string(), text: z.string() })),
 });
 
 /** Response of `GET /team-templates`: the catalog, and whether the person may apply one (Governance, #948). */
@@ -48,12 +54,16 @@ export type TeamTemplateListResponse = z.infer<typeof TeamTemplateListResponse>;
 
 export const TeamTemplateParam = z.strictObject({ templateId: z.string().min(1).max(40) });
 
+const TeamAgent = z.strictObject({ id: AgentId, name: z.string() });
+
 /**
- * Response of `POST /team-templates/:templateId/team`: the agents of the team; `roomId` is the default Room they were
- * put in, `null` when the person is not its admin (they stay in the catalog).
+ * Response of `POST /team-templates/:templateId/team`: the agents of the team; #1410: `roomId` is the team's own Room
+ * they are in, `null` when the person cannot put them in it (they stay in the catalog). `firstTasks` names each task's
+ * agent as it is now, which may differ from the template's name when a namesake held it.
  */
 export const CreatedTeamResponse = z.strictObject({
-  agents: z.array(z.strictObject({ id: AgentId, name: z.string() })),
+  agents: z.array(TeamAgent),
   roomId: RoomId.nullable(),
+  firstTasks: z.array(z.strictObject({ agent: TeamAgent, text: z.string() })),
 });
 export type CreatedTeamResponse = z.infer<typeof CreatedTeamResponse>;

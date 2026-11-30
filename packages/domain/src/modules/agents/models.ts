@@ -125,9 +125,14 @@ export async function findAssistantModel(
   return chosen === undefined ? undefined : modelOfChoice(chosen).model;
 }
 
+/** #1410: a model of the GPT-5 family, by API key or by subscription. */
+const isGpt5 = (id: string) =>
+  /^gpt-5([.-]|$)/.test(id.startsWith(SUBSCRIPTION_PREFIX) ? id.slice(SUBSCRIPTION_PREFIX.length) : id);
+
 /**
  * ADR-0121: the model of the agents Agora writes from a template: the Owner's default, else GPT-6 Luna while on; none
- * otherwise, so Agora never picks GPT-5 by itself. Unlike `defaultOf`, never the first model on.
+ * otherwise. Unlike `defaultOf`, never the first model on. #1410 (founder's rule of 2026-11-13: never GPT-5): an Owner's
+ * default of the GPT-5 family is passed over too, so no template agent is ever written on GPT-5.
  */
 export async function findTemplateModel(
   deps: Pick<Deps, "db" | "modelProviders">,
@@ -135,5 +140,6 @@ export async function findTemplateModel(
 ): Promise<string | null> {
   const [catalog, choice] = await Promise.all([listSupportedModels(deps, auth), findModelChoice(deps.db, auth)]);
   const preferred = preferredOf(catalog.filter((model) => isAllowed(model, choice)));
-  return chosenDefaultOf(catalog, choice) ?? preferred?.id ?? null;
+  const chosen = chosenDefaultOf(catalog, choice);
+  return (chosen !== null && !isGpt5(chosen) ? chosen : undefined) ?? preferred?.id ?? null;
 }

@@ -76,6 +76,16 @@ export const room = pgTable(
      * the group, in the chat and in its calls; `called_only`: only when called by name or @mention.
      */
     turnTaking: text("turn_taking").notNull().default("natural"),
+    /**
+     * #1410 (ADR-0175): the team template this Room was made from (`TEAM_TEMPLATES` id), `null` for any other Room.
+     * The template's stable identity in the workspace: applying it again finds this Room, whatever its name.
+     */
+    teamTemplate: text("team_template"),
+    /**
+     * #1410 (ADR-0175): the team's lead agent, the first of the template; when it leaves the Room, the next agent of
+     * the Room takes over, and with none left it is `null`. Readers check it is still in the Room.
+     */
+    leadAgentId: uuid("lead_agent_id"),
   },
   (table) => [
     // The target of room_member's composite foreign key: a member row always sits in its Room's workspace.
@@ -99,6 +109,19 @@ export const room = pgTable(
       sql`not (${table.kind} = 'personal' and ${table.archivedAt} is not null)`,
     ),
     check("room_deleted_personal_check", sql`${table.deletedAt} is null or ${table.kind} = 'personal'`),
+    // #1410 (ADR-0175): one active team Room per template in a workspace; archiving it frees the template.
+    uniqueIndex("room_workspace_id_team_template_active_key")
+      .on(table.workspaceId, table.teamTemplate)
+      .where(sql`${table.teamTemplate} is not null and ${table.archivedAt} is null`),
+    // Only a Room of the room kind is a team's, and only a team's Room has a lead.
+    check("room_team_kind_check", sql`${table.teamTemplate} is null or ${table.kind} = 'room'`),
+    check("room_lead_team_check", sql`${table.leadAgentId} is null or ${table.teamTemplate} is not null`),
+    // The lead is an agent of the Room's own workspace.
+    foreignKey({
+      name: "room_lead_agent_fk",
+      columns: [table.workspaceId, table.leadAgentId],
+      foreignColumns: [agent.workspaceId, agent.id],
+    }),
   ],
 );
 

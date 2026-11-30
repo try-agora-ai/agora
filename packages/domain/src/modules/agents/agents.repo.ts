@@ -326,12 +326,13 @@ export async function isAgentNameTaken(
 export async function insertAgent(
   tx: Tx,
   auth: AuthContext,
-  input: { agentId: string; versionId: string; fields: AgentFields; now: Date },
+  input: { agentId: string; versionId: string; fields: AgentFields; now: Date; templateAgent?: string | undefined },
 ): Promise<void> {
   await tx.insert(agent).values({
     id: input.agentId,
     workspaceId: auth.workspaceId,
     name: input.fields.name,
+    templateAgent: input.templateAgent ?? null,
     currentVersionId: input.versionId,
     createdBy: auth.userId,
     createdAt: input.now,
@@ -398,9 +399,17 @@ export async function countActiveAgents(db: Db | Tx, auth: AuthContext): Promise
 const NAME_CONSTRAINT = "agent_workspace_id_name_active_key";
 
 /** Whether `error` is the database refusing a second active agent with the same name. */
+/** #1410 (ADR-0175): one active agent per template agent; another click wrote it at the same time. */
+const TEMPLATE_AGENT_CONSTRAINT = "agent_workspace_id_template_agent_active_key";
+
 export function isAgentNameConflict(error: unknown): boolean {
   const cause = error instanceof Error ? error.cause : undefined;
-  return typeof cause === "object" && cause !== null && "constraint" in cause && cause.constraint === NAME_CONSTRAINT;
+  return (
+    typeof cause === "object" &&
+    cause !== null &&
+    "constraint" in cause &&
+    (cause.constraint === NAME_CONSTRAINT || cause.constraint === TEMPLATE_AGENT_CONSTRAINT)
+  );
 }
 
 /** One version of an agent of the caller's workspace, by its id; `undefined` when it is not in the workspace. */
@@ -514,14 +523,17 @@ export async function dangerouslyFindAgentsByIdSuffix(
 }
 
 /** Launch pack: the active agent of the workspace with this name, which a team template finds already written. */
-export async function findActiveAgentIdByName(
+/** #1410 (ADR-0175): the active agent written for a team template's agent, and its name now, (`<template>.<key>`), whatever its name. */
+export async function findActiveTemplateAgent(
   db: Db | Tx,
   auth: AuthContext,
-  name: string,
-): Promise<string | undefined> {
+  templateAgent: string,
+): Promise<{ id: string; name: string } | undefined> {
   const [row] = await db
-    .select({ id: agent.id })
+    .select({ id: agent.id, name: agent.name })
     .from(agent)
-    .where(and(inWorkspace(agent.workspaceId, auth), eq(agent.status, "active"), eq(agent.name, name)));
-  return row?.id;
+    .where(
+      and(inWorkspace(agent.workspaceId, auth), eq(agent.status, "active"), eq(agent.templateAgent, templateAgent)),
+    );
+  return row;
 }
