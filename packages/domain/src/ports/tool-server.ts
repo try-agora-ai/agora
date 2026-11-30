@@ -21,12 +21,20 @@ export type ToolServerOperation = {
 
 /**
  * Why the server was not used. `server_refused`: the address is not `https` on a public address (or a host allowed in
- * development), and nothing was opened; `token_refused`: the server answered 401 or 403; `server_unavailable`: it did
- * not answer in time, or answered with something that is not MCP.
+ * development), and nothing was opened; `token_refused`: the server answered 401, the token itself refused;
+ * `forbidden`: it answered 403, the account has no access to what was asked, and the token stands (#1402);
+ * `rate_limited`: it answered 429, with the seconds its `Retry-After` asked to wait, when it gave them, and did nothing;
+ * `operation_missing`: it does not have the operation called any more; `server_unavailable`: it did not answer in
+ * time, or answered with something that is not MCP.
  */
-export type ToolServerError = { code: "server_refused" | "token_refused" | "server_unavailable" };
+export type ToolServerError =
+  | { code: "server_refused" | "token_refused" | "forbidden" | "operation_missing" | "server_unavailable" }
+  | { code: "rate_limited"; retryAfterSeconds: number | null };
 
-/** What an operation gave back: its text, and whether the server said the call failed. */
+/**
+ * What an operation gave back: its text, with a line naming what was not text (images, resources, audio), and whether
+ * the server said the call failed.
+ */
 export type ToolCallResult = { text: string; isError: boolean };
 
 export type ToolServer = {

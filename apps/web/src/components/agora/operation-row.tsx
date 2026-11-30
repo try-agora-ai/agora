@@ -1,27 +1,46 @@
-import { CircleHelp, Info } from "lucide-react";
+import { CircleAlert, CircleHelp, Info } from "lucide-react";
 import { cn } from "@/lib/utils.ts";
 import { Badge } from "./badge.tsx";
 
-type Access = "read" | "write" | "off";
+export type Access = "read" | "write" | "sensitive" | "off";
+
+/** ADR-0168: where the class came from; `judge_pending` while the judge has not answered. */
+type ClassifiedBy = "annotation" | "verb" | "judge" | "judge_pending" | "owner" | null;
+
+const SOURCE_TEXT: Record<Exclude<ClassifiedBy, null>, string> = {
+  annotation: "Suggested by the server and its name",
+  verb: "Suggested by its name",
+  judge: "Suggested by AI",
+  judge_pending: "Being checked: asks every time until then",
+  owner: "Set by an Owner",
+};
 
 type Props = {
   name: string;
   description: string | null;
-  /** pen.dev: Access=Read|Needs approval (`write`); ADR-0119: Off, never offered to an agent. */
+  /**
+   * pen.dev: Access=Read|Needs approval (`write`); ADR-0119: Off, never offered to an agent; ADR-0168: Write runs
+   * without asking for an agent at Read and write, and Sensitive always asks.
+   */
   access: Access;
+  /** ADR-0168: where the class came from, shown under the operation; absent for one listed before. */
+  classifiedBy?: ClassifiedBy;
   /** Launch pack: its description or the server's hint leaves what it does unclear; listed first, to check. */
   unclear?: boolean;
   /** The server's word that it only reads: a suggestion beside the choice, never the choice (P7). */
   readOnlyHint: boolean;
   /** Came with the last "Update list". */
   isNew?: boolean;
+  /** #1402: why no agent is offered it, its input schema being one the run cannot offer. */
+  problem?: string | null;
   onChange: (access: Access) => void;
   disabled?: boolean;
 };
 
 const CHOICES: Array<{ access: Access; label: string }> = [
   { access: "read", label: "Read" },
-  { access: "write", label: "Needs approval" },
+  { access: "write", label: "Write" },
+  { access: "sensitive", label: "Sensitive" },
   { access: "off", label: "Off" },
 ];
 
@@ -29,8 +48,17 @@ const CHOICES: Array<{ access: Access; label: string }> = [
  * Launch pack: an operation whose effect is unclear, to check first: the server gave no description, or says it only
  * reads while it still needs approval.
  */
-export function isUnclear(operation: { description: string | null; access: Access; readOnlyHint: boolean }): boolean {
-  return (operation.description ?? "").trim() === "" || (operation.readOnlyHint && operation.access === "write");
+export function isUnclear(operation: {
+  description: string | null;
+  access: Access;
+  readOnlyHint: boolean;
+  classifiedBy?: ClassifiedBy;
+}): boolean {
+  return (
+    (operation.description ?? "").trim() === "" ||
+    (operation.readOnlyHint && operation.access === "write") ||
+    operation.classifiedBy === "judge_pending"
+  );
 }
 
 /**
@@ -42,9 +70,11 @@ export function OperationRow({
   name,
   description,
   access,
+  classifiedBy = null,
   readOnlyHint,
   isNew = false,
   unclear = false,
+  problem = null,
   onChange,
   disabled,
 }: Props) {
@@ -59,6 +89,11 @@ export function OperationRow({
               Unclear
             </Badge>
           )}
+          {problem !== null && (
+            <Badge variant="outline" icon={CircleAlert}>
+              Not offered
+            </Badge>
+          )}
           {readOnlyHint && (
             <Badge variant="outline" icon={Info}>
               Server: read-only
@@ -66,6 +101,14 @@ export function OperationRow({
           )}
         </div>
         {description !== null && <p className="text-13 leading-5 text-muted-foreground">{description}</p>}
+        {classifiedBy !== null && (
+          <p className="text-xs leading-normal text-muted-foreground">{SOURCE_TEXT[classifiedBy]}</p>
+        )}
+        {problem !== null && (
+          <p className="text-13 leading-5 text-destructive">
+            {`Agents aren't offered it: ${problem.charAt(0).toLowerCase()}${problem.slice(1)}`}
+          </p>
+        )}
       </div>
       <div role="radiogroup" aria-label={`Access of ${name}`} className="flex shrink-0 gap-1 rounded-lg bg-muted p-1">
         {CHOICES.map((choice) => (

@@ -56,6 +56,8 @@ function renderEditor(path: string, routes: Parameters<typeof renderApp>[0] = {}
       "/api/agents/skills": { status: 200, body: { skills: [] } },
       "/api/collections": { status: 200, body: { collections: [], canCreate: true } },
       "/api/library/data-sources": { status: 200, body: { dataSources: [] } },
+      // ADR-0168: an Owner's editor reads the agent's level on each of its Tools.
+      [`/api/library/tools/access?agentId=${ATLAS.id}`]: { status: 200, body: { items: [] } },
       ...routes,
     },
     path,

@@ -81,6 +81,14 @@ it.each<{
   expect(canMakeApprovalRule(actor, facts, { accountOwner, kind })).toBe(expected);
 });
 
+// fails if: a standing rule is made for, or approves, a sensitive operation, which asks a person every time (ADR-0168)
+it.each([
+  { sensitive: true, expected: false },
+  { sensitive: false, expected: true },
+])("make an approval rule for an operation, sensitive $sensitive: $expected", ({ sensitive, expected }) => {
+  expect(canMakeApprovalRule(ada, member, { accountOwner: null, kind: "write", sensitive })).toBe(expected);
+});
+
 // fails if: a rule is revoked by someone other than who made it or an Owner (ADR-0119)
 it.each<{ name: string; person: { userId: string; role: "owner" | "manager" | "member" }; expected: boolean }>([
   { name: "who made it", person: { userId: "ada", role: "member" }, expected: true },

@@ -25,6 +25,7 @@ export type UsageSource =
   | "run"
   | "memory"
   | "turn_judge"
+  | "tool_judge"
   | "call_notes"
   | "output_checker"
   | "assist"
@@ -133,7 +134,7 @@ export const usageEvent = pgTable(
     }),
     check(
       "usage_event_source_check",
-      sql`${table.source} in ('run', 'memory', 'turn_judge', 'call_notes', 'output_checker', 'assist', 'call_transcription', 'call_voice', 'call_session', 'meeting')`,
+      sql`${table.source} in ('run', 'memory', 'turn_judge', 'tool_judge', 'call_notes', 'output_checker', 'assist', 'call_transcription', 'call_voice', 'call_session', 'meeting')`,
     ),
     check(
       "usage_event_run_shape_check",

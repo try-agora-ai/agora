@@ -582,6 +582,12 @@ export const toolOperation = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     status: text("status").notNull(),
     removedAt: timestamp("removed_at", { withTimezone: true }),
+    /**
+     * ADR-0168: where `access` came from: the server's annotation, the verb of the name, the judge, or an Owner;
+     * `judge_pending`, no rule decided and the judge has not answered yet, while the operation counts as `sensitive`.
+     * Null on the operations listed before ADR-0168, which kept the Owner's classification.
+     */
+    classifiedBy: text("classified_by"),
   },
   (table) => [
     foreignKey({
@@ -595,7 +601,16 @@ export const toolOperation = pgTable(
       .where(sql`${table.status} = 'active'`),
     index("tool_operation_workspace_id_tool_id_idx").on(table.workspaceId, table.toolId),
     // Launch pack (ADR-0119): `off`, an operation the Owner turned off, which no run is offered.
-    check("tool_operation_access_check", sql`${table.access} in ('read', 'write', 'off')`),
+    // ADR-0168: `sensitive`, a write that never runs without a person's approval, at any level.
+    check("tool_operation_access_check", sql`${table.access} in ('read', 'write', 'sensitive', 'off')`),
+    check(
+      "tool_operation_classified_by_check",
+      sql`${table.classifiedBy} in ('annotation', 'verb', 'judge', 'judge_pending', 'owner')`,
+    ),
+    // The judge's sweep finds the few operations it has not classified yet, across workspaces.
+    index("tool_operation_judge_pending_idx")
+      .on(table.createdAt)
+      .where(sql`${table.classifiedBy} = 'judge_pending' and ${table.status} = 'active'`),
     check("tool_operation_status_check", sql`${table.status} in ('active', 'removed')`),
     check("tool_operation_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
   ],
@@ -644,7 +659,7 @@ export const toolOperationChange = pgTable(
 export type ToolOperationState = {
   description: string | null;
   inputSchema: Record<string, unknown>;
-  access: "read" | "write" | "off";
+  access: "read" | "write" | "sensitive" | "off";
 };
 
 /**
@@ -1087,5 +1102,47 @@ export const agentVersionSkill = pgTable(
     }),
     uniqueIndex("agent_version_skill_agent_version_id_skill_id_key").on(table.agentVersionId, table.skillId),
     index("agent_version_skill_workspace_id_skill_id_idx").on(table.workspaceId, table.skillId),
+  ],
+);
+
+/**
+ * ADR-0168: an agent's access level on a Tool, the same in every Room where the Tool applies: `read_only`, its reads
+ * only; `read_write`, reads and plain writes run, a sensitive one asks; `ask`, every write asks. A row also gives the
+ * agent the Tool, beside the Tools its version chose: a Tool connected after ADR-0168 gets one per active agent, at
+ * `read_write`, granted by the Owner who connected it. A Tool its version chose without a row is at `ask`, the
+ * behaviour before ADR-0168. `granted_by` is the Owner who set the level last: a write that runs without approval is
+ * decided in their name, while they are still an Owner.
+ */
+export const agentToolAccess = pgTable(
+  "agent_tool_access",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    agentId: uuid("agent_id").notNull(),
+    toolId: uuid("tool_id").notNull(),
+    level: text("level").notNull(),
+    grantedBy: uuid("granted_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "agent_tool_access_agent_fk",
+      columns: [table.workspaceId, table.agentId],
+      foreignColumns: [agent.workspaceId, agent.id],
+    }),
+    foreignKey({
+      name: "agent_tool_access_tool_fk",
+      columns: [table.workspaceId, table.toolId],
+      foreignColumns: [tool.workspaceId, tool.id],
+    }),
+    foreignKey({
+      name: "agent_tool_access_granted_by_fk",
+      columns: [table.workspaceId, table.grantedBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    uniqueIndex("agent_tool_access_agent_id_tool_id_key").on(table.agentId, table.toolId),
+    index("agent_tool_access_workspace_id_tool_id_idx").on(table.workspaceId, table.toolId),
+    check("agent_tool_access_level_check", sql`${table.level} in ('read_only', 'read_write', 'ask')`),
   ],
 );

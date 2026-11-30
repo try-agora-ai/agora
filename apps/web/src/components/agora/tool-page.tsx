@@ -35,8 +35,10 @@ import { Notice } from "./notice.tsx";
 import { isUnclear, OperationRow } from "./operation-row.tsx";
 import { ProviderMark } from "./provider-mark.tsx";
 import { ReplaceTokenDialog } from "./replace-token-dialog.tsx";
+import { ToolAccessLevels } from "./tool-access-levels.tsx";
 import { ToolChanges, useToolChanges } from "./tool-changes.tsx";
 import { ToolUsedBy, useToolUsers } from "./tool-used-by.tsx";
+import { UnapprovedWrites } from "./unapproved-writes.tsx";
 
 type Props = {
   client: ApiClient;
@@ -64,8 +66,8 @@ function listChangeText(name: string, added: string[], removed: string[]): strin
     added.length === 0
       ? `${name} offers no new operations.`
       : added.length === 1
-        ? `${name} offers 1 new operation, ${added[0]}. It needs approval until you mark it Read.`
-        : `${name} offers ${added.length} new operations, ${andList(added)}. They need approval until you mark them Read.`;
+        ? `${name} offers 1 new operation, ${added[0]}. Check the class Agora suggested.`
+        : `${name} offers ${added.length} new operations, ${andList(added)}. Check the classes Agora suggested.`;
   if (removed.length === 0) return offered;
   const gone =
     removed.length === 1
@@ -288,6 +290,9 @@ export function ToolPage({
           <TabsTrigger value="used-by" className="px-3 text-muted-foreground">
             {users.agents === null ? "Used by" : `Used by · ${users.agents.length}`}
           </TabsTrigger>
+          <TabsTrigger value="access" className="px-3 text-muted-foreground">
+            Access
+          </TabsTrigger>
           <TabsTrigger value="changes" className="px-3 text-muted-foreground">
             Changes
           </TabsTrigger>
@@ -352,7 +357,7 @@ export function ToolPage({
                   {`Operations · ${tool.operations.length}`}
                 </h2>
                 <p className="text-13 leading-5 text-muted-foreground">
-                  {`Each one marked Needs approval waits for someone in the Room to approve the call, and one turned Off is never offered to agents. What ${tool.name} starts to offer reaches agents as Needs approval: Agora reads the list once a day, or at once with ${signedIn ? "Reconnect" : "Update list"}, and shows what changed in Changes.`}
+                  {`A Write runs without asking for an agent at Read and write, and asks at Ask for approval. A Sensitive one always waits for someone in the Room to approve it, and one turned Off is never offered to agents. Agora suggests each class; correct it here. Agora reads the list once a day, or at once with ${signedIn ? "Reconnect" : "Update list"}, and shows what changed in Changes.`}
                 </p>
               </div>
               <span className="shrink-0 self-center text-xs leading-normal text-muted-foreground">
@@ -381,7 +386,9 @@ export function ToolPage({
                   name={operation.name}
                   description={operation.description}
                   access={operation.access}
+                  classifiedBy={operation.classifiedBy}
                   readOnlyHint={operation.readOnlyHint}
+                  problem={operation.problem}
                   isNew={added.has(operation.name)}
                   unclear={isUnclear(operation)}
                   disabled={changing}
@@ -395,6 +402,16 @@ export function ToolPage({
         </TabsContent>
         <TabsContent value="used-by">
           <ToolUsedBy users={users} onOpenAgent={onOpenAgent} />
+        </TabsContent>
+        {/* ADR-0168: each agent's level on the Tool, and the writes that ran without approval. */}
+        <TabsContent value="access" className="flex flex-col gap-6">
+          <ToolAccessLevels
+            client={client}
+            by={{ toolId: tool.id }}
+            failureText={failureText}
+            onSignedOut={onSignedOut}
+          />
+          <UnapprovedWrites client={client} toolId={tool.id} failureText={failureText} onSignedOut={onSignedOut} />
         </TabsContent>
         <TabsContent value="changes">
           <ToolChanges reading={changes} />

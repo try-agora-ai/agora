@@ -1,6 +1,6 @@
 # ADR-0063: Uma Tool é um servidor MCP remoto ligado pelo Owner no módulo `library`, por uma Connection `mcp` com o token no cofre, operações classificadas pelo Owner e um cliente MCP atrás da porta `ToolServer`, com defesa contra SSRF
 
-Status: proposta; emendada (ADR-0077: Tool por OAuth, com as operações listadas pelo Run Worker; ADR-0078: Tool de conta pessoal; #1407, proposta: a lista relida todo dia pelo Run Worker, com auditoria)
+Status: proposta; emendada (ADR-0077: Tool por OAuth, com as operações listadas pelo Run Worker; ADR-0078: Tool de conta pessoal; #1407, proposta: a lista relida todo dia pelo Run Worker, com auditoria; #1402: 403, 429, operação removida e lista ruim do servidor)
 Data: 2026-10-25
 Origem: #382. Aplica o épico #4 ("Decisões já tomadas (2026-10-25)": P5, P6, P7, P13, E1, E2, E3, E12 e E13). Emenda o ADR-0043.
 
@@ -50,3 +50,12 @@ Data: 2026-11-28. Decisão C2 do fundador (modo rápido, 2026-11-28); a emenda �
 - Mais difícil: a lista de operações só se atualiza quando o Owner manda um token, porque a API não lê o do cofre; uma operação nova do servidor não aparece ao agent até lá (P7, de propósito). Emendado pela #1407: o Run Worker relê a lista todo dia.
 - Uma Collection removida que é o público de uma Tool não é recusada nem limpa: a Tool continua com ela e, pela regra da #384, não vale em Room nenhuma até o Owner mudar o público.
 - Proibido: importar o SDK MCP fora de `adapters/mcp/`; abrir conexão a um servidor de Tool sem passar pela guarda; devolver o token em resposta; gravar o token, o endereço ou argumentos de operação em log, span, métrica ou auditoria.
+
+## Emenda (#1402): só 401 pede reconexão; a lista e as respostas do servidor não quebram a Tool
+
+Data: 2026-11-28. Decisões do fundador no modo rápido (C1: 403 é erro da ação), a partir das sondagens P5, P7, P9–P12 de `~/brain/20-agora/agora/raw/2026-11-24-agents-e-conectores.md`.
+
+- **403 não é token recusado.** A porta `ToolServer` ganha `forbidden` (403: a conta não tem acesso ao que foi pedido), `rate_limited` (429, com os segundos do `Retry-After` quando vêm em segundos) e `operation_missing` (o servidor responde `-32602` "not found" à operação, como a spec do MCP manda). Só 401, e o `invalid_grant` da renovação (ADR-0077), viram `token_refused` e marcam a Connection "Needs reconnecting". Onde a decisão acima diz "401 ou 403 viram `token_refused`", leia-se só 401. GitHub, Linear e Notion respondem 403 a um recurso sem permissão com token válido, e isso tirava a Tool de todas as Rooms.
+- **O Run diz o que houve.** Na leitura e na escrita aprovada, cada desfecho tem o seu texto fixo e o seu valor em `agora.tool.outcome` (`forbidden`, `rate_limited`, `operation_missing`), e diz que nada foi feito: um 429 não deixa a escrita em "não se sabe se foi feita". Na listagem pelo Owner, `forbidden` é recusa do token (`tool_token_refused`) e `rate_limited`, servidor indisponível.
+- **Lista do servidor.** Operação listada duas vezes vale uma vez, a primeira (antes derrubava a criação com erro de banco). Operação cujo esquema não é objeto no topo, ou que tem tipo desconhecido, `$ref` que não resolve dentro do próprio esquema ou `properties`/`required` malformados, não é oferecida a run nenhum; a tela da Tool mostra o motivo (`problem` na resposta). A validade é calculada do esquema guardado, sem coluna nova, e o validador é nosso (`library/operation-schema.ts`), sem dependência. O span `tool_server.list` leva `agora.tool_server.invalid_operation_count`.
+- **O que chega ao modelo.** A descrição oferecida é cortada em 4 KB, com aviso; a tela mostra a completa. O rótulo do resultado (ADR-0064) neutraliza abertura e fechamento de qualquer etiqueta do Run sem diferença de maiúsculas, com espaços, invisíveis no meio e formas de largura total, e remove os controles bidirecionais e os caracteres de tag Unicode. Conteúdo que não é texto vira uma linha (`[1 image not shown]`), em vez de um resultado vazio "ok".

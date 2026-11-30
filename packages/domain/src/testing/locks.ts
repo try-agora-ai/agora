@@ -72,6 +72,21 @@ export async function holdingAgent<T>(agentId: string, race: () => Promise<T>): 
   return holdingRow("select id from agent where id = $1 for update", agentId, race);
 }
 
+/**
+ * ADR-0168: the same as `holdingRoom`, on an agent's level on a Tool, with the lock a change of the level takes: the
+ * execution of a write the level approved waits there, after it took the operation's row.
+ */
+export async function holdingAgentToolAccess<T>(
+  input: { agentId: string; toolId: string },
+  race: () => Promise<T>,
+): Promise<T> {
+  return holdingRow(
+    "select id from agent_tool_access where agent_id = $1 and tool_id = $2 for update",
+    [input.agentId, input.toolId],
+    race,
+  );
+}
+
 async function holdingRow<T>(lockSql: string, params: string | string[], race: () => Promise<T>): Promise<T> {
   const holder = await testWorker().db.$client.connect();
   try {

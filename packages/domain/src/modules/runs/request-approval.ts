@@ -6,8 +6,14 @@ import { uuidv7 } from "../../platform/ids.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findActiveRole } from "../identity/index.ts";
-import { findToolAccountMode, findToolCatalogId, holdOperationRevision } from "../library/index.ts";
-import { canMakeApprovalRule } from "../policy/index.ts";
+import {
+  findOperationAccess,
+  findToolAccountMode,
+  findToolCatalogId,
+  findWriteLevel,
+  holdOperationRevision,
+} from "../library/index.ts";
+import { canMakeApprovalRule, canManageTools, canRunWithoutApproval } from "../policy/index.ts";
 import {
   announceAttention,
   appendEvent,
@@ -37,7 +43,14 @@ type RequestApprovalError = { code: "run_not_found" } | { code: "run_not_in_stat
  * ended, as whoever asked lost the Room.
  */
 type Requested =
-  | { kind: "requested"; approvalId: string; expiresAt: Date; noticed: number }
+  | {
+      kind: "requested";
+      approvalId: string;
+      expiresAt: Date;
+      noticed: number;
+      /** ADR-0168: who let it run without asking now: a standing rule, or the agent's level; absent, it asks a person. */
+      approvedBy?: "rule" | "level";
+    }
   | { kind: "ended"; ended: Ended };
 
 /**
@@ -78,6 +91,8 @@ export async function requestApproval(
   const facts = { roomVersion: 0 };
   // ADR-0119: the standing rule that approves this request, chosen under the Room's lock.
   let byRule: { ruleId: string; createdBy: string; role: AuthContext["role"] } | undefined;
+  // ADR-0168: or the agent's "Read and write" level on the Tool, in the name of the Owner who set it.
+  let byLevel: { grantedBy: string; role: AuthContext["role"] } | undefined;
   let operationRevisionId: string | null = null;
   const payload: {
     approvalId: string;
@@ -92,6 +107,7 @@ export async function requestApproval(
     needsAccount?: true;
     toolServer?: string;
     rule?: { ruleId: string; createdBy: string };
+    byLevel?: { grantedBy: string };
   } = {
     approvalId,
     runId: run.id,
@@ -113,6 +129,10 @@ export async function requestApproval(
   const ruleThatApproves = async (tx: Tx) => {
     // #1407: an operation the Tool no longer offers has no revision, and no rule approves it.
     if (action.needsAccount || operationRevisionId === null) return undefined;
+    // ADR-0168: a sensitive operation asks a person every time, whatever rule was made for it.
+    const sensitive =
+      (await findOperationAccess(tx, auth, { toolId: action.toolId, operation: action.operation })) === "sensitive";
+    if (sensitive) return undefined;
     const rules = await findMatchingApprovalRules(tx, auth, {
       agentId: run.agentId,
       toolId: action.toolId,
@@ -132,6 +152,22 @@ export async function requestApproval(
     }
     return undefined;
   };
+  /**
+   * ADR-0168: the agent's level lets this write run without asking (`canRunWithoutApproval`), and who set the level is
+   * still an Owner, read under the Room's lock; nothing for a request for an account.
+   */
+  const levelThatApproves = async (tx: Tx) => {
+    if (action.needsAccount) return undefined;
+    const found = await findWriteLevel(tx, auth, {
+      agentId: run.agentId,
+      toolId: action.toolId,
+      operation: action.operation,
+    });
+    if (!found || !canRunWithoutApproval(found)) return undefined;
+    const role = await findActiveRole(tx, auth, found.grantedBy);
+    if (role === null || !canManageTools({ role })) return undefined;
+    return { grantedBy: found.grantedBy, role };
+  };
   const gate = async (tx: Tx): Promise<Result<void, { code: "permissions_changed" }>> => {
     const current = await findPermissionsVersion(tx, auth, run.roomId);
     // The Room is locked, so it is there: the run points at it, and Rooms are never deleted (ADR-0024).
@@ -143,10 +179,13 @@ export async function requestApproval(
     // #1407: the operation's revision, held until the request is written: a refresh changing it waits, so a rule that
     // approves here was given for the revision the request is asked under.
     operationRevisionId = (await holdOperationRevision(tx, auth, action.toolId, action.operation)) ?? null;
-    byRule = await ruleThatApproves(tx);
+    byLevel = await levelThatApproves(tx);
+    byRule = byLevel ? undefined : await ruleThatApproves(tx);
     // The event is written after `authorize`, from this same object: the request says the rule approved it.
     if (byRule) payload.rule = { ruleId: byRule.ruleId, createdBy: byRule.createdBy };
     else delete payload.rule;
+    if (byLevel) payload.byLevel = { grantedBy: byLevel.grantedBy };
+    else delete payload.byLevel;
     return ok(undefined);
   };
   const written = await appendEvent<
@@ -191,7 +230,20 @@ export async function requestApproval(
             operationRevisionId,
           },
           byRule,
+          byLevel,
         );
+        if (byLevel) {
+          // ADR-0168: a write that ran without a person's approval is in the log of audit, which the Owners see, in
+          // the name of the Owner who set the level.
+          const granter = { userId: byLevel.grantedBy, workspaceId: auth.workspaceId, role: byLevel.role };
+          await insertApprovalEntry(tx, granter, {
+            id: uuidv7(now),
+            type: "approval.auto_approved",
+            roomId: run.roomId,
+            runId: run.id,
+            createdAt: now,
+          });
+        }
         if (byRule) {
           // E12: the rule's creator decided this write, standing; the log of audit says so, as for a decision by hand.
           const creator = { userId: byRule.createdBy, workspaceId: auth.workspaceId, role: byRule.role };
@@ -249,7 +301,7 @@ export async function requestApproval(
   // #388: every active member's list of Rooms marks it, after the commit; a resend was told by the call that wrote it.
   // #626: a request for an account is not counted there, and changes no list.
   // ADR-0119: one a rule approved asks nobody, and the run is told at once, as by a person's decision.
-  const ruled = stored.payload.rule !== undefined;
+  const ruled = stored.payload.rule !== undefined || stored.payload.byLevel !== undefined;
   const noticed =
     written.value.resent || action.needsAccount || ruled ? 0 : await announceAttention(deps, auth, run.roomId);
   if (ruled) {
@@ -278,6 +330,7 @@ export async function requestApproval(
       toolId: toPublicId("tool", action.toolId),
       operation: action.operation,
       ...(stored.payload.rule ? { ruleId: toPublicId("approvalRule", stored.payload.rule.ruleId) } : {}),
+      ...(stored.payload.byLevel ? { byLevel: true } : {}),
     });
   }
   return ok({
@@ -285,6 +338,11 @@ export async function requestApproval(
     approvalId: stored.payload.approvalId,
     expiresAt: new Date(stored.payload.expiresAt),
     noticed,
+    ...(stored.payload.byLevel
+      ? { approvedBy: "level" as const }
+      : stored.payload.rule
+        ? { approvedBy: "rule" as const }
+        : {}),
   });
 }
 

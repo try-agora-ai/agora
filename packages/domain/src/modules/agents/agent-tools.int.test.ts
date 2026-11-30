@@ -107,6 +107,8 @@ it("a Tool of another workspace, or a retired one, is refused and no version is 
   const retired = await linearOf(deps, owner, "Old Linear");
   const retiredOk = await retireTool(deps, owner, { toolId: retired });
   if (!retiredOk.ok) throw new Error(retiredOk.error.code);
+  // ADR-0168: connecting "Old Linear" gave Atlas a version with it; the refused edits below write none.
+  const before = await getAgent(deps, owner, agentId);
 
   const foreign = await editAgent(deps, owner, agentId, { ...atlas, toolIds: [theirs] });
   const gone = await editAgent(deps, owner, agentId, { ...atlas, toolIds: [retired] });
@@ -118,7 +120,10 @@ it("a Tool of another workspace, or a retired one, is refused and no version is 
     "tool_not_found",
   ]);
   const read = await getAgent(deps, owner, agentId);
-  expect(read.ok && { version: read.value.version, tools: read.value.tools }).toEqual({ version: 1, tools: [] });
+  expect(read.ok && { version: read.value.version, tools: read.value.tools }).toEqual({
+    version: before.ok ? before.value.version : -1,
+    tools: [],
+  });
 });
 
 // fails if: a retired Tool still shows on the agent, as if it still had it

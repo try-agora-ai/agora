@@ -14,7 +14,7 @@ import { grantAccess } from "./grant-access.ts";
 import { listCollections } from "./list-collections.ts";
 import { listRoomCollections } from "./list-room-collections.ts";
 
-// #1409 (ADR-0170): migration 0121 gives every workspace its Company and every active agent the Company, in a version
+// #1409 (ADR-0170): migration 0122 gives every workspace its Company and every active agent the Company, in a version
 // of its own, and brings it into the agent's Rooms.
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
@@ -25,7 +25,7 @@ const grace = { subject: "google-grace", email: "grace@initech.test", name: "Gra
 const bea = { subject: "google-bea", email: "bea@initech.test", name: "Bea" };
 const gavin = { subject: "google-gavin", email: "gavin@hooli.test", name: "Gavin" };
 const MIGRATION = readFileSync(
-  new URL("../../../migrations/0121_company_for_every_agent.sql", import.meta.url),
+  new URL("../../../migrations/0122_company_for_every_agent.sql", import.meta.url),
   "utf8",
 );
 
