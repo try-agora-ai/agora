@@ -153,6 +153,7 @@ it("the real migrations build the database from scratch and record each one in t
     "0115_spend_pause.sql",
     "0116_tool_prefix.sql",
     "0117_operation_search_feature.sql",
+    "0118_lifecycle_email.sql",
   ];
   expect(result.applied).toEqual(all);
   expect(await appliedNames(databaseUrl)).toEqual(all);
