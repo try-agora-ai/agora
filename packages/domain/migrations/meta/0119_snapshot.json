@@ -1,5 +1,5 @@
 {
-  "id": "496c5fa4-c584-4bcb-95b3-b43f87bd9397",
+  "id": "a5c1cb2b-e9a2-4418-a99c-f5771016d05b",
   "prevId": "44b039d0-74ec-49d3-84b3-9daaea3f3cd5",
   "version": "7",
   "dialect": "postgresql",
@@ -6745,9 +6745,9 @@
           "primaryKey": false,
           "notNull": false
         },
-        "contract_changed_at": {
-          "name": "contract_changed_at",
-          "type": "timestamp with time zone",
+        "revision_id": {
+          "name": "revision_id",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
@@ -10945,6 +10945,12 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
+        },
+        "operation_revision_id": {
+          "name": "operation_revision_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -11149,6 +11155,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "operation_revision_id": {
+          "name": "operation_revision_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "room_id": {
           "name": "room_id",
