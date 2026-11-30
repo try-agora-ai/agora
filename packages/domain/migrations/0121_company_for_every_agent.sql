@@ -2,9 +2,10 @@
 --
 -- 1. A workspace without an active Company whose name "Company" is taken by another active Collection (#946: a
 --    restricted one, never marked) keeps that Collection, its items, grants and Rooms, renamed "Company (restricted)":
---    nothing becomes the Company by its name. A NOTICE counts them.
+--    nothing becomes the Company by its name; with that name taken too, "Company (restricted <first 8 of its id>)". A
+--    NOTICE counts them.
 -- 2. A workspace without an active Company gets one, open, by its earliest active Owner, as sign-up writes it (#909). A
---    NOTICE counts the workspaces still without one (the rename's name taken too).
+--    NOTICE counts the workspaces still without one, which should be none.
 -- 3. Every active agent of a workspace whose current version lacks the Company gets a new version: the same as the one
 --    it follows, plus the Company. Nothing written before changes: old versions, their Tools, Skills and Collections
 --    and the Runs that used them stay as they were. Metis (`origin = 'agora'`) reads with the permissions of whoever
@@ -33,14 +34,17 @@ BEGIN
 
   WITH renamed AS (
     UPDATE "collection" c
-    SET "name" = 'Company (restricted)'
+    -- "Company (restricted)" taken too, the Collection's own id tells it apart: no workspace is left without a Company.
+    SET "name" = CASE
+      WHEN EXISTS (
+        SELECT 1 FROM "collection" k
+        WHERE k."workspace_id" = c."workspace_id" AND k."status" = 'active' AND lower(k."name") = 'company (restricted)'
+      ) THEN 'Company (restricted ' || substr(c."id"::text, 1, 8) || ')'
+      ELSE 'Company (restricted)'
+    END
     WHERE c."status" = 'active' AND NOT c."is_company" AND lower(c."name") = 'company'
       AND NOT EXISTS (
         SELECT 1 FROM "collection" k WHERE k."workspace_id" = c."workspace_id" AND k."is_company" AND k."status" = 'active'
-      )
-      AND NOT EXISTS (
-        SELECT 1 FROM "collection" k
-        WHERE k."workspace_id" = c."workspace_id" AND k."status" = 'active' AND lower(k."name") = 'company (restricted)'
       )
     RETURNING c."id"
   )

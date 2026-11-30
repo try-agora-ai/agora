@@ -23,6 +23,7 @@ const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const linus = { subject: "google-linus", email: "linus@globex.test", name: "Linus" };
 const grace = { subject: "google-grace", email: "grace@initech.test", name: "Grace" };
 const bea = { subject: "google-bea", email: "bea@initech.test", name: "Bea" };
+const gavin = { subject: "google-gavin", email: "gavin@hooli.test", name: "Gavin" };
 const MIGRATION = readFileSync(
   new URL("../../../migrations/0121_company_for_every_agent.sql", import.meta.url),
   "utf8",
@@ -98,8 +99,14 @@ it("every workspace gets its Company and every active agent reads it, once, in i
   expect((await grantAccess(deps, initech, { collectionId: named.value.id, userId: readerAuth.userId })).ok).toBe(true);
   const clerk = await agentIn(deps, initech, { ...ATLAS, name: "Clerk" });
 
+  // Both names taken: the renamed one is told apart by its id.
+  const hooli = await legacyWorkspace(deps, gavin);
+  const both = await createCollection(deps, hooli, { name: "Company", items: [] });
+  const taken = await createCollection(deps, hooli, { name: "Company (restricted)", items: [] });
+  if (!both.ok || !taken.ok) throw new Error("Cannot create the legacy Collections");
+
   const notices = await migrate(deps);
-  expect(notices).toContain("Collections called Company renamed: 1");
+  expect(notices).toContain("Collections called Company renamed: 2");
   expect(notices).toContain("workspaces without a Company: 0");
   expect(notices).toContain(`agents given the Company: workspace=workspace_${acme.auth.workspaceId} agents=1`);
   expect(notices).toContain(`agents given the Company: workspace=workspace_${globex.workspaceId} agents=1`);
@@ -131,6 +138,12 @@ it("every workspace gets its Company and every active agent reads it, once, in i
     { id: named.value.id, name: "Company (restricted)", audience: "restricted", isCompany: false },
   ]);
   expect((await getCollection(deps, readerAuth, named.value.id)).ok).toBe(true);
+  const hooliCollections = (await listCollections(deps, hooli)).collections;
+  expect(hooliCollections.map(({ id, name, isCompany }) => ({ id, name, isCompany }))).toEqual([
+    { id: expect.any(String), name: "Company", isCompany: true },
+    { id: taken.value.id, name: "Company (restricted)", isCompany: false },
+    { id: both.value.id, name: `Company (restricted ${both.value.id.slice(0, 8)})`, isCompany: false },
+  ]);
   expect(await knowledgeOf(deps, initech, clerk)).toMatchObject({ version: 2, collections: ["Company"] });
 
   expect(await migrate(deps)).toEqual(["Collections called Company renamed: 0", "workspaces without a Company: 0"]);
