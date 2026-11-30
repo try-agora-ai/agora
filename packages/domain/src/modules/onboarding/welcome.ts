@@ -2,7 +2,13 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import { findAgentSummaries } from "../agents/index.ts";
-import { addRoomMember, findLastAgentEntrySeq, findRoomWelcomeFacts, joinRoom } from "../rooms/index.ts";
+import {
+  addRoomMember,
+  findLastAgentEntrySeq,
+  findRoomWelcomeFacts,
+  joinRoom,
+  type RoomEvent,
+} from "../rooms/index.ts";
 import { queueWelcomeRun, type WelcomeOutcome } from "../runs/index.ts";
 import { findTeamTemplate } from "./team-templates.ts";
 
@@ -63,6 +69,15 @@ async function welcomeOutcome(
 }
 
 /**
+ * #1411 (ADR-0171): the welcome of whoever the stored entry names: a resend answers the event first written, whatever
+ * its body says now, so the person greeted and the trigger always come from the same `member.added`.
+ */
+async function welcomeEntry(deps: WelcomeDeps, auth: AuthContext, roomId: string, event: RoomEvent) {
+  if (event.type !== "member.added") throw new Error("An entry into a Room answered another event");
+  await welcomeToTeamRoom(deps, auth, { roomId, userId: event.payload.userId, triggerSeq: event.seq });
+}
+
+/**
  * #1411 (ADR-0171): an admin adds a person to a Room (`addRoomMember`), and, once the entry is committed, the team's
  * lead welcomes them if the Room is a team's. A resend of the same entry tries the welcome again, for a welcome lost
  * after the entry committed; the mark keeps it to one.
@@ -74,13 +89,7 @@ export async function addRoomMemberAndWelcome(
   entry: Parameters<typeof addRoomMember>[3],
 ): ReturnType<typeof addRoomMember> {
   const added = await addRoomMember(deps, auth, input, entry);
-  if (added.ok) {
-    await welcomeToTeamRoom(deps, auth, {
-      roomId: input.roomId,
-      userId: input.userId,
-      triggerSeq: added.value.event.seq,
-    });
-  }
+  if (added.ok) await welcomeEntry(deps, auth, input.roomId, added.value.event);
   return added;
 }
 
@@ -92,13 +101,7 @@ export async function joinRoomAndWelcome(
   entry: Parameters<typeof joinRoom>[3],
 ): ReturnType<typeof joinRoom> {
   const joined = await joinRoom(deps, auth, input, entry);
-  if (joined.ok) {
-    await welcomeToTeamRoom(deps, auth, {
-      roomId: input.roomId,
-      userId: auth.userId,
-      triggerSeq: joined.value.event.seq,
-    });
-  }
+  if (joined.ok) await welcomeEntry(deps, auth, input.roomId, joined.value.event);
   return joined;
 }
 

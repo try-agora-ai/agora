@@ -4,6 +4,7 @@ import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts
 import type { Tx } from "../../platform/db/tx.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { err } from "../../platform/result.ts";
+import { holdAgentRow } from "../agents/index.ts";
 import { findActiveRole, holdActiveRole } from "../identity/index.ts";
 import { appendEvent, type RoomNotFound } from "../rooms/index.ts";
 import { logRunCreated, queuedRun, type WelcomeRefusal } from "./queue-runs.ts";
@@ -54,6 +55,8 @@ export async function queueWelcomeRun(
     // ADR-0026: the person's membership of the workspace, held before the Room's lock, so a removal finishes first.
     before: async (tx: Tx) => {
       held = await holdActiveRole(tx, auth, input.userId);
+      // ADR-0026: the lead's row, after the workspace's and before the Room's: an archive in progress finishes first.
+      await holdAgentRow(tx, auth, input.agentId);
     },
     authorize: async (tx: Tx) => (held === null ? err({ code: "not_a_member" as const }) : steps.authorize(tx)),
   });

@@ -22,7 +22,14 @@ import {
 } from "../rooms/index.ts";
 import { admitQueuedRunIn, logRunRefused } from "./run-admission.ts";
 import { queuedEventId } from "./run-event-id.ts";
-import { countQueuedRuns, findRun, insertQueuedRun, insertRunWelcome, isWelcomed } from "./runs.repo.ts";
+import {
+  countQueuedRuns,
+  findRun,
+  hasRunForTrigger,
+  insertQueuedRun,
+  insertRunWelcome,
+  isWelcomed,
+} from "./runs.repo.ts";
 
 export type QueuedRun = {
   runId: string;
@@ -180,7 +187,12 @@ async function admitWelcome(
   if (!facts?.welcomeNewMembers) return err<WelcomeRefusal>({ code: "switched_off" });
   if (facts.leadAgentId !== agentId || !(await listRoomAgentIds(tx, auth, input.roomId)).includes(agentId))
     return err<WelcomeRefusal>({ code: "no_lead" });
+  // The agent's row is held by the welcome before the Room's lock, so an archive commits before or after this read.
+  if ((await findAgentRecord(tx, auth, agentId))?.status !== "active") return err<WelcomeRefusal>({ code: "no_lead" });
   if (await isWelcomed(tx, auth, input.roomId, auth.userId)) return err<WelcomeRefusal>({ code: "already_welcomed" });
+  // An entry already answered (a resend, or one naming someone else) holds its run: nothing is reserved for another.
+  if (await hasRunForTrigger(tx, auth, input.roomId, input.triggerSeq))
+    return err<WelcomeRefusal>({ code: "already_welcomed" });
   if ((await admitRunIn(tx, deps, auth, { runId, agentId })) !== null)
     return err<WelcomeRefusal>({ code: "no_credits" });
   return ok(undefined);

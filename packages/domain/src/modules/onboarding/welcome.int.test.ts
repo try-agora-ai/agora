@@ -7,6 +7,7 @@ import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
 import { FakeModelProvider } from "../../testing/fakes/model-provider.ts";
 import { FakePaymentProvider } from "../../testing/fakes/payment-provider.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
+import { archiveAgent } from "../agents/index.ts";
 import { findCreditBalance, grantCredits } from "../billing/index.ts";
 import { entryAccess } from "../library/index.ts";
 import {
@@ -23,6 +24,7 @@ import {
   generateRunReply,
   postMessageAndRequestRuns,
   postRunReply,
+  queueWelcomeRun,
   retryRun,
 } from "../runs/index.ts";
 import { createTeamFromTemplate } from "./create-team.ts";
@@ -405,4 +407,76 @@ it("a welcome lost after the entry is given when the entry is resent, or the tem
 
   expect(resent.ok && resent.value.resent).toBe(true);
   expect(welcomed(deps)).toEqual([owner.userId, beaAuth.userId]);
+});
+
+/** The workspace's credits now: what is free and what Runs hold. */
+async function credits(deps: TestDeps, owner: AuthContext) {
+  const balance = await findCreditBalance(deps, owner);
+  return { available: balance?.availableMillicredits, reserved: balance?.reservedMillicredits };
+}
+
+// fails if: a lead archived after the welcome read it, and before its transaction, still gets a run and a reservation
+it("a lead archived just before the welcome's transaction gets no run, and reserves nothing", async () => {
+  const deps = testDeps({ billing: { enforcement: "on", runReserveMillicredits: RESERVE } });
+  const owner = await ownerOf(deps, ada);
+  const { roomId, leadId } = await productTeam(deps, owner);
+  const { auth: beaAuth } = await personIn(deps, owner.workspaceId, bea, "member");
+  const added = await addRoomMember(
+    deps,
+    owner,
+    { roomId, eventId: randomUUID(), userId: beaAuth.userId },
+    entryAccess,
+  );
+  if (!added.ok) throw new Error(added.error.code);
+  const archived = await archiveAgent(deps, owner, leadId);
+  if (!archived.ok) throw new Error(archived.error.code);
+  const before = await credits(deps, owner);
+
+  // As the welcome does once it read the lead active: the decision under the lock is what is tested.
+  const outcome = await queueWelcomeRun(deps, owner, {
+    roomId,
+    userId: beaAuth.userId,
+    agentId: leadId,
+    triggerSeq: added.value.event.seq,
+    firstTask: null,
+  });
+
+  expect(outcome).toBe("no_lead");
+  // Only the creator's, from before the archive.
+  expect(welcomed(deps)).toEqual([owner.userId]);
+  expect(await credits(deps, owner)).toEqual(before);
+});
+
+// fails if: a resend of an entry whose body names someone else greets that person with the first entry as trigger, or
+// reserves credits with no run
+it("a resent entry whose body names someone else greets only the person the entry was written for", async () => {
+  const deps = testDeps({ billing: { enforcement: "on", runReserveMillicredits: RESERVE } });
+  const owner = await ownerOf(deps, ada);
+  const { roomId } = await productTeam(deps, owner);
+  const { auth: beaAuth } = await personIn(deps, owner.workspaceId, bea, "member");
+  const { auth: cidAuth } = await personIn(deps, owner.workspaceId, cid, "member");
+  const { auth: linusAuth } = await personIn(deps, owner.workspaceId, linus, "member");
+  await changeRoomWelcome(deps, owner, { roomId, welcomeNewMembers: false });
+  await addMember(deps, owner, roomId, cidAuth.userId);
+  await changeRoomWelcome(deps, owner, { roomId, welcomeNewMembers: true });
+  const answered = { roomId, eventId: randomUUID(), userId: beaAuth.userId };
+  await addRoomMemberAndWelcome(deps, owner, answered, entryAccess);
+  const lost = { roomId, eventId: randomUUID(), userId: linusAuth.userId };
+  const written = await addRoomMember(deps, owner, lost, entryAccess);
+  if (!written.ok) throw new Error(written.error.code);
+  const before = await credits(deps, owner);
+
+  const resentAnswered = await addRoomMemberAndWelcome(
+    deps,
+    owner,
+    { ...answered, userId: cidAuth.userId },
+    entryAccess,
+  );
+  const afterAnswered = await credits(deps, owner);
+  const resentLost = await addRoomMemberAndWelcome(deps, owner, { ...lost, userId: cidAuth.userId }, entryAccess);
+
+  expect(resentAnswered.ok && resentAnswered.value.resent).toBe(true);
+  expect(resentLost.ok && resentLost.value.resent).toBe(true);
+  expect(afterAnswered).toEqual(before);
+  expect(welcomed(deps)).toEqual([owner.userId, beaAuth.userId, linusAuth.userId]);
 });
