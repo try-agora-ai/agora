@@ -297,7 +297,7 @@ it("a Tool retired after the search is no longer found, and its loaded operation
 });
 
 const SUGGESTION =
-  "- The Tool GitHub is in the workspace but was not given to you: ask the Owners for it with request_tool, and tell who asked.";
+  "- The Tool GitHub (github_acme) is in the workspace but was not given to you: ask the Owners for it with request_tool, and tell who asked.";
 
 /** The Room of `setUp` with a Tool GitHub of the workspace Atlas was not given. */
 async function withGitHub() {

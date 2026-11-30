@@ -17,6 +17,8 @@ export type ToolRequestRecord = {
   agentId: string;
   toolId: string;
   status: ToolRequestStatus;
+  /** The Tool's audience now: who may see the request depends on it. */
+  toolAudienceCollectionId: string | null;
 };
 
 const asStatus = (status: string): ToolRequestStatus =>
@@ -84,10 +86,20 @@ export async function findToolRequest(
       agentId: toolRequest.agentId,
       toolId: toolRequest.toolId,
       status: toolRequest.status,
+      toolAudienceCollectionId: tool.audienceCollectionId,
     })
     .from(toolRequest)
+    .innerJoin(tool, and(eq(tool.workspaceId, toolRequest.workspaceId), eq(tool.id, toolRequest.toolId)))
     .where(and(inWorkspace(toolRequest.workspaceId, auth), eq(toolRequest.id, toolRequestId)));
   return row && { ...row, status: asStatus(row.status) };
+}
+
+/** The `seq` of the request's `tool_request.created`, written in the event's transaction right after it. */
+export async function setToolRequestRoomSeq(tx: Tx, auth: AuthContext, toolRequestId: string, seq: number) {
+  await tx
+    .update(toolRequest)
+    .set({ roomSeq: seq })
+    .where(and(inWorkspace(toolRequest.workspaceId, auth), eq(toolRequest.id, toolRequestId)));
 }
 
 /** The one decision of a pending request; `false` when it was decided already. */
@@ -119,6 +131,8 @@ export async function listRoomToolRequestRows(db: Db | Tx, auth: AuthContext, ro
       agentName: agent.name,
       toolId: toolRequest.toolId,
       toolName: tool.name,
+      toolAudienceCollectionId: tool.audienceCollectionId,
+      roomSeq: toolRequest.roomSeq,
       reason: toolRequest.reason,
       status: toolRequest.status,
       decidedBy: toolRequest.decidedBy,

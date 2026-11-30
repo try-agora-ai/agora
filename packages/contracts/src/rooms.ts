@@ -17,7 +17,6 @@ import {
   RoomId,
   RunId,
   ToolId,
-  ToolRequestId,
   UserId,
   WorkspaceId,
 } from "./ids.ts";
@@ -880,27 +879,21 @@ const CreationDeclined = z.lazy(() =>
 );
 
 /**
- * #1405: an agent's run asked the Owners for a Tool of the workspace it was not given. Only ids: the Tool's name and
- * the reason are read through `GET /tool-requests/room/:roomId`, by who may see them, at each read. The system writes
- * it: only a reply and an approval's request, past the Room Output Gate, are written as the agent (#19).
+ * #1405: an agent's run asked the Owners for a Tool of the workspace it was not given (`created`), and an Owner gave it
+ * (`accepted`) or declined (`declined`). The system writes them, with nothing in them: the Room's log is read by every
+ * member, and the request, its agent, its Tool and who decided are only for who may see them. The card reads them
+ * through `GET /tool-requests/room/:roomId`, which says the `seq` of each request's `created` and checks the reader at
+ * each read; a decision only tells the card to read again.
  */
-const ToolRequestCreated = z.strictObject({
-  seq: z.number().int().positive(),
-  eventId: EventId,
-  type: z.literal("tool_request.created"),
-  author: z.strictObject({ type: z.literal("system") }),
-  payload: z.strictObject({ toolRequestId: ToolRequestId, agentId: AgentId }),
-  createdAt: z.iso.datetime(),
-});
-
-/** #1405: an Owner gave the agent the Tool, or declined; the system writes it, `decidedBy` is the Owner. */
-const toolRequestDecision = <T extends "tool_request.accepted" | "tool_request.declined">(type: T) =>
+const toolRequestEvent = <T extends "tool_request.created" | "tool_request.accepted" | "tool_request.declined">(
+  type: T,
+) =>
   z.strictObject({
     seq: z.number().int().positive(),
     eventId: EventId,
     type: z.literal(type),
     author: z.strictObject({ type: z.literal("system") }),
-    payload: z.strictObject({ toolRequestId: ToolRequestId, decidedBy: UserId }),
+    payload: z.strictObject({}),
     createdAt: z.iso.datetime(),
   });
 
@@ -1101,9 +1094,9 @@ export const RoomEvent = z.discriminatedUnion("type", [
   CallNothingToSummarize,
   CallOutOfCredits,
   CallAgentsIdle,
-  ToolRequestCreated,
-  toolRequestDecision("tool_request.accepted"),
-  toolRequestDecision("tool_request.declined"),
+  toolRequestEvent("tool_request.created"),
+  toolRequestEvent("tool_request.accepted"),
+  toolRequestEvent("tool_request.declined"),
 ]);
 export type RoomEvent = z.infer<typeof RoomEvent>;
 

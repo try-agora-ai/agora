@@ -8,7 +8,8 @@ import { Badge } from "./badge.tsx";
 type Request = RoomToolRequestsResponse["requests"][number];
 
 type Props = {
-  toolRequestId: string;
+  /** The `seq` of the `tool_request.created` the card stands for: the API says which request it is. */
+  seq: number;
   roomId: string;
   /** How many decisions on requests for a Tool the Room's log holds: a new one reads the card again. */
   decisions: number;
@@ -24,10 +25,10 @@ const LOOK = {
 
 /**
  * Conversation / Tool request (#1405): an agent asks the Owners for a Tool of the workspace it was not given, with why.
- * The Room's log holds only the request's id: the Tool and the reason come from the API, which gives them only to who
+ * The Room's log holds nothing of it: which request, its Tool and the reason come from the API, which gives them only to who
  * may see them (the server decides), and the card shows nothing to anyone else. Give and Decline only for an Owner.
  */
-export function ToolRequestCard({ toolRequestId, roomId, decisions, client, onSignedOut }: Props) {
+export function ToolRequestCard({ seq, roomId, decisions, client, onSignedOut }: Props) {
   const [request, setRequest] = useState<Request | null>(null);
   const [canDecide, setCanDecide] = useState(false);
   const [reads, setReads] = useState(0);
@@ -43,20 +44,21 @@ export function ToolRequestCard({ toolRequestId, roomId, decisions, client, onSi
         if (result.failure === "unauthenticated") onSignedOut();
         return;
       }
-      setRequest(result.value.requests.find((each) => each.id === toolRequestId) ?? null);
+      setRequest(result.value.requests.find((each) => each.seq === seq) ?? null);
       setCanDecide(result.value.canDecide);
     });
     return () => controller.abort();
-  }, [client, roomId, toolRequestId, decisions, reads, onSignedOut]);
+  }, [client, roomId, seq, decisions, reads, onSignedOut]);
 
   if (request === null) return null;
 
+  const shown = request;
   async function decide(decision: "accept" | "decline") {
     if (sending.current) return;
     sending.current = true;
     setBusy(true);
     setError(null);
-    const result = await decideToolRequest(client, toolRequestId, decision);
+    const result = await decideToolRequest(client, shown.id, decision);
     sending.current = false;
     setBusy(false);
     if (!result.ok) {
@@ -72,7 +74,7 @@ export function ToolRequestCard({ toolRequestId, roomId, decisions, client, onSi
     request.decidedBy === null
       ? null
       : `${request.status === "accepted" ? "Given" : "Declined"} by ${request.decidedBy.name}`;
-  const headingId = `tool-request-${toolRequestId}`;
+  const headingId = `tool-request-${request.id}`;
   return (
     <section
       aria-labelledby={headingId}

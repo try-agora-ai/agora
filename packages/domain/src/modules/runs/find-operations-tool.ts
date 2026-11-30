@@ -132,7 +132,7 @@ export function findOperationsTool(
       ...notAvailable.map((each) => `- ${each.name}: exists, not available in this Room: ${REASONS[each.reason]}.`),
       ...suggested.map(
         (each) =>
-          `- The Tool ${each.name} is in the workspace but was not given to you: ask the Owners for it with ${REQUEST_TOOL}, and tell who asked.`,
+          `- The Tool ${each.name} (${each.prefix}) is in the workspace but was not given to you: ask the Owners for it with ${REQUEST_TOOL}, and tell who asked.`,
       ),
       ...missing
         .filter((name) => !notAvailable.some((each) => each.name === name))

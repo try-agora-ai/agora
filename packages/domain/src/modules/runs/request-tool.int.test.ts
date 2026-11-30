@@ -4,12 +4,14 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
 import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
-import { holdingRoom, startAndWait } from "../../testing/locks.ts";
+import { joinRoom, leaveRoom } from "../../testing/join-room.ts";
+import { holdingAgent, holdingRoom, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { memberOfRoom, roomWithAgent } from "../../testing/runs.ts";
 import { giveAtlasTools } from "../../testing/tools.ts";
 import { enableWorkspaceFeature } from "../identity/index.ts";
 import {
+  changeToolAudience,
   classifyToolOperations,
   createCollection,
   createTool,
@@ -127,7 +129,7 @@ async function generate(
 }
 
 /** The run searches "github", which names the Tool and loads `request_tool`, then asks for it. */
-const searchAndAsk = (tool = "GitHub") =>
+const searchAndAsk = (tool = "github_acme") =>
   new FakeAgentRuntime().willCallTools(
     [
       { tool: "find_operations", args: { query: "github" } },
@@ -198,7 +200,7 @@ it("the agent asks for a Tool the search named, an Owner accepts, and the next r
 
   expect(runtime.toolsLoaded).toEqual([["request_tool"]]);
   expect(text.split("\n---\n")).toEqual([
-    "- The Tool GitHub is in the workspace but was not given to you: ask the Owners for it with request_tool, and tell who asked.",
+    "- The Tool GitHub (github_acme) is in the workspace but was not given to you: ask the Owners for it with request_tool, and tell who asked.",
     "Asked the Owners for GitHub: they decide on a card in the Room. You do not have it yet: tell who asked, and go on without it.",
   ]);
   const request = await onlyRequest(deps, owner, roomId);
@@ -227,7 +229,7 @@ it("a repeated request for the same Tool makes no second card, and the agent hea
   await generate(deps, owner, roomId, agentId, searchAndAsk());
   const ask = await requestToolOf(deps, owner, roomId, agentId);
 
-  const again = await ask("github");
+  const again = await ask("github_acme");
 
   expect(again).toEqual({
     content:
@@ -249,7 +251,7 @@ it("after an Owner declines, the agent hears it when it asks again, and no card 
   });
   const ask = await requestToolOf(deps, owner, roomId, agentId);
 
-  const again = await ask("GitHub");
+  const again = await ask("github_acme");
 
   expect(again.outcome).toBe("declined");
   expect(again.content).toBe(
@@ -307,13 +309,13 @@ it.each([
   ["a run a Routine asked for", "routine"],
 ] as const)("nothing is asked for %s", async (_, kind) => {
   const { deps, server, owner, roomId, agentId } = await setUp();
-  let name = "GitHub";
+  let name = "github_acme";
   if (kind === "collection") {
     const hr = await createCollection(deps, owner, { name: "HR", items: [] });
     if (!hr.ok) throw new Error(hr.error.code);
-    name = "Payroll";
+    name = "payroll_acme";
     await toolWith(deps, server, owner, {
-      name,
+      name: "Payroll",
       url: "https://mcp.payroll.test/mcp",
       count: 2,
       audienceCollectionId: hr.value.id,
@@ -396,4 +398,80 @@ it("an acceptance that meets a decline already made gives nothing", async () => 
   const next = new FakeAgentRuntime().willReply("Done.");
   await generate(deps, owner, roomId, agentId, next);
   expect(next.calls[0]?.systemPrompt).not.toContain("github_acme");
+});
+
+// fails if: the card reaches who left the Room, an Owner who only reads it, or a member once the Tool moved to the
+// audience of a Collection (two audiences in one workspace), or such a Tool is still given
+it("the card is only for an active member while the Tool is for the whole workspace, and a moved Tool is not given", async () => {
+  const { deps, owner, roomId, agentId, githubId } = await setUp();
+  const member = await personIn(deps, owner.workspaceId, bea, "member");
+  await joinRoom(deps, member.headers, roomId);
+  const { auth: outsideOwner } = await personIn(deps, owner.workspaceId, cid, "owner");
+  await generate(deps, owner, roomId, agentId, searchAndAsk());
+  expect((await onlyRequest(deps, member.auth, roomId)).reason).toBe(REASON);
+
+  const asOutsideOwner = await listRoomToolRequests(deps, outsideOwner, roomId);
+  await leaveRoom(deps, member.headers, roomId);
+  const afterLeaving = await listRoomToolRequests(deps, member.auth, roomId);
+
+  expect(asOutsideOwner).toEqual({ ok: true, value: { requests: [], canDecide: false } });
+  expect(afterLeaving).toEqual({ ok: false, error: { code: "room_not_found" } });
+  const hr = await createCollection(deps, owner, { name: "HR", items: [] });
+  if (!hr.ok) throw new Error(hr.error.code);
+  const moved = await changeToolAudience(deps, owner, { toolId: githubId, audienceCollectionId: hr.value.id });
+  if (!moved.ok) throw new Error(moved.error.code);
+  expect(await listRoomToolRequests(deps, owner, roomId)).toEqual({
+    ok: true,
+    value: { requests: [], canDecide: true },
+  });
+  const pending = await listPendingToolRequests(deps, owner);
+  if (!pending.ok) throw new Error(pending.error.code);
+  expect(pending.value.map((each) => each.toolId)).toEqual([githubId]);
+  expect(
+    await decideToolRequest(deps, owner, { toolRequestId: pending.value[0]?.id ?? "", decision: "accept" }),
+  ).toEqual({ ok: false, error: { code: "tool_request_unavailable" } });
+});
+
+// fails if: of two Tools with the same name, the request reaches the wrong one, or one's request answers for the other
+it("two Tools with the same name are asked for apart, by the id the search gives each", async () => {
+  const { deps, server, owner, roomId, agentId } = await setUp();
+  const second = await toolWith(deps, server, owner, { name: "GitHub", url: "https://mcp.github2.test/mcp", count: 2 });
+  const ask = await requestToolOf(deps, owner, roomId, agentId);
+
+  const first = await ask("github_acme");
+  const other = await ask("github_acme_2");
+
+  expect([first.outcome, other.outcome]).toEqual(["requested", "requested"]);
+  const listed = await listRoomToolRequests(deps, owner, roomId);
+  if (!listed.ok) throw new Error(listed.error.code);
+  expect(listed.value.requests.map((each) => each.tool.id)).toContain(second);
+  expect(listed.value.requests).toHaveLength(2);
+});
+
+// fails if: an acceptance read the Tool before waiting for the agent, and a change of its audience slipped in between
+it("a change of the Tool's audience waits for an acceptance already past the Tool", async () => {
+  const { deps, owner, roomId, agentId, githubId } = await setUp();
+  await generate(deps, owner, roomId, agentId, searchAndAsk());
+  const request = await onlyRequest(deps, owner, roomId);
+  const hr = await createCollection(deps, owner, { name: "HR", items: [] });
+  if (!hr.ok) throw new Error(hr.error.code);
+  let changed = false;
+
+  const { all } = await holdingAgent(agentId, async () => {
+    const accepted = await startAndWait(1, () =>
+      decideToolRequest(deps, owner, { toolRequestId: request.id, decision: "accept" }),
+    );
+    const moved = await startAndWait(2, () =>
+      changeToolAudience(deps, owner, { toolId: githubId, audienceCollectionId: hr.value.id }).finally(() => {
+        changed = true;
+      }),
+    );
+    // The acceptance holds the Tool while it waits for the agent: the change cannot pass it.
+    expect(changed).toBe(false);
+    return { all: Promise.all([accepted.pending, moved.pending]) };
+  });
+
+  const [accepted, moved] = await all;
+  expect(accepted).toEqual({ ok: true, value: { status: "accepted" } });
+  expect(moved.ok).toBe(true);
 });

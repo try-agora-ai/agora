@@ -287,30 +287,14 @@ export function toRoomEventDto(event: RoomEvent): RoomEventDto {
       },
     };
   }
-  // #1405: ids only; the card reads the Tool and the reason through GET /tool-requests/room/:roomId.
-  if (event.type === "tool_request.created") {
-    if (event.author.type !== "system") throw new Error("A tool_request.created event has no system as its author");
-    return {
-      ...header,
-      type: event.type,
-      author: { type: "system" },
-      payload: {
-        toolRequestId: toPublicId("toolRequest", event.payload.toolRequestId),
-        agentId: toPublicId("agent", event.payload.agentId),
-      },
-    };
-  }
-  if (event.type === "tool_request.accepted" || event.type === "tool_request.declined") {
+  // #1405: nothing in them; the card reads the request through GET /tool-requests/room/:roomId.
+  if (
+    event.type === "tool_request.created" ||
+    event.type === "tool_request.accepted" ||
+    event.type === "tool_request.declined"
+  ) {
     if (event.author.type !== "system") throw new Error(`A ${event.type} event has no system as its author`);
-    return {
-      ...header,
-      type: event.type,
-      author: { type: "system" },
-      payload: {
-        toolRequestId: toPublicId("toolRequest", event.payload.toolRequestId),
-        decidedBy: toPublicId("user", event.payload.decidedBy),
-      },
-    };
+    return { ...header, type: event.type, author: { type: "system" }, payload: {} };
   }
   if (event.type === "creation.completed" || event.type === "creation.declined") {
     if (event.author.type !== "system") throw new Error(`A ${event.type} event has no system as its author`);

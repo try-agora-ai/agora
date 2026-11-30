@@ -681,6 +681,11 @@ export const toolRequest = pgTable(
     /** Who asked for the run that asked. */
     requestedBy: uuid("requested_by").notNull(),
     reason: text("reason").notNull(),
+    /**
+     * The `seq` of its `tool_request.created` in the Room, which holds nothing else: the card finds the request by it.
+     * Written in the transaction of the event, right after it.
+     */
+    roomSeq: integer("room_seq"),
     status: text("status").notNull(),
     // Set from deps.clock, not by the database default: tests control it.
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),

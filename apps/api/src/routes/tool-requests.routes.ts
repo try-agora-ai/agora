@@ -76,6 +76,7 @@ export const toolRequestRoutes = (deps: Deps) =>
         canDecide: listed.value.canDecide,
         requests: listed.value.requests.map((request) => ({
           id: toPublicId("toolRequest", request.id),
+          seq: request.seq,
           agent: { id: toPublicId("agent", request.agent.id), name: request.agent.name },
           tool: { id: toPublicId("tool", request.tool.id), name: request.tool.name },
           reason: request.reason,

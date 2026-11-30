@@ -15,6 +15,7 @@ const DECIDE = `POST /api/tool-requests/${REQUEST}/decision`;
 
 const pending: RoomToolRequestsResponse["requests"][number] = {
   id: REQUEST,
+  seq: 7,
   agent: { id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a003", name: "Atlas" },
   tool: { id: "tool_0199e5c2-7f3a-7b4c-8d5e-6f708192a004", name: "GitHub" },
   reason: "To open the pull request the Room asked for.",
@@ -29,7 +30,7 @@ function renderCard(routes: Parameters<typeof fakeApiFetch>[0], decisions = 0) {
   let signouts = 0;
   render(
     <ToolRequestCard
-      toolRequestId={REQUEST}
+      seq={7}
       roomId={ROOM}
       decisions={decisions}
       client={createApiClient({ fetch: api.fetch })}

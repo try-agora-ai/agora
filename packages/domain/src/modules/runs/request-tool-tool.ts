@@ -39,7 +39,7 @@ export function requestToolTool(
     description:
       "Ask the Owners of the workspace to give you a Tool that find_operations said is in the workspace but not yours. They decide on a card in the Room; you get it from a later reply, never in this one.",
     parameters: {
-      tool: { description: "The Tool's name, exactly as find_operations gave it." },
+      tool: { description: "The Tool's id, exactly as find_operations gave it in parentheses (github_acme)." },
       reason: { description: "Why you need it for what you were asked, in one or two sentences the Room reads." },
     },
     deferred: true,
@@ -52,7 +52,7 @@ export function requestToolTool(
         agentToolIds,
         byRoutine: input.byRoutine === true,
         permissionsVersion: input.permissionsVersion,
-        toolName: args.tool ?? "",
+        toolPrefix: args.tool ?? "",
         reason: args.reason ?? "",
       });
       if (asked.ok) {

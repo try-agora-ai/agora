@@ -6,6 +6,7 @@ CREATE TABLE "tool_request" (
 	"tool_id" uuid NOT NULL,
 	"requested_by" uuid NOT NULL,
 	"reason" text NOT NULL,
+	"room_seq" integer,
 	"status" text NOT NULL,
 	"created_at" timestamp with time zone NOT NULL,
 	"decided_by" uuid,

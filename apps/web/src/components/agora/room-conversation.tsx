@@ -592,7 +592,7 @@ export function RoomConversation({
     if (event.type === "tool_request.created")
       return (
         <ToolRequestCard
-          toolRequestId={event.payload.toolRequestId}
+          seq={event.seq}
           roomId={roomId}
           decisions={toolDecisions}
           client={client}

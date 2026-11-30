@@ -1,5 +1,5 @@
 {
-  "id": "db7efb73-d1cc-4ea5-ab72-3aa4dbeb5009",
+  "id": "44b039d0-74ec-49d3-84b3-9daaea3f3cd5",
   "prevId": "488af4a1-b8ba-4809-977e-f5c8a3a3aeb0",
   "version": "7",
   "dialect": "postgresql",
@@ -6884,6 +6884,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "room_seq": {
+          "name": "room_seq",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         },
         "status": {
           "name": "status",

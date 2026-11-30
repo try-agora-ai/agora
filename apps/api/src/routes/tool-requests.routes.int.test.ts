@@ -56,7 +56,7 @@ async function scenario() {
     agentToolIds: [],
     byRoutine: false,
     permissionsVersion: null,
-    toolName: "Linear",
+    toolPrefix: "linear_acme",
     reason: REASON,
   });
   if (!asked.ok) throw new Error(asked.error.code);
@@ -85,6 +85,7 @@ it("a member reads the card, an Owner sees it in Manage without the reason, and 
   expect(card.requests).toEqual([
     {
       id: expect.stringMatching(/^toolrequest_/),
+      seq: expect.any(Number),
       agent: { id: toPublicId("agent", agentId), name: "Atlas" },
       tool: { id: toPublicId("tool", toolId), name: "Linear" },
       reason: REASON,
@@ -117,10 +118,13 @@ it("a member reads the card, an Owner sees it in Manage without the reason, and 
     200,
     RoomEventsResponse,
   );
-  expect(log.events.filter((event) => event.type.startsWith("tool_request.")).map((event) => event.payload)).toEqual([
-    { toolRequestId: id, agentId: toPublicId("agent", agentId) },
-    { toolRequestId: id, decidedBy: expect.stringMatching(/^user_/) },
+  const told = log.events.filter((event) => event.type.startsWith("tool_request."));
+  // Nothing of the request in the log, which every member reads; the card says where its request was made.
+  expect(told.map((event) => [event.type, event.payload])).toEqual([
+    ["tool_request.created", {}],
+    ["tool_request.accepted", {}],
   ]);
+  expect(card.requests[0]?.seq).toBe(told[0]?.seq);
   const again = await expectJson(await decide(app, session, id, "decline"), 409, Problem);
   expect(again.code).toBe("tool_request_decided");
 });

@@ -26,9 +26,10 @@ import {
   insertToolRequest,
   listPendingToolRequestRows,
   listRoomToolRequestRows,
+  setToolRequestRoomSeq,
   type ToolRequestStatus,
 } from "./tool-requests.repo.ts";
-import { findToolRecord } from "./tools.repo.ts";
+import { lockToolRecord } from "./tools.repo.ts";
 
 // #1405: an agent asks the Owners for a Tool of the workspace it was not given; an Owner gives it or declines. Each
 // surface has its rule in `policy`, read again at each use (the review of the discoveries): asking is what the search
@@ -61,26 +62,28 @@ export async function requestToolForAgent(
     agentToolIds: string[];
     byRoutine: boolean;
     permissionsVersion: number | null;
-    toolName: string;
+    /** The Tool's prefix, as the search named it: unique in the workspace and never changed (ADR-0166). */
+    toolPrefix: string;
     reason: string;
   },
 ): Promise<Result<{ outcome: "requested"; toolName: string }, RequestRefusal>> {
   const now = deps.clock.now();
   const toolRequestId = uuidv7(now);
-  const name = input.toolName.trim().toLowerCase();
+  const prefix = input.toolPrefix.trim().toLowerCase();
   let asked: { id: string; name: string } | undefined;
   const appended = await appendEvent<RequestRefusal>(
     deps,
     auth,
     {
       roomId: input.roomId,
-      // The same Tool asked in the same run is the same request: a repeated step finds it.
-      eventId: nameBasedUuid(`tool_request.created:${input.runId}:${name}`),
+      // The same Tool asked in the same run is the same request: a repeated step finds it. The prefix names one Tool
+      // of the workspace forever (ADR-0166), a retired one's included, so no other Tool takes its event.
+      eventId: nameBasedUuid(`tool_request.created:${input.runId}:${prefix}`),
       type: "tool_request.created",
       // #19: only a reply and an approval's request, past the Room Output Gate, are written as the agent; the request
-      // checks the Room's permissions version as the gate does, and says which agent asked.
+      // checks the Room's permissions version as the gate does. Nothing in it: the request is only for who may see it.
       author: { type: "system" },
-      payload: { toolRequestId, agentId: input.agentId },
+      payload: {},
     },
     {
       authorize: async (tx) => {
@@ -91,7 +94,7 @@ export async function requestToolForAgent(
         if (input.permissionsVersion !== null && current !== input.permissionsVersion) {
           return err({ code: "permissions_changed", current });
         }
-        asked = (await listSuggestedTools(tx, auth, input)).find((each) => each.name.toLowerCase() === name);
+        asked = (await listSuggestedTools(tx, auth, input)).find((each) => each.prefix === prefix);
         if (!asked) return err({ code: "not_available" });
         const open = await findOpenOrDeclinedRequest(tx, auth, { agentId: input.agentId, toolId: asked.id });
         return open === undefined ? ok(undefined) : err({ code: open });
@@ -108,6 +111,7 @@ export async function requestToolForAgent(
         });
         return written ? ok(undefined) : err({ code: "pending" });
       },
+      after: async (tx, event) => setToolRequestRoomSeq(tx, auth, toolRequestId, event.seq),
     },
   );
   const outcome: ToolRequestOutcome | "permissions_changed" = appended.ok
@@ -127,7 +131,7 @@ export async function requestToolForAgent(
       error.code === "room_not_found" || error.code === "event_id_conflict" ? { code: "not_available" } : error,
     );
   }
-  return ok({ outcome: "requested", toolName: asked?.name ?? input.toolName });
+  return ok({ outcome: "requested", toolName: asked?.name ?? input.toolPrefix });
 }
 
 type DecideError =
@@ -142,9 +146,10 @@ class AlreadyDecided extends Error {}
 /**
  * #1405: an Owner accepts the request, which gives the agent a new version with the Tool, or declines it; the request,
  * the version and the `tool_request.accepted|declined` commit together. Locks in ADR-0026's order: the workspace row,
- * where the role is read again (`holdCreator`), then the agent's row (`giveAgentTool`), then the Room's (the event),
- * under which the request goes from pending to decided once. Who does not see the request gets `tool_request_not_found`
- * (another workspace, or who does not read its Room or see the Tools); who sees it and is not an Owner, `forbidden`.
+ * where the role is read again (`holdCreator`), then, to accept, the Tool's (`lockToolRecord`, as a retirement or a
+ * change of its audience takes it), so it stays active and for the whole workspace until the commit, then the agent's
+ * (`giveAgentTool`), then the Room's (the event), under which the request goes from pending to decided once. Who does
+ * not see the request (`canSeeToolRequest`) gets `tool_request_not_found`; who sees it and is not an Owner, `forbidden`.
  */
 export async function decideToolRequest(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
@@ -161,16 +166,22 @@ export async function decideToolRequest(
       if (!actor || !request) return err({ code: "tool_request_not_found" });
       if (!canDecideToolRequest(actor)) {
         const access = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, request.roomId);
+        const activeMember = access.ok && access.value.membership?.status === "active";
         return err(
-          canSeeToolRequest({ viewer: actor, readsRoom: access.ok })
+          canSeeToolRequest({
+            viewer: actor,
+            activeMember,
+            tool: { audienceCollectionId: request.toolAudienceCollectionId },
+          })
             ? { code: "forbidden" }
             : { code: "tool_request_not_found" },
         );
       }
       if (request.status !== "pending") return err({ code: "tool_request_decided" });
       if (status === "accepted") {
-        // Read again now: a Tool retired, or moved to a Collection's audience, since the request is not given.
-        const record = await findToolRecord(tx, auth, request.toolId);
+        // Locked, then read: a Tool retired, or moved to a Collection's audience, since the request is not given, and
+        // neither can happen before this commits.
+        const record = await lockToolRecord(tx, auth, request.toolId);
         if (!record || record.audienceCollectionId !== null) return err({ code: "tool_request_unavailable" });
         const given = await giveAgentTool(tx, { agentTools, agentSkills, agentCollections }, auth, {
           agentId: request.agentId,
@@ -188,7 +199,7 @@ export async function decideToolRequest(
           eventId: nameBasedUuid(`tool_request.decided:${request.id}`),
           type: status === "accepted" ? "tool_request.accepted" : "tool_request.declined",
           author: { type: "system" },
-          payload: { toolRequestId: request.id, decidedBy: auth.userId },
+          payload: {},
         },
         {
           authorize: async (locked) =>
@@ -217,6 +228,8 @@ export async function decideToolRequest(
 /** A request as the card in the Room shows it to who may see it. */
 type RoomToolRequestView = {
   id: string;
+  /** The `seq` of its `tool_request.created`, where the card sits. */
+  seq: number;
   agent: { id: string; name: string };
   tool: { id: string; name: string };
   reason: string;
@@ -226,8 +239,9 @@ type RoomToolRequestView = {
 };
 
 /**
- * #1405: the requests of a Room, for its card, and whether the person decides them. Who does not read the Room gets
- * `room_not_found`; who reads it and does not see the workspace's Tools by name (`canSeeToolRequest`), nothing.
+ * #1405: the requests of a Room the person may see (`canSeeToolRequest`, each against its Tool's audience now), each
+ * with the `seq` of its `tool_request.created`, for the card, and whether the person decides them. Who does not read
+ * the Room gets `room_not_found`; who reads it and may not see a request, nothing of it.
  */
 export async function listRoomToolRequests(
   deps: Pick<Deps, "db" | "logger">,
@@ -237,13 +251,18 @@ export async function listRoomToolRequests(
   const access = await requireRoomAccess(deps, auth, roomId);
   if (!access.ok) return access;
   const viewer = await findCreator(deps.db, auth);
-  if (!canSeeToolRequest({ viewer, readsRoom: true })) return ok({ requests: [], canDecide: false });
-  const rows = await listRoomToolRequestRows(deps.db, auth, roomId);
+  const activeMember = access.value.membership?.status === "active";
+  const rows = (await listRoomToolRequestRows(deps.db, auth, roomId)).filter(
+    (row) =>
+      row.roomSeq !== null &&
+      canSeeToolRequest({ viewer, activeMember, tool: { audienceCollectionId: row.toolAudienceCollectionId } }),
+  );
   const deciders = rows.flatMap((row) => (row.decidedBy === null ? [] : [row.decidedBy]));
   const names = await findPeopleNames(deps.db, auth, [...new Set(deciders)]);
   return ok({
     requests: rows.map((row) => ({
       id: row.id,
+      seq: row.roomSeq ?? 0,
       agent: { id: row.agentId, name: row.agentName },
       tool: { id: row.toolId, name: row.toolName },
       reason: row.reason,
@@ -251,7 +270,7 @@ export async function listRoomToolRequests(
       decidedBy: row.decidedBy === null ? null : { id: row.decidedBy, name: names.get(row.decidedBy) ?? "" },
       createdAt: row.createdAt,
     })),
-    canDecide: viewer !== undefined && canDecideToolRequest(viewer),
+    canDecide: viewer !== undefined && activeMember && canDecideToolRequest(viewer),
   });
 }
 

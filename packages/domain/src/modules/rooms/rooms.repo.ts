@@ -1613,21 +1613,12 @@ export function toRoomEvent(row: EventRow): RoomEvent {
     }
     return { ...base, type: "approval.cancelled", payload: { approvalId, runId, stoppedBy } };
   }
-  if (row.type === "tool_request.created") {
-    const toolRequestId = field("toolRequestId");
-    const agentId = field("agentId");
-    if (typeof toolRequestId !== "string" || typeof agentId !== "string") {
-      throw new Error("A tool_request.created event has no request");
-    }
-    return { ...base, type: row.type, payload: { toolRequestId, agentId } };
-  }
-  if (row.type === "tool_request.accepted" || row.type === "tool_request.declined") {
-    const toolRequestId = field("toolRequestId");
-    const decidedBy = field("decidedBy");
-    if (typeof toolRequestId !== "string" || typeof decidedBy !== "string") {
-      throw new Error(`A ${row.type} event has no request`);
-    }
-    return { ...base, type: row.type, payload: { toolRequestId, decidedBy } };
+  if (
+    row.type === "tool_request.created" ||
+    row.type === "tool_request.accepted" ||
+    row.type === "tool_request.declined"
+  ) {
+    return { ...base, type: row.type, payload: {} };
   }
   if (row.type === "creation.proposed") {
     const proposalId = field("proposalId");

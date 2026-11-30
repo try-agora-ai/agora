@@ -357,11 +357,14 @@ type CreationProposal =
     }
   | { type: "creation.declined"; payload: { proposalId: string; decidedBy: string } };
 
-/** #1405: an agent's request to the Owners for a Tool, and an Owner's decision; ids only, bare. */
-type ToolRequestEvent =
-  | { type: "tool_request.created"; payload: { toolRequestId: string; agentId: string } }
-  | { type: "tool_request.accepted"; payload: { toolRequestId: string; decidedBy: string } }
-  | { type: "tool_request.declined"; payload: { toolRequestId: string; decidedBy: string } };
+/**
+ * #1405: an agent's request to the Owners for a Tool, and an Owner's decision. Nothing in them: the request is only for
+ * who may see it, and records the `seq` of its `created` (`tool_request.room_seq`).
+ */
+type ToolRequestEvent = {
+  type: "tool_request.created" | "tool_request.accepted" | "tool_request.declined";
+  payload: Record<string, never>;
+};
 
 export type NewRoomEvent = RoomEventBody & {
   roomId: string;

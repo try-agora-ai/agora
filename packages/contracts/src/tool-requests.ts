@@ -1,14 +1,16 @@
 import { z } from "zod";
 import { AgentId, RoomId, ToolId, ToolRequestId, UserId } from "./ids.ts";
 
-// #1405: an agent's request to the Owners for a Tool of the workspace it was not given. The Room's log keeps only ids
-// (`tool_request.*`); who may see the request reads its Tool and its reason here, checked at each read.
+// #1405: an agent's request to the Owners for a Tool of the workspace it was not given. The Room's log keeps nothing
+// of it (`tool_request.*` are empty); who may see the request reads it here, checked at each read.
 
 const ToolRequestStatus = z.enum(["pending", "accepted", "declined"]);
 
 /** A request as a member of its Room who sees the workspace's Tools reads it, on the card in the Room. */
 const RoomToolRequest = z.strictObject({
   id: ToolRequestId,
+  /** The `seq` of its `tool_request.created` in the Room's log, where the card sits. */
+  seq: z.number().int().positive(),
   agent: z.strictObject({ id: AgentId, name: z.string() }),
   tool: z.strictObject({ id: ToolId, name: z.string() }),
   /** What the agent said it needs the Tool for: Room content, never shown outside the Room. */
