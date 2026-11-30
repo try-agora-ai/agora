@@ -326,6 +326,8 @@ export const METRIC_OUTPUT_CHECK_DURATION = "agora.output_check.duration";
 export const SPAN_TOOL_SERVER_LIST = "tool_server.list";
 export const ATTR_AGORA_TOOL_SERVER_OUTCOME = "agora.tool_server.outcome";
 export const ATTR_AGORA_TOOL_SERVER_OPERATION_COUNT = "agora.tool_server.operation_count";
+/** #1402: how many of the operations listed no run can be offered, their input schema being invalid; a count only. */
+export const ATTR_AGORA_TOOL_SERVER_INVALID_OPERATION_COUNT = "agora.tool_server.invalid_operation_count";
 export const ATTR_AGORA_TOOL_SERVER_REQUEST = "agora.tool_server.request";
 export const METRIC_TOOL_SERVER_CALL_COUNT = "agora.tool_server.call.count";
 
@@ -383,6 +385,7 @@ export const ALLOWED_SPAN_ATTRIBUTES: ReadonlySet<string> = new Set([
   // A Tool's server read: its outcome and how many operations it offers; never its address nor the token (#382).
   ATTR_AGORA_TOOL_SERVER_OUTCOME,
   ATTR_AGORA_TOOL_SERVER_OPERATION_COUNT,
+  ATTR_AGORA_TOOL_SERVER_INVALID_OPERATION_COUNT,
 ]);
 
 /** An exception event keeps only its type: the message and the stack can repeat what a person wrote. */

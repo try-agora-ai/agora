@@ -4,6 +4,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { toolRefusalInRoom } from "../policy/index.ts";
 import { findRoomAgentStatus } from "../rooms/index.ts";
+import { operationSchemaProblem } from "./operation-schema.ts";
 import { listCollectionsReachedBy } from "./room-collections.repo.ts";
 import {
   listOwnToolAccounts,
@@ -135,9 +136,12 @@ function toRoomTool(
       audienceCollectionId === null
         ? null
         : { collectionId: audienceCollectionId, name: collectionNames.get(audienceCollectionId) ?? "" },
-    // ADR-0119: an operation the Owner turned off is never offered to a run, nor callable by one.
+    // ADR-0119: an operation the Owner turned off is never offered to a run, nor callable by one. #1402: nor one whose
+    // schema the run cannot offer, which the Tool's page shows with why.
     operations: operations.flatMap(({ toolId, name, description, inputSchema, access }) =>
-      toolId === record.id && access !== "off" ? [{ name, description, inputSchema, access }] : [],
+      toolId === record.id && access !== "off" && operationSchemaProblem(inputSchema) === null
+        ? [{ name, description, inputSchema, access }]
+        : [],
     ),
   };
 }

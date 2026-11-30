@@ -295,14 +295,18 @@ export async function insertTool(
  * starts a new revision and, marked "Read", goes back to "Needs approval"; one it offers for the first time starts
  * `write`, "Needs approval" (P7); one it stopped offering is marked removed. Each change is recorded in the Tool's
  * changes once the Tool has a list, so not at its creation. How many operations it has after.
+ * #1402 (P5): an operation the server lists twice is taken once, as it listed it first (the daily refresh keeps its
+ * own rule, #1407: such a list changes nothing).
  */
 export async function syncToolOperations(
   tx: Tx,
   auth: WorkspaceScope,
   toolId: string,
-  offered: ToolServerOperation[],
+  listed: ToolServerOperation[],
   now: Date,
 ): Promise<number> {
+  const seen = new Set<string>();
+  const offered = listed.filter((each) => !seen.has(each.name) && seen.add(each.name));
   const kept = await listKeptToolOperations(tx, auth, toolId);
   await applyToolOperationsDiff(tx, auth, toolId, diffToolOperations(kept, offered), now, { record: kept.length > 0 });
   return offered.length;

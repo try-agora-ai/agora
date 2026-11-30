@@ -54,6 +54,7 @@ import {
   ATTR_AGORA_TOOL_OUTCOME,
   ATTR_AGORA_TOOL_RESULT_COUNT,
   ATTR_AGORA_TOOL_RESULT_DROPPED,
+  ATTR_AGORA_TOOL_SERVER_INVALID_OPERATION_COUNT,
   ATTR_AGORA_TOOL_SERVER_OPERATION_COUNT,
   ATTR_AGORA_TOOL_SERVER_OUTCOME,
   ATTR_AGORA_TOOL_TIME_CUT,
@@ -592,7 +593,11 @@ export async function traceOutputCheck<T extends OutputCheck>(call: () => Promis
  */
 export async function traceToolServerList<
   T extends { ok: true; value: readonly unknown[] } | { ok: false; error: { code: string } },
->(list: () => Promise<T>): Promise<T> {
+>(
+  list: () => Promise<T>,
+  /** #1402: how many of the operations listed are invalid, as the caller judges them; never which. */
+  countInvalid?: (operations: Extract<T, { ok: true }>["value"]) => number,
+): Promise<T> {
   const tracer = trace.getTracer("@agora/telemetry");
   return tracer.startActiveSpan(SPAN_TOOL_SERVER_LIST, { kind: SpanKind.CLIENT }, async (span) => {
     try {
@@ -601,6 +606,10 @@ export async function traceToolServerList<
       span.setAttributes({
         [ATTR_AGORA_TOOL_SERVER_OUTCOME]: outcome,
         ...(result.ok && { [ATTR_AGORA_TOOL_SERVER_OPERATION_COUNT]: result.value.length }),
+        ...(result.ok &&
+          countInvalid !== undefined && {
+            [ATTR_AGORA_TOOL_SERVER_INVALID_OPERATION_COUNT]: countInvalid(result.value),
+          }),
       });
       recordToolServerRequest("list", outcome);
       return result;

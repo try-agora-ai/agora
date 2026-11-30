@@ -28,6 +28,12 @@ const NOT_ALLOWED = "This action is no longer allowed in this Room: it was not d
 const UNKNOWN =
   "The Tool did not answer in time: whether the action was done is not known, and it will not be tried again.";
 const VAULT_UNAVAILABLE = "The Tool's account could not be read: the action was not done.";
+// #1402 (amends ADR-0063): a 403, a 429 and an operation the server no longer has each say the action was not done.
+const FORBIDDEN = "The Tool's account has no access to this: the action was not done.";
+const OPERATION_MISSING =
+  "The Tool changed and no longer has this operation: the action was not done. An Owner of the workspace can update its list of operations.";
+const rateLimited = (retryAfterSeconds: number | null) =>
+  `The Tool's server is rate limited: the action was not done. ${retryAfterSeconds === null ? "Try again later." : `Try again after ${retryAfterSeconds} s.`}`;
 const TOKEN_REFUSED = "The Tool's account needs reconnecting by an Owner of the workspace: the action was not done.";
 // #625: on a personal Tool, the account of who asked, which they reconnect themselves.
 const OWN_ACCOUNT_REFUSED =
@@ -96,9 +102,13 @@ export async function executeAction(
     operation,
     status: approval.status,
     callStatus: called.status,
+    ...(called.outcome !== undefined && { callOutcome: called.outcome }),
     durationMs: Math.round(performance.now() - startedAt),
   });
-  if (moved) return ok(await finished(deps, auth, run, input.approvalId, called.status, called.result));
+  if (moved) {
+    const ended = await finished(deps, auth, run, input.approvalId, called.status, called.result);
+    return ok(called.outcome === undefined ? ended : { ...ended, outcome: called.outcome });
+  }
   if (approval.status === "interrupted") {
     // Interrupted while the Tool was called: the record stands, and the run reads that, not what the Tool answered.
     const result = called.reached ? CALLED_THEN_INTERRUPTED : INTERRUPTED_BEFORE_CALL;
@@ -179,7 +189,12 @@ async function call(
   tool: RoomTool,
   operation: string,
   args: Record<string, unknown>,
-): Promise<{ status: "executed" | "failed"; result: string; reached: boolean }> {
+): Promise<{
+  status: "executed" | "failed";
+  result: string;
+  reached: boolean;
+  outcome?: NonNullable<ActionResult["outcome"]>;
+}> {
   const token = await deps.toolTokens.readToolToken({
     workspaceId: auth.workspaceId,
     credentialId: tool.credentialId,
@@ -201,13 +216,28 @@ async function call(
     { operation, args, timeoutMs: WRITE_TIMEOUT_MS },
   );
   if (!called.ok) {
-    if (called.error.code !== "token_refused") return { status: "failed", result: UNKNOWN, reached: true };
-    await markToolNeedsReconnecting(deps, auth, tool, token.value.grant);
-    return {
-      status: "failed",
-      result: tool.accountOwner === null ? TOKEN_REFUSED : OWN_ACCOUNT_REFUSED,
-      reached: true,
-    };
+    switch (called.error.code) {
+      case "token_refused":
+        await markToolNeedsReconnecting(deps, auth, tool, token.value.grant);
+        return {
+          status: "failed",
+          result: tool.accountOwner === null ? TOKEN_REFUSED : OWN_ACCOUNT_REFUSED,
+          reached: true,
+        };
+      case "forbidden":
+        return { status: "failed", result: FORBIDDEN, reached: true, outcome: "forbidden" };
+      case "rate_limited":
+        return {
+          status: "failed",
+          result: rateLimited(called.error.retryAfterSeconds),
+          reached: true,
+          outcome: "rate_limited",
+        };
+      case "operation_missing":
+        return { status: "failed", result: OPERATION_MISSING, reached: true, outcome: "operation_missing" };
+      default:
+        return { status: "failed", result: UNKNOWN, reached: true };
+    }
   }
   return {
     status: called.value.isError ? "failed" : "executed",

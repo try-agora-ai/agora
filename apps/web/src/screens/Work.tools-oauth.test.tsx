@@ -24,7 +24,14 @@ const LINEAR = {
   accountMode: "shared",
   connectedAccounts: 0,
   operations: [
-    { name: "list_issues", description: null, inputSchema: { type: "object" }, access: "write", readOnlyHint: true },
+    {
+      name: "list_issues",
+      description: null,
+      inputSchema: { type: "object" },
+      access: "write",
+      readOnlyHint: true,
+      problem: null,
+    },
   ],
 };
 const REFUSED = { ...LINEAR, needsReconnecting: true, needsReconnectingSince: "2026-10-24T10:30:00.000Z" };

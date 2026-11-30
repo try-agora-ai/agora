@@ -4,6 +4,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { AgentTool, AgentToolOutput, ToolCallOutcome } from "../../ports/agent-runtime.ts";
 import { markToolNeedsReconnecting, type RoomTool, readRoomSearchScope } from "../library/index.ts";
+import { neutralizeTags } from "./neutralize-tags.ts";
 import { recordToolCall } from "./record-tool-call.ts";
 import { quoted } from "./search-tool.ts";
 import type { RunToolsInput, ToolGatewayDeps } from "./tool-gateway.ts";
@@ -55,11 +56,22 @@ const OWN_ACCOUNT_MISSING =
 const ACCOUNT_ASKED = "The person who asked was asked to connect their own account to this Tool.";
 const OWN_ACCOUNT_REFUSED = "Your own account on this Tool needs reconnecting, in My accounts: nothing was done.";
 const TOOL_UNAVAILABLE = "The Tool did not answer: nothing was done.";
+// #1402 (amends ADR-0063): a 403 is the account without access to what was asked, not a token to reconnect.
+const TOOL_FORBIDDEN =
+  "The Tool's account has no access to this: nothing was done. Ask for something it can see, or tell the person who asked.";
+const TOOL_OPERATION_MISSING =
+  "The Tool changed and no longer has this operation: nothing was done. An Owner of the workspace can update its list of operations.";
+/** #1402: a 429 did nothing; the seconds its `Retry-After` asked for, when it gave them. */
+const toolRateLimited = (retryAfterSeconds: number | null) =>
+  `The Tool's server is rate limited: nothing was done. ${retryAfterSeconds === null ? "Try again later." : `Try again after ${retryAfterSeconds} s.`}`;
 
 /** E2: how long a read may take, and how much of what it returns reaches the model. */
 const READ_TIMEOUT_MS = 30_000;
 const RESULT_MAX_BYTES = 16 * 1024;
 const RESULT_CUT = "[The result was cut at 16 KB.]";
+/** #1402 (P7): how much of an operation's description the model is offered; the Tool's page shows it whole. */
+const DESCRIPTION_MAX_BYTES = 4 * 1024;
+const DESCRIPTION_CUT = "[The description was cut at 4 KB.]";
 
 /** A tool's name as the providers take it: letters, digits, `_` and `-`, up to 64. */
 const NAME_MAX = 64;
@@ -96,8 +108,8 @@ function cutToBytes(text: string, max: number): { text: string; cut: boolean } {
 
 /**
  * G2 with the origin `tool` (ADR-0059, ADR-0064): the result inside a tag naming the Tool, the operation and its audience,
- * the workspace or the Collection of the Room it is for. A closing tag inside the result is broken, so the server
- * cannot end the label and write outside it.
+ * the workspace or the Collection of the Room it is for. Any tag of the run inside the result is broken, in whatever
+ * disguise (#1402), so the server cannot end the label and write outside it, nor forge another.
  */
 export function labelled(
   tool: Pick<RoomTool, "name" | "audience">,
@@ -113,7 +125,7 @@ export function labelled(
     `audience="${quoted(audience)}"`,
     ...(result.isError ? ['status="error"'] : []),
   ];
-  const body = text.replaceAll("</tool_result", "<\\/tool_result");
+  const body = neutralizeTags(text);
   return `<tool_result ${attributes.join(" ")}>\n${body}${cut ? `\n${RESULT_CUT}` : ""}\n</tool_result>`;
 }
 
@@ -165,12 +177,14 @@ function operationTool(
     : write
       ? " It needs the approval of a person in the Room."
       : "";
+  const serverDescription = cutToBytes(described?.description ?? operation, DESCRIPTION_MAX_BYTES);
   return {
     // #626: a call without the requester's account pauses the reply too, to ask them for it.
     ...((write || tool.accountMissing) && input.onApprovalNeeded !== undefined && { write: true as const }),
     name: offered.name,
-    // #1401: the Tool and its account first, what a search and the model read of two accounts of one service.
-    description: `[${tool.name} · ${account} · ${mode}] ${described?.description ?? operation} (the operation ${operation} of the Tool ${tool.name}).${access}`,
+    // #1401: the Tool and its account first, what a search and the model read of two accounts of one service. #1402:
+    // the server's description cut at 4 KB.
+    description: `[${tool.name} · ${account} · ${mode}] ${serverDescription.text}${serverDescription.cut ? ` ${DESCRIPTION_CUT}` : ""} (the operation ${operation} of the Tool ${tool.name}).${access}`,
     inputSchema: { type: "object", ...described?.inputSchema },
     trace: { kind: "mcp", toolId: toPublicId("tool", tool.id), operation },
     async execute(args: Record<string, unknown>): Promise<AgentToolOutput> {
@@ -234,9 +248,19 @@ function operationTool(
         { operation, args, timeoutMs: READ_TIMEOUT_MS },
       );
       if (!called.ok) {
-        if (called.error.code !== "token_refused") return ended(TOOL_UNAVAILABLE, "unavailable");
-        await markToolNeedsReconnecting(deps, auth, current, token.value.grant);
-        return ended(current.accountOwner === null ? TOOL_TOKEN_REFUSED : OWN_ACCOUNT_REFUSED, "token_refused");
+        switch (called.error.code) {
+          case "token_refused":
+            await markToolNeedsReconnecting(deps, auth, current, token.value.grant);
+            return ended(current.accountOwner === null ? TOOL_TOKEN_REFUSED : OWN_ACCOUNT_REFUSED, "token_refused");
+          case "forbidden":
+            return ended(TOOL_FORBIDDEN, "forbidden");
+          case "rate_limited":
+            return ended(toolRateLimited(called.error.retryAfterSeconds), "rate_limited");
+          case "operation_missing":
+            return ended(TOOL_OPERATION_MISSING, "operation_missing");
+          default:
+            return ended(TOOL_UNAVAILABLE, "unavailable");
+        }
       }
       return ended(labelled(current, operation, called.value), called.value.isError ? "error" : "ok");
     },
