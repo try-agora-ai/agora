@@ -37,6 +37,7 @@ import { modelGroups } from "@/lib/model-providers.ts";
 import { AGENTS_PATH, editAgentPath } from "@/lib/route.ts";
 import { cn } from "@/lib/utils.ts";
 import { AgentKnowledgeImpact } from "./agent-knowledge-impact.tsx";
+import { AgentTalkAudience } from "./agent-talk-audience.tsx";
 import { Avatar } from "./avatar.tsx";
 import { type Capabilities, CapabilitiesBlock } from "./capabilities-block.tsx";
 import {
@@ -750,6 +751,19 @@ function BuilderForm({
                 canOpenLibrary={canOpenTools}
                 go={go}
               />
+              {/* ADR-0169: saved on its own, not with the version: it is access, and applies at once. */}
+              {agent !== null && (
+                <section className={section}>
+                  <h2 className={heading}>Who can talk to this agent</h2>
+                  <AgentTalkAudience
+                    client={client}
+                    agentId={agent.id}
+                    agentName={agent.name}
+                    failureText={failureText}
+                    onSignedOut={onSignedOut}
+                  />
+                </section>
+              )}
             </div>
           </div>
           <footer className="flex items-center justify-between gap-3 border-t border-border px-7 py-3">

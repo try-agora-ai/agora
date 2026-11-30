@@ -56,6 +56,11 @@ function renderEditor(path: string, routes: Parameters<typeof renderApp>[0] = {}
       "/api/agents/skills": { status: 200, body: { skills: [] } },
       "/api/collections": { status: 200, body: { collections: [], canCreate: true } },
       "/api/library/data-sources": { status: 200, body: { dataSources: [] } },
+      // ADR-0169: Edit shows who can talk to the agent; the whole workspace unless a test scripts another.
+      [`/api/agents/${ATLAS.id}/talk-audience`]: {
+        status: 200,
+        body: { kind: "workspace", people: [], groups: [], canChange: true, choices: { people: [], groups: [] } },
+      },
       ...routes,
     },
     path,
@@ -1103,4 +1108,21 @@ it("the editor shows the agent's reasoning level, and changing it alone is revie
       reasoningLevel: "high",
     },
   ]);
+});
+
+// fails if: Edit does not offer who can talk to the agent, or saving it submits the agent's form or a new version
+// (ADR-0169: the audience is saved on its own)
+it("Edit sets who can talk to the agent on its own, without saving a version", async () => {
+  const chosen = { kind: "chosen", people: [], groups: [], canChange: true, choices: { people: [], groups: [] } };
+  const { api } = renderEditor(EDIT_PATH, {
+    [`PUT /api/agents/${ATLAS.id}/talk-audience`]: { status: 200, body: chosen },
+  });
+  const section = await screen.findByRole("heading", { level: 2, name: "Who can talk to this agent" });
+  expect(section).toBeTruthy();
+  fireEvent.click(await screen.findByRole("button", { name: "Change" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Chosen people and groups" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+  expect(await screen.findByText("Only who manages Atlas.")).toBeTruthy();
+  expect(api.requests.filter((call) => call.startsWith("PUT "))).toEqual([`PUT /api/agents/${ATLAS.id}/talk-audience`]);
 });

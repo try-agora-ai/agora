@@ -254,6 +254,8 @@ export function Work({
   const [searchSeed, setSearchSeed] = useState("");
   // "Ask Metis: …" from Work's search: the personal chat's home opens with the question.
   const [askingMetis, setAskingMetis] = useState<string | undefined>(undefined);
+  // ADR-0169: the agent of the conversation opened, as its own reading says, for one beyond the list's first page.
+  const [openedAgentId, setOpenedAgentId] = useState<string | null>(null);
   // ADR-0169: "Ask Oracle: …" opens the home of the personal chat with that agent, who answers in place of Metis.
   const [askingAgent, setAskingAgent] = useState<{ id: string; name: string } | undefined>(undefined);
   // The agents "Ask …" offers, read the first time the person types it, or opens a conversation with an agent:
@@ -261,8 +263,10 @@ export function Work({
   const [askable, setAskable] = useState<AskableAgent[] | null>(null);
   const [needsAskable, setNeedsAskable] = useState(false);
   const asking = /^\s*ask\b/i.test(search.query);
+  // Read again each time an ask starts, not once: an agent the person was taken out of the audience of meanwhile is
+  // no longer offered.
   useEffect(() => {
-    if ((!asking && !needsAskable) || askable !== null) return;
+    if (!asking && !needsAskable) return;
     const controller = new AbortController();
     void fetchTalkableAgents(client, controller.signal).then((result) => {
       if (controller.signal.aborted) return;
@@ -271,7 +275,7 @@ export function Work({
       setAskable([metis, ...listed]);
     });
     return () => controller.abort();
-  }, [asking, needsAskable, askable, client]);
+  }, [asking, needsAskable, client]);
   const ask = asking && askable !== null ? askOffer(search.query, askable) : ({ kind: "none" } as const);
   // #474: Manage's page, for an Owner; anyone else's address under Manage is Work's home, as it was. ADR-0107: a
   // Manager has People, Usage and (#1378) Billing in it, and People in place of the rest.
@@ -538,7 +542,7 @@ export function Work({
         if (roomId === null) return null;
         setRoom({ kind: "loading", roomId });
         const initial = initialOpening;
-        const opening = conversationOpen
+        const opening: RoomOpening = conversationOpen
           ? startConversationOpening(client, roomId, user, signal)
           : initial?.roomId === roomId && !initial.controller.signal.aborted
             ? initial
@@ -551,7 +555,7 @@ export function Work({
           const conversation = await fetchConversation(client, roomId, signal);
           if (conversation.ok) return { moved: conversationPath(roomId) };
         }
-        return { result, history: opening.history };
+        return { result, history: opening.history, agentId: (await opening.agentId) ?? null };
       },
       [client, roomId, roomReads, initialOpening, conversationOpen, user],
     ),
@@ -564,6 +568,7 @@ export function Work({
         return;
       }
       const { result, history } = answer;
+      setOpenedAgentId(answer.agentId);
       // #1233: a link to a seq the Room does not have shows the same "Room not found" as a Room the person cannot read.
       const openAt = conversationOpen ? undefined : linkedSeqOf(window.location.search);
       const lastSeq = result.ok ? result.value.lastSeq : undefined;
@@ -769,9 +774,9 @@ export function Work({
   const conversationNotFound = route.kind === "conversation-not-found" || conversationOpen;
   const conversationShown = conversationOpen ? history.conversations?.find(({ id }) => id === roomId) : undefined;
   // ADR-0169: the agent a conversation was opened with, by name, from the agents the person talks to.
-  const conversationAgentId = conversationShown?.agentId ?? null;
+  const conversationAgentId = conversationOpen ? (conversationShown?.agentId ?? openedAgentId) : null;
   useEffect(() => {
-    if (conversationAgentId !== null) setNeedsAskable(true);
+    setNeedsAskable(conversationAgentId !== null);
   }, [conversationAgentId]);
   const conversationAgentName =
     conversationAgentId === null

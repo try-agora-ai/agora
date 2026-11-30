@@ -80,7 +80,7 @@ export function AgentTalkAudience({ client, agentId, agentName, failureText, onS
       <div className="flex flex-col items-start gap-2">
         <p className="text-sm">{summary}</p>
         {audience.canChange && (
-          <Button variant="outline" size="sm" onClick={() => setDraft(draftOf(audience))}>
+          <Button type="button" variant="outline" size="sm" onClick={() => setDraft(draftOf(audience))}>
             Change
           </Button>
         )}
@@ -133,10 +133,10 @@ export function AgentTalkAudience({ client, agentId, agentName, failureText, onS
       )}
       {saveError !== null && <Notice>{saveError}</Notice>}
       <div className="flex gap-2">
-        <Button size="sm" disabled={saving} onClick={() => void save(draft)}>
+        <Button type="button" size="sm" disabled={saving} onClick={() => void save(draft)}>
           Save
         </Button>
-        <Button variant="ghost" size="sm" disabled={saving} onClick={() => setDraft(null)}>
+        <Button type="button" variant="ghost" size="sm" disabled={saving} onClick={() => setDraft(null)}>
           Cancel
         </Button>
       </div>
