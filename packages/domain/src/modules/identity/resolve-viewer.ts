@@ -7,6 +7,8 @@ import { dangerouslyFindMembershipOfUser, findMembershipInWorkspace } from "./id
 export type Viewer = {
   user: IdentitySession["user"];
   auth: AuthContext | null;
+  /** #1412 (ADR-0172): the session the request came with. */
+  sessionId: string;
 };
 
 /** Reads the session of a request. `null` means nobody is signed in, or the session expired or was ended. */
@@ -19,9 +21,10 @@ export async function resolveViewer(deps: Pick<Deps, "db" | "identity">, headers
   const membership = session.activeWorkspaceId
     ? await findMembershipInWorkspace(deps.db, session.activeWorkspaceId, session.user.id)
     : await dangerouslyFindMembershipOfUser(deps.db, session.user.id);
-  if (!membership) return { user: session.user, auth: null };
+  if (!membership) return { user: session.user, auth: null, sessionId: session.sessionId };
   return {
     user: session.user,
+    sessionId: session.sessionId,
     auth: { userId: session.user.id, workspaceId: membership.workspaceId, role: membership.role },
   };
 }

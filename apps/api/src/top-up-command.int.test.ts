@@ -20,6 +20,7 @@ it("the operator reads the abandoned charge and settles it by its paid invoice",
   await startPlanCheckout(deps, owner.auth, {
     plan: "starter",
     returnTo: "billing",
+    sessionId: "session-of-the-test",
     returnUrls: () => ({ successUrl: "http://w/ok", cancelUrl: "http://w/no" }),
   });
   const customerId = payments.checkouts[0]?.customerId ?? "";
@@ -98,6 +99,7 @@ it("settles a charge with no invoice only with --confirmed-no-invoice, and says 
   await startPlanCheckout(deps, owner.auth, {
     plan: "starter",
     returnTo: "billing",
+    sessionId: "session-of-the-test",
     returnUrls: () => ({ successUrl: "http://w/ok", cancelUrl: "http://w/no" }),
   });
   const customerId = payments.checkouts[0]?.customerId ?? "";

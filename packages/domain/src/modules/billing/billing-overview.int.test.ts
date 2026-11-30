@@ -188,6 +188,7 @@ it("with a payment provider, the Owner is told the plans sold, the customer and 
   await startPlanCheckout(deps, auth, {
     plan: "starter",
     returnTo: "billing",
+    sessionId: "session-of-the-test",
     returnUrls: () => ({ successUrl: "http://web.test/s", cancelUrl: "http://web.test/c" }),
   });
   const abandoned = await getBillingOverview(deps, auth);

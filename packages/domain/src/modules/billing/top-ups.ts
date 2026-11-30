@@ -82,7 +82,7 @@ type TopUpUnavailable = { code: "not_found" } | { code: "invalid_top_up" } | { c
 export async function startTopUpCheckout(
   deps: Pick<Deps, "db" | "clock" | "payments" | "redis">,
   auth: AuthContext,
-  input: { credits: number; returnUrls: CheckoutReturnUrls },
+  input: { credits: number; returnUrls: CheckoutReturnUrls; sessionId: string },
 ): Promise<Result<{ url: string }, TopUpUnavailable>> {
   const payments = deps.payments;
   if (payments === undefined || !canManageBilling(auth)) return err({ code: "not_found" });
@@ -91,7 +91,7 @@ export async function startTopUpCheckout(
   if (amountUsdCents === null) return err({ code: "top_up_unavailable" });
   const customerId = await workspaceCustomer(deps, payments, auth);
   // #1412 (ADR-0172): a top-up is bought in Billing, and comes back there.
-  const urls = input.returnUrls(await issueCheckoutReturn(deps, auth, "billing"));
+  const urls = input.returnUrls(await issueCheckoutReturn(deps, auth, { sessionId: input.sessionId, to: "billing" }));
   return ok(
     await payments.startTopUpCheckout({
       customerId,

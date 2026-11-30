@@ -10,6 +10,8 @@ export type StackInfo = {
   webUrl: string;
   /** Where the spec changes the fake Notion while the Connectors keep it in sync (#261). */
   sourcesControlUrl: string;
+  /** #1412: where the spec delivers the fake Stripe's waiting webhooks to the API. */
+  paymentsControlUrl: string;
   /** The fake of Linear's MCP server, for an Owner adding it as another MCP server (#390), and the token it takes. */
   toolServer: { url: string; token: string; callsUrl: string };
   /**

@@ -28,7 +28,7 @@ const linus = { subject: "google-linus", email: "linus@globex.test", name: "Linu
 
 const NOW = new Date("2027-01-10T09:00:00.000Z");
 const returnUrls = () => ({ successUrl: "http://web.test/ok", cancelUrl: "http://web.test/cancel" });
-const urls = { returnUrls };
+const urls = { returnUrls, sessionId: "session-of-the-test" };
 const MINUTE = 60_000;
 
 function setup() {
@@ -45,7 +45,12 @@ type Setup = ReturnType<typeof setup>;
  */
 async function subscribed({ deps, payments }: Setup, person = ada, plan: "starter" | "growth" = "starter") {
   const owner = await ownerOfNewWorkspace(deps, person, person.name);
-  const started = await startPlanCheckout(deps, owner.auth, { plan, returnTo: "billing", returnUrls });
+  const started = await startPlanCheckout(deps, owner.auth, {
+    plan,
+    returnTo: "billing",
+    returnUrls,
+    sessionId: "session-of-the-test",
+  });
   if (!started.ok) throw new Error("the Owner's checkout opens");
   const customerId = payments.checkouts.at(-1)?.customerId;
   if (customerId === undefined) throw new Error("the checkout made no customer");

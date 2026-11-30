@@ -22,6 +22,7 @@ const PERIOD_END = new Date("2027-02-10T08:59:00.000Z");
 const successUrl = "http://web.test/api/billing/checkout/return";
 const urls = {
   returnTo: "billing" as const,
+  sessionId: "session-of-the-test",
   returnUrls: () => ({ successUrl, cancelUrl: "http://web.test/cancel" }),
 };
 

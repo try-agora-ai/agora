@@ -71,21 +71,15 @@ const toCreatedTeamDto = (team: CreatedTeam): CreatedTeamResponse => ({
 /** A person other than an Owner, or a workspace from before the first run, has no onboarding: 404, as for anyone. */
 const notFound = (c: Context) => problem(c, { status: 404, code: "not_found", title: "Not found" });
 
-type Step = Parameters<typeof recordOnboardingStep>[0];
-type Read = Awaited<ReturnType<typeof getOnboarding>>;
-
 /**
- * The state the change leaves; #1412 (ADR-0172): a step left counts as done or skipped, by what the workspace's data
- * says the Owner did (`doneBy`), never by what they wrote.
+ * The first run as it reads after the call; #1412 (ADR-0172): each step it ended counts once, done or skipped, by what
+ * the domain says (the workspace's data or the Owner's choice), never by what they wrote.
  */
-const answer = (c: Context, result: Read, step?: { name: Step; doneBy: (view: OnboardingView) => boolean }) => {
+const answer = (c: Context, result: Awaited<ReturnType<typeof getOnboarding>>) => {
   if (!result.ok) return notFound(c);
-  if (step) recordOnboardingStep(step.name, step.doneBy(result.value) ? "done" : "skipped");
+  for (const { step, outcome } of result.value.ended) recordOnboardingStep(step, outcome);
   return c.json(toOnboardingDto(result.value), 200);
 };
-
-const checked = (view: OnboardingView, ...ids: OnboardingView["checklist"]["items"][number]["id"][]) =>
-  view.checklist.items.some((item) => ids.includes(item.id) && item.done);
 
 /** Launch pack (ADR-0121): the first run of a new workspace and its checklist, for its Owner. */
 export const onboardingRoutes = (deps: Deps) =>
@@ -93,37 +87,21 @@ export const onboardingRoutes = (deps: Deps) =>
     .createApp()
     .use(requireSession(deps), requireWorkspace)
     .get("", async (c) => answer(c, await getOnboarding(deps, c.get("auth"))))
-    .put("/company", validate("json", CompanyStepBody), async (c) => {
-      const body = c.req.valid("json");
-      const answered = await answerCompanyStep({ ...deps, logger: c.get("logger") }, c.get("auth"), body);
-      const done = body.description !== null || (body.area ?? null) !== null;
-      return answer(c, answered, { name: "company", doneBy: () => done });
-    })
-    // #1412 (ADR-0172): left with a file in the Company, a knowledge Connection or a Tool, the step was done.
+    .put("/company", validate("json", CompanyStepBody), async (c) =>
+      answer(c, await answerCompanyStep({ ...deps, logger: c.get("logger") }, c.get("auth"), c.req.valid("json"))),
+    )
+    // #1412 (ADR-0172): the knowledge step left, done with a file in the Company, a knowledge Connection or a Tool.
     .post("/knowledge/done", async (c) =>
-      answer(c, await finishKnowledgeStep({ ...deps, logger: c.get("logger") }, c.get("auth")), {
-        name: "knowledge",
-        doneBy: (view) => checked(view, "knowledge", "tool"),
-      }),
+      answer(c, await finishKnowledgeStep({ ...deps, logger: c.get("logger") }, c.get("auth"))),
     )
     .post("/invite/done", async (c) =>
-      answer(c, await finishInviteStep({ ...deps, logger: c.get("logger") }, c.get("auth")), {
-        name: "invite",
-        doneBy: (view) => checked(view, "invite"),
-      }),
+      answer(c, await finishInviteStep({ ...deps, logger: c.get("logger") }, c.get("auth"))),
     )
-    // #1412 (ADR-0172): the plan step left, on the Trial (skipped) or after the checkout (done); the plan is the
-    // webhook's.
-    .post("/plan/done", validate("json", PlanStepBody), async (c) => {
-      const { choice } = c.req.valid("json");
-      return answer(c, await finishPlanStep({ ...deps, logger: c.get("logger") }, c.get("auth")), {
-        name: "plan",
-        doneBy: () => choice === "checkout",
-      });
-    })
-    .post("/checklist/dismiss", async (c) =>
-      answer(c, await dismissChecklist({ ...deps, logger: c.get("logger") }, c.get("auth"))),
-    );
+    // #1412 (ADR-0172): the plan step left, on the Trial or after the checkout; the plan is the webhook's.
+    .post("/plan/done", validate("json", PlanStepBody), async (c) =>
+      answer(c, await finishPlanStep({ ...deps, logger: c.get("logger") }, c.get("auth"), c.req.valid("json"))),
+    )
+    .post("/checklist/dismiss", async (c) => answer(c, await dismissChecklist(deps, c.get("auth"))));
 
 /** Launch pack (ADR-0121): the ready teams, applied in one click by whoever creates agents (#948, #996). */
 export const teamTemplateRoutes = (base: Deps) => {
@@ -139,8 +117,8 @@ export const teamTemplateRoutes = (base: Deps) => {
       const { templateId } = c.req.valid("param");
       const result = await createTeamFromTemplate({ ...deps, logger: c.get("logger") }, c.get("auth"), { templateId });
       if (result.ok) {
-        // #1412 (ADR-0172): "Start from scratch" is the team step skipped.
-        recordOnboardingStep("team", templateId === "scratch" ? "skipped" : "done");
+        // #1412 (ADR-0172): the first team applied ends the first run's step, once; "Start from scratch" skips it.
+        if (result.value.endedTeamStep) recordOnboardingStep("team", templateId === "scratch" ? "skipped" : "done");
         return c.json(toCreatedTeamDto(result.value), 201);
       }
       switch (result.error.code) {

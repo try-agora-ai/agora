@@ -1,8 +1,10 @@
-import { expect, it } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { directSignInOf, makeTestDeps } from "../../testing/deps.ts";
+import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testing/fake-linear-mcp-server.ts";
 import { FakeModelProvider } from "../../testing/fakes/model-provider.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
+import { linearTool, toolServerFor } from "../../testing/tools.ts";
 import { createAgent } from "../agents/index.ts";
 import { findWorkspacePlan } from "../billing/index.ts";
 import { findWorkspace, invitePerson } from "../identity/index.ts";
@@ -19,6 +21,12 @@ import {
 } from "./onboarding.ts";
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
+
+let linear: FakeLinearMcpServer | undefined;
+afterEach(async () => {
+  await linear?.close();
+  linear = undefined;
+});
 
 const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const bea = { subject: "google-bea", email: "bea@acme.test", name: "Bea" };
@@ -56,7 +64,7 @@ it("a new workspace goes through company, team, knowledge, invite and plan, in o
   steps.push(knowledge.ok ? knowledge.value.step : "refused");
   const invited = await finishInviteStep(deps, owner);
   steps.push(invited.ok ? invited.value.step : "refused");
-  const finished = await finishPlanStep(deps, owner);
+  const finished = await finishPlanStep(deps, owner, { choice: "trial" });
   steps.push(finished.ok ? finished.value.step : "refused");
 
   expect(steps).toEqual(["company", "team", "knowledge", "invite", "plan", "done"]);
@@ -72,7 +80,7 @@ it("skipping every step ends the first run on the Trial, landing in General", as
   const scratch = await createTeamFromTemplate(deps, owner, { templateId: "scratch" });
   await finishKnowledgeStep(deps, owner);
   await finishInviteStep(deps, owner);
-  const finished = await finishPlanStep(deps, owner);
+  const finished = await finishPlanStep(deps, owner, { choice: "trial" });
   const again = await getOnboarding(deps, owner);
   const plan = await findWorkspacePlan(deps, owner);
 
@@ -172,7 +180,10 @@ it("a workspace without the setup's row has no onboarding", async () => {
 
   expect(await getOnboarding(deps, owner.auth)).toEqual({ ok: false, error: { code: "onboarding_not_found" } });
   expect(await dismissChecklist(deps, owner.auth)).toEqual({ ok: false, error: { code: "onboarding_not_found" } });
-  expect(await finishPlanStep(deps, owner.auth)).toEqual({ ok: false, error: { code: "onboarding_not_found" } });
+  expect(await finishPlanStep(deps, owner.auth, { choice: "trial" })).toEqual({
+    ok: false,
+    error: { code: "onboarding_not_found" },
+  });
 });
 
 // fails if: a person who is not an Owner skips a step of the new ones, or the skip crosses workspaces
@@ -190,4 +201,54 @@ it("only the Owner skips the knowledge and plan steps, in their own workspace", 
   expect(refused).toEqual({ ok: false, error: { code: "onboarding_not_found" } });
   expect(await stepOf(deps, owner)).toBe("knowledge");
   expect(await stepOf(deps, globex)).toBe("invite");
+});
+
+const endedOf = async (deps: TestDeps, auth: AuthContext) => {
+  const read = await getOnboarding(deps, auth);
+  return read.ok ? read.value.ended : read.error.code;
+};
+
+// fails if: a Tool connected in the Library, or a teammate invited, does not end its step, or ends it more than once
+// (#1412, ADR-0172: each step is counted once, however it ended)
+it("a Tool and an invite end their steps by the data, once each", async () => {
+  linear = await startFakeLinearMcpServer("lin_api_onboarding");
+  const deps = makeTestDeps({ toolServer: toolServerFor(linear) });
+  const owner = await ownerOf(deps, ada);
+  await answerCompanyStep(deps, owner, { description: null });
+  await createTeamFromTemplate(deps, owner, { templateId: "scratch" });
+
+  await linearTool(deps, owner, linear, { token: "lin_api_onboarding" });
+  const invited = await invitePerson(deps, owner, { email: "bea@acme.test" });
+  if (!invited.ok) throw new Error(invited.error.code);
+  const first = await endedOf(deps, owner);
+  const again = await endedOf(deps, owner);
+  const skippedAfter = await finishKnowledgeStep(deps, owner);
+
+  expect(first).toEqual([
+    { step: "knowledge", outcome: "done" },
+    { step: "invite", outcome: "done" },
+  ]);
+  expect(again).toEqual([]);
+  expect(skippedAfter.ok && [skippedAfter.value.step, skippedAfter.value.ended]).toEqual(["plan", []]);
+});
+
+// fails if: a second team applied in the same step ends it again, or leaving a step reports it twice
+it("the team step ends with the first team applied, and each step left is reported once", async () => {
+  const deps = makeTestDeps({
+    modelProviders: [new FakeModelProvider([{ id: "gpt-6-luna", name: "GPT-6 Luna", provider: "openai" }])],
+  });
+  const owner = await ownerOf(deps, ada);
+
+  const company = await answerCompanyStep(deps, owner, { description: "We sell anvils.", area: "sales" });
+  const companyAgain = await answerCompanyStep(deps, owner, { description: null });
+  const sales = await createTeamFromTemplate(deps, owner, { templateId: "sales" });
+  const support = await createTeamFromTemplate(deps, owner, { templateId: "support" });
+  const knowledge = await finishKnowledgeStep(deps, owner);
+  const plan = await finishPlanStep(deps, owner, { choice: "checkout" });
+
+  expect(company.ok && company.value.ended).toEqual([{ step: "company", outcome: "done" }]);
+  expect(companyAgain.ok && companyAgain.value.ended).toEqual([]);
+  expect([sales.ok && sales.value.endedTeamStep, support.ok && support.value.endedTeamStep]).toEqual([true, false]);
+  expect(knowledge.ok && knowledge.value.ended).toEqual([{ step: "knowledge", outcome: "skipped" }]);
+  expect(plan.ok && plan.value.ended).toEqual([{ step: "plan", outcome: "done" }]);
 });

@@ -214,6 +214,7 @@ export const billingRoutes = (deps: Deps) =>
         plan,
         returnTo: returnTo ?? "billing",
         returnUrls: returnUrls(deps),
+        sessionId: c.get("viewer").sessionId,
       });
       if (!started.ok) return problem(c, { status: 404, code: "not_found", title: "Not found" });
       const body: PlanCheckoutResponse = { url: started.value.url };
@@ -235,6 +236,7 @@ export const billingRoutes = (deps: Deps) =>
       const started = await startTopUpCheckout(deps, c.get("auth"), {
         credits: c.req.valid("json").credits,
         returnUrls: returnUrls(deps),
+        sessionId: c.get("viewer").sessionId,
       });
       if (!started.ok) return topUpRefused(c, started.error.code);
       const body: TopUpCheckoutResponse = { url: started.value.url };
@@ -256,11 +258,11 @@ export const billingRoutes = (deps: Deps) =>
       return c.body(null, 204);
     })
     // The browser coming back from the provider goes to the web; what it paid for arrives by the webhook.
-    // #1412 (ADR-0172): the destination is the one the checkout was opened with, for its person and workspace only;
-    // any other return lands in Work, without a checkout result.
+    // #1412 (ADR-0172): the destination is the one the checkout was opened with, for its session, person and workspace
+    // only; any other return lands in Work, without a checkout result.
     .get("/checkout/return", validate("query", CheckoutReturnQuery), async (c) => {
       const { outcome, ref } = c.req.valid("query");
-      const to = await resolveCheckoutReturn(deps, c.get("auth"), { ref });
+      const to = await resolveCheckoutReturn(deps, c.get("auth"), { ref, sessionId: c.get("viewer").sessionId });
       if (to === null) return c.redirect(`${deps.webOrigin}/`, 303);
       return c.redirect(`${deps.webOrigin}${DESTINATION_PATHS[to]}?checkout=${outcome}`, 303);
     });

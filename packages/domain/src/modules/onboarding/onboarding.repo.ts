@@ -14,6 +14,7 @@ export type OnboardingRecord = {
   companyArea: CompanyArea | null;
   companyAnsweredAt: Date | null;
   teamTemplate: string | null;
+  teamChosenAt: Date | null;
   inviteStepDoneAt: Date | null;
   knowledgeStepDoneAt: Date | null;
   planStepDoneAt: Date | null;
@@ -25,6 +26,7 @@ const columns = {
   companyArea: workspaceOnboarding.companyArea,
   companyAnsweredAt: workspaceOnboarding.companyAnsweredAt,
   teamTemplate: workspaceOnboarding.teamTemplate,
+  teamChosenAt: workspaceOnboarding.teamChosenAt,
   inviteStepDoneAt: workspaceOnboarding.inviteStepDoneAt,
   knowledgeStepDoneAt: workspaceOnboarding.knowledgeStepDoneAt,
   planStepDoneAt: workspaceOnboarding.planStepDoneAt,
@@ -47,10 +49,6 @@ export async function findOnboarding(db: Db | Tx, auth: AuthContext): Promise<On
 type OnboardingChange = Partial<{
   companyDescription: string | null;
   companyArea: CompanyArea | null;
-  companyAnsweredAt: Date;
-  inviteStepDoneAt: Date;
-  knowledgeStepDoneAt: Date;
-  planStepDoneAt: Date;
   checklistDismissedAt: Date;
 }>;
 
@@ -64,12 +62,47 @@ export async function updateOnboarding(db: Db | Tx, auth: AuthContext, change: O
   return rows.length > 0;
 }
 
-/** The first template applied is the team's; a second one adds agents without changing what the step recorded. */
-export async function recordTeamTemplate(db: Db | Tx, auth: AuthContext, templateId: string, now: Date): Promise<void> {
+/** #1412 (ADR-0172): the steps of the first run, in order, each ended once, by the column that says when. */
+export type FirstRunStep = "company" | "team" | "knowledge" | "invite" | "plan";
+
+const endColumns = {
+  company: "companyAnsweredAt",
+  team: "teamChosenAt",
+  knowledge: "knowledgeStepDoneAt",
+  invite: "inviteStepDoneAt",
+  plan: "planStepDoneAt",
+} as const;
+
+/**
+ * #1412 (ADR-0172): marks the step ended, once: `true` only for the caller whose `UPDATE … WHERE … IS NULL` ended it,
+ * who then counts it; `false` when it had already ended, or for a workspace without the row.
+ */
+export async function endStep(db: Db | Tx, auth: AuthContext, step: FirstRunStep, now: Date): Promise<boolean> {
+  const field = endColumns[step];
+  const rows = await db
+    .update(workspaceOnboarding)
+    .set({ [field]: now })
+    .where(and(inWorkspace(workspaceOnboarding.workspaceId, auth), isNull(workspaceOnboarding[field])))
+    .returning({ id: workspaceOnboarding.id });
+  return rows.length > 0;
+}
+
+/**
+ * The first template applied is the team's; a second one adds agents without changing what the step recorded. #1412:
+ * `true` when this ended the team step.
+ */
+export async function recordTeamTemplate(
+  db: Db | Tx,
+  auth: AuthContext,
+  templateId: string,
+  now: Date,
+): Promise<boolean> {
+  const ended = await endStep(db, auth, "team", now);
   await db
     .update(workspaceOnboarding)
-    .set({ teamTemplate: templateId, teamChosenAt: now })
+    .set({ teamTemplate: templateId })
     .where(and(inWorkspace(workspaceOnboarding.workspaceId, auth), isNull(workspaceOnboarding.teamTemplate)));
+  return ended;
 }
 
 /** #1414 (ADR-0174): a workspace the onboarding sweep reads: when it was created, and the signals it already gave. */

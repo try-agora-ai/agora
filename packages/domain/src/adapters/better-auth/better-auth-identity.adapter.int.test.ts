@@ -25,6 +25,7 @@ it.each([
   expect(session).toEqual({
     user: { id: expect.stringMatching(UUID_V7), name: "Ada Lovelace", email: "ada@example.com", emailVerified },
     activeWorkspaceId: null,
+    sessionId: expect.any(String),
   });
   expect(deps.oauth.tokenRequests.map((request) => request.provider)).toEqual([provider]);
 });

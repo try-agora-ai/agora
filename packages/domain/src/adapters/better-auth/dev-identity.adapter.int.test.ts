@@ -46,6 +46,7 @@ it("signing in as a person opens their session in their workspace and goes back 
   expect(session).toEqual({
     user: { id: userId, name: "Ana Lima", email: "ana@acme.test", emailVerified: true },
     activeWorkspaceId: workspaceId,
+    sessionId: expect.any(String),
   });
   expect(userId).toMatch(UUID_V7);
 });

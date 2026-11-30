@@ -776,7 +776,7 @@ function PlanStep({
           className="flex flex-wrap items-center gap-3 rounded-lg border border-border px-4 py-3 text-13"
         >
           <span className="flex-1">
-            Payment received. Waiting for the payment provider to confirm it; your plan changes as soon as it does.
+            Waiting for the payment provider to confirm the payment. Your plan changes as soon as it does.
           </span>
           <Button type="button" variant="outline" size="sm" onClick={() => setReads((count) => count + 1)}>
             Check again

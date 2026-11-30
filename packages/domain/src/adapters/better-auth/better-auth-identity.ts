@@ -152,6 +152,7 @@ export function identityOver(auth: Auth, options: BetterAuthIdentityOptions): Id
         emailVerified: result.user.emailVerified,
       },
       activeWorkspaceId: result.session.activeOrganizationId ?? null,
+      sessionId: result.session.id,
     };
   }
 

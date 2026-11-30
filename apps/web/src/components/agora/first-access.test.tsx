@@ -255,7 +255,9 @@ it("back from the checkout: waiting for the confirmation, confirmed, or canceled
     },
     "success",
   );
-  expect(await screen.findByText(/Waiting for the payment provider to confirm/)).toBeVisible();
+  expect(await screen.findByText(/Waiting for the payment provider to confirm the payment/)).toBeVisible();
+  // Coming back proves no payment: nothing says it was received until the webhook confirms it.
+  expect(screen.queryByText(/Payment received|Payment confirmed/)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Continue" }));
   await waitFor(() => expect(waiting.api.bodies).toEqual([{ choice: "checkout" }]));
 });

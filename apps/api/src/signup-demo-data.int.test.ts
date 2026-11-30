@@ -7,7 +7,7 @@ import { expectJson } from "./testing/expect-json.ts";
 
 // fails if: the newcomers of the open sign-up walkthrough are missing, belong to a workspace, or a second run writes
 // them again (#1413)
-it("writes the two newcomers without a workspace, once", async () => {
+it("writes the three newcomers without a workspace, once", async () => {
   const deps = makeTestDeps({}, { directSignIn: true });
   const app = createApp(deps);
 
@@ -18,5 +18,6 @@ it("writes the two newcomers without a workspace, once", async () => {
   expect(people.map(({ name, email, workspaceName }) => ({ name, email, workspaceName }))).toEqual([
     { name: "Nora Novak", email: "nora@newcomer.test", workspaceName: null },
     { name: "Otto Ortiz", email: "otto@newcomer.test", workspaceName: null },
+    { name: "Paula Pires", email: "paula@newcomer.test", workspaceName: null },
   ]);
 });

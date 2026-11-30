@@ -18,6 +18,7 @@ import {
   setWorkspacePlan,
 } from "@agora/domain";
 import {
+  anotherSessionOf,
   FAKE_PAYMENT_SIGNATURE,
   FakePaymentProvider,
   makeTestDeps,
@@ -160,33 +161,36 @@ it("the browser coming back from the provider goes on to where the checkout was 
   expect(canceled.headers.get("location")).toBe("http://web.test/?checkout=canceled");
 });
 
-// fails if: a return reaches a checkout's destination with another person, another workspace, a second time or without
-// the reference the server gave, or the browser picks the destination (#1412, ADR-0172)
-it("a return counts only once, for the person and workspace that opened the checkout", async () => {
+// fails if: a return reaches a checkout's destination from another session, person or workspace, a second time or
+// without the reference the server gave; a refused return spends the reference; or the browser picks the destination
+// (#1412, ADR-0172)
+it("a return counts only once, for the session, person and workspace that opened the checkout", async () => {
   const s = setup();
   const owner = await ownerOfNewWorkspace(s.deps, ada);
+  const otherBrowser = await anotherSessionOf(s.deps, owner);
   const coOwner = await personIn(s.deps, owner.auth.workspaceId, grace, "owner");
   const outsider = await ownerOfNewWorkspace(s.deps, linus, "Globex");
 
   await checkout(s, owner.headers, "growth", "onboarding");
-  const byCoOwner = await comeBack(s, coOwner.headers, lastReturnUrl(s));
-  await checkout(s, owner.headers, "growth", "onboarding");
-  const byOutsider = await comeBack(s, outsider.headers, lastReturnUrl(s));
-  await checkout(s, owner.headers, "growth", "onboarding");
-  const once = await comeBack(s, owner.headers, lastReturnUrl(s));
-  const twice = await comeBack(s, owner.headers, lastReturnUrl(s));
+  const url = lastReturnUrl(s);
+  const refused = await Promise.all(
+    [otherBrowser, coOwner, outsider].map((person) => comeBack(s, person.headers, url)),
+  );
+  const once = await comeBack(s, owner.headers, url);
+  const twice = await comeBack(s, owner.headers, url);
   const noRef = await s.app.request("/billing/checkout/return?outcome=success", { headers: owner.headers });
   const chosen = await s.app.request("/billing/checkout/return?outcome=success&to=https://evil.test", {
     headers: owner.headers,
   });
 
-  expect(once.headers.get("location")).toBe("http://web.test/?checkout=success");
-  expect([byCoOwner, byOutsider, twice, noRef].map((res) => [res.status, res.headers.get("location")])).toEqual([
+  expect([...refused, twice, noRef].map((res) => [res.status, res.headers.get("location")])).toEqual([
+    [303, "http://web.test/"],
     [303, "http://web.test/"],
     [303, "http://web.test/"],
     [303, "http://web.test/"],
     [303, "http://web.test/"],
   ]);
+  expect(once.headers.get("location")).toBe("http://web.test/?checkout=success");
   expect(chosen.status).toBe(400);
 });
 

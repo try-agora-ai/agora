@@ -519,6 +519,21 @@ it("reads Stripe from its key, webhook secret and the three plans' prices, all o
   );
 });
 
+// fails if: the fake Stripe of the end-to-end stack is not reached, or a Stripe address other than Stripe's own is taken
+// in production (#1412)
+it("takes another Stripe address only outside production, for the fake Stripe of the end-to-end tests", () => {
+  const stripe = {
+    STRIPE_SECRET_KEY: stripeKey("test"),
+    STRIPE_WEBHOOK_SECRET: "a-webhook-secret",
+    STRIPE_PRICE_STARTER: "price_s",
+    STRIPE_PRICE_GROWTH: "price_g",
+    STRIPE_PRICE_SCALE: "price_c",
+    STRIPE_API_URL: "http://127.0.0.1:4242",
+  };
+  expect(loadConfig({ ...valid, ...stripe, NODE_ENV: "development" }).payments?.baseUrl).toBe("http://127.0.0.1:4242");
+  expect(() => loadConfig({ ...valid, ...stripe })).toThrow("STRIPE_API_URL");
+});
+
 // fails if: the prices command runs with a live key, or without one (ADR-0150: test mode only in this slice)
 it("the prices command takes only a Stripe test key", () => {
   expect(loadPaymentsCommandConfig({ STRIPE_SECRET_KEY: stripeKey("test") })).toEqual({ secretKey: stripeKey("test") });

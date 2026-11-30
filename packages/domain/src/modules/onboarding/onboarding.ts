@@ -16,7 +16,14 @@ import { createWorkspaceWithDefaultRoom, hasActiveTool, hasKnowledgeConnection }
 import { canSetUpWorkspace, type SignUpRefusal } from "../policy/index.ts";
 import { findActiveTeamRoom, findDefaultRoomId, findMembership } from "../rooms/index.ts";
 import { hasRequestedRun } from "../runs/index.ts";
-import { findOnboarding, insertOnboarding, type OnboardingRecord, updateOnboarding } from "./onboarding.repo.ts";
+import {
+  endStep,
+  type FirstRunStep,
+  findOnboarding,
+  insertOnboarding,
+  type OnboardingRecord,
+  updateOnboarding,
+} from "./onboarding.repo.ts";
 
 /** The steps of the first run, in order (#1412, ADR-0172); `done` once all five are answered. */
 type OnboardingStep = "company" | "team" | "knowledge" | "invite" | "plan" | "done";
@@ -34,6 +41,12 @@ export type OnboardingView = {
 };
 
 type OnboardingNotFound = { code: "onboarding_not_found" };
+
+/** #1412 (ADR-0172): a step of the first run that ended with this call, done or skipped, for the counter. */
+type EndedStep = { step: FirstRunStep; outcome: "done" | "skipped" };
+
+/** The first run as it reads now, and the steps the call ended, each once. */
+export type OnboardingRead = OnboardingView & { ended: EndedStep[] };
 
 /**
  * Launch pack (ADR-0121): the workspace, with General, Company and the row of its first-run setup, in one transaction.
@@ -76,21 +89,37 @@ export async function createWorkspaceWithOnboarding(
 }
 
 /**
- * Where the first run is and what is left to do, read from the workspace's own data: a step is done by its answer or
- * by what it asks for already existing (an agent, a second person), so it resumes wherever the Owner left it, on any
+ * Where the first run is and what is left to do, read from the workspace's own data: each step ends by its answer, or
+ * (#1412, ADR-0172) the team, knowledge and invite steps by what they ask for already existing (an agent, a source, a
+ * second person), which this reading records as their end, once. So it resumes wherever the Owner left it, on any
  * device. Only an Owner sees it (`canSetUpWorkspace`); anyone else, and a workspace from before it, gets not found.
  */
 export async function getOnboarding(
-  deps: Pick<Deps, "db">,
+  deps: Pick<Deps, "db" | "clock">,
   auth: AuthContext,
-): Promise<Result<OnboardingView, OnboardingNotFound>> {
+): Promise<Result<OnboardingRead, OnboardingNotFound>> {
   if (!canSetUpWorkspace(auth)) return err({ code: "onboarding_not_found" });
-  const record = await findOnboarding(deps.db, auth);
+  const before = await findOnboarding(deps.db, auth);
+  if (!before) return err({ code: "onboarding_not_found" });
+  const facts = await factsOf(deps, auth);
+  const byData: Array<[FirstRunStep, boolean]> = [
+    ["team", facts.team],
+    ["knowledge", facts.tool || facts.knowledge],
+    ["invite", facts.teammates],
+  ];
+  const ended: EndedStep[] = [];
+  const now = deps.clock.now();
+  for (const [step, done] of byData) {
+    if (done && (await endStep(deps.db, auth, step, now))) ended.push({ step, outcome: "done" });
+  }
+  const record = ended.length === 0 ? before : await findOnboarding(deps.db, auth);
   if (!record) return err({ code: "onboarding_not_found" });
-  return ok(await viewOf(deps, auth, record));
+  return ok({ ...(await viewOf(deps, auth, record, facts)), ended });
 }
 
-async function viewOf(deps: Pick<Deps, "db">, auth: AuthContext, record: OnboardingRecord): Promise<OnboardingView> {
+type Facts = { team: boolean; tool: boolean; knowledge: boolean; teammates: boolean; asked: boolean };
+
+async function factsOf(deps: Pick<Deps, "db">, auth: AuthContext): Promise<Facts> {
   const [agents, tool, knowledge, teammates, asked] = await Promise.all([
     countActiveAgents(deps.db, auth),
     hasActiveTool(deps.db, auth),
@@ -98,16 +127,24 @@ async function viewOf(deps: Pick<Deps, "db">, auth: AuthContext, record: Onboard
     hasTeammates(deps.db, auth),
     hasRequestedRun(deps.db, auth),
   ]);
-  const team = agents > 0;
   // #1412 (ADR-0172): a file sent to the Company makes the Files' knowledge Connection, so it counts as `knowledge`.
+  return { team: agents > 0, tool, knowledge, teammates, asked };
+}
+
+async function viewOf(
+  deps: Pick<Deps, "db">,
+  auth: AuthContext,
+  record: OnboardingRecord,
+  facts: Facts,
+): Promise<OnboardingView> {
   const step: OnboardingStep =
     record.companyAnsweredAt === null
       ? "company"
-      : record.teamTemplate === null && !team
+      : record.teamChosenAt === null
         ? "team"
-        : record.knowledgeStepDoneAt === null && !tool && !knowledge
+        : record.knowledgeStepDoneAt === null
           ? "knowledge"
-          : record.inviteStepDoneAt === null && !teammates
+          : record.inviteStepDoneAt === null
             ? "invite"
             : record.planStepDoneAt === null
               ? "plan"
@@ -121,11 +158,11 @@ async function viewOf(deps: Pick<Deps, "db">, auth: AuthContext, record: Onboard
     checklist: {
       dismissed: record.checklistDismissedAt !== null,
       items: [
-        { id: "team", done: team },
-        { id: "tool", done: tool },
-        { id: "knowledge", done: knowledge },
-        { id: "invite", done: teammates },
-        { id: "ask", done: asked },
+        { id: "team", done: facts.team },
+        { id: "tool", done: facts.tool },
+        { id: "knowledge", done: facts.knowledge },
+        { id: "invite", done: facts.teammates },
+        { id: "ask", done: facts.asked },
       ],
     },
   };
@@ -149,20 +186,35 @@ async function landingRoomOf(
   return null;
 }
 
-/** A change of the first run by its Owner, then the state it leaves. */
-async function change(
+/**
+ * A step of the first run left by its Owner (#1412, ADR-0172): its answer kept, then the step ended once, and the
+ * first run as it reads after it. The step counts as ended by this call only if it had not ended before; `outcomeOf`
+ * says whether it was done or skipped, from the workspace's data or the Owner's choice, never from what they wrote.
+ */
+async function leaveStep(
   deps: Pick<Deps, "db" | "clock" | "logger">,
   auth: AuthContext,
-  what: string,
-  changeOf: (now: Date) => Parameters<typeof updateOnboarding>[2],
-): Promise<Result<OnboardingView, OnboardingNotFound>> {
+  step: FirstRunStep,
+  outcomeOf: (view: OnboardingView) => EndedStep["outcome"],
+  answer?: Parameters<typeof updateOnboarding>[2],
+): Promise<Result<OnboardingRead, OnboardingNotFound>> {
   if (!canSetUpWorkspace(auth)) return err({ code: "onboarding_not_found" });
-  if (!(await updateOnboarding(deps.db, auth, changeOf(deps.clock.now()))))
-    return err({ code: "onboarding_not_found" });
+  if (!(await findOnboarding(deps.db, auth))) return err({ code: "onboarding_not_found" });
+  if (answer) await updateOnboarding(deps.db, auth, answer);
+  const endedNow = await endStep(deps.db, auth, step, deps.clock.now());
+  const read = await getOnboarding(deps, auth);
+  if (!read.ok) return read;
+  const outcome = outcomeOf(read.value);
   // The step, never the description: it is the company's own text (as the Rooms' messages, kept out of logs).
-  deps.logger.info("onboarding step done", { workspaceId: toPublicId("workspace", auth.workspaceId), step: what });
-  return getOnboarding(deps, auth);
+  deps.logger.info("onboarding step done", {
+    workspaceId: toPublicId("workspace", auth.workspaceId),
+    step: outcome === "skipped" ? `${step}_skipped` : step,
+  });
+  return ok({ ...read.value, ended: endedNow ? [{ step, outcome }, ...read.value.ended] : read.value.ended });
 }
+
+const checked = (view: OnboardingView, ...ids: Array<OnboardingView["checklist"]["items"][number]["id"]>) =>
+  view.checklist.items.some((item) => ids.includes(item.id) && item.done);
 
 /**
  * The workspace step: what the company does, in one sentence or `null` to skip it; #1412 (ADR-0172): its area and,
@@ -172,38 +224,52 @@ export async function answerCompanyStep(
   deps: Pick<Deps, "db" | "clock" | "logger">,
   auth: AuthContext,
   input: { description: string | null; area?: CompanyArea | null | undefined; name?: string | undefined },
-): Promise<Result<OnboardingView, OnboardingNotFound>> {
+): Promise<Result<OnboardingRead, OnboardingNotFound>> {
   if (!canSetUpWorkspace(auth)) return err({ code: "onboarding_not_found" });
   const { name } = input;
   if (name !== undefined) {
     if (!(await findOnboarding(deps.db, auth))) return err({ code: "onboarding_not_found" });
     await updateWorkspaceName(deps.db, auth, name);
   }
-  return change(deps, auth, input.description === null ? "company_skipped" : "company", (now) => ({
-    companyDescription: input.description === "" ? null : input.description,
+  const description = input.description === "" ? null : input.description;
+  const answered = description !== null || (input.area ?? null) !== null;
+  return leaveStep(deps, auth, "company", () => (answered ? "done" : "skipped"), {
+    companyDescription: description,
     ...(input.area === undefined ? {} : { companyArea: input.area }),
-    companyAnsweredAt: now,
-  }));
+  });
 }
 
-/** #1412 (ADR-0172): the knowledge step skipped; a file in the Company, a knowledge Connection or a Tool also ends it. */
+/**
+ * #1412 (ADR-0172): the knowledge step left: done with a file in the Company, a knowledge Connection or a Tool, else
+ * skipped. The data also ends it on its own (`getOnboarding`).
+ */
 export const finishKnowledgeStep = (deps: Pick<Deps, "db" | "clock" | "logger">, auth: AuthContext) =>
-  change(deps, auth, "knowledge_skipped", (now) => ({ knowledgeStepDoneAt: now }));
+  leaveStep(deps, auth, "knowledge", (view) => (checked(view, "knowledge", "tool") ? "done" : "skipped"));
 
-/** The optional invite step left, whether the Owner invited someone or not. */
+/** The optional invite step left: done with an invite or a second person, else skipped. */
 export const finishInviteStep = (deps: Pick<Deps, "db" | "clock" | "logger">, auth: AuthContext) =>
-  change(deps, auth, "invite", (now) => ({ inviteStepDoneAt: now }));
+  leaveStep(deps, auth, "invite", (view) => (checked(view, "invite") ? "done" : "skipped"));
 
 /**
- * #1412 (ADR-0172): the plan step left, on the Trial or after the checkout. It never changes the plan: only the
- * provider's webhook does (ADR-0150).
+ * #1412 (ADR-0172): the plan step left, on the Trial (skipped) or after the checkout (done). It never changes the plan:
+ * only the provider's webhook does (ADR-0150).
  */
-export const finishPlanStep = (deps: Pick<Deps, "db" | "clock" | "logger">, auth: AuthContext) =>
-  change(deps, auth, "plan", (now) => ({ planStepDoneAt: now }));
+export const finishPlanStep = (
+  deps: Pick<Deps, "db" | "clock" | "logger">,
+  auth: AuthContext,
+  input: { choice: "trial" | "checkout" },
+) => leaveStep(deps, auth, "plan", () => (input.choice === "checkout" ? "done" : "skipped"));
 
 /** The checklist closed for good; its rows are still done by the data. */
-export const dismissChecklist = (deps: Pick<Deps, "db" | "clock" | "logger">, auth: AuthContext) =>
-  change(deps, auth, "checklist_dismissed", (now) => ({ checklistDismissedAt: now }));
+export async function dismissChecklist(
+  deps: Pick<Deps, "db" | "clock">,
+  auth: AuthContext,
+): Promise<Result<OnboardingRead, OnboardingNotFound>> {
+  if (!canSetUpWorkspace(auth)) return err({ code: "onboarding_not_found" });
+  if (!(await updateOnboarding(deps.db, auth, { checklistDismissedAt: deps.clock.now() })))
+    return err({ code: "onboarding_not_found" });
+  return getOnboarding(deps, auth);
+}
 
 const DAY_SECONDS = 24 * 60 * 60;
 

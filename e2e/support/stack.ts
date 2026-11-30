@@ -13,6 +13,7 @@ import { loadTestEnv, temporalExecutable } from "../../tests/config.ts";
 import { type StackInfo, sharedStack, shareStack } from "./config.ts";
 import { composeImage, removeContainer, rustBinaries, startContainer } from "./docker.ts";
 import { startFakeSources } from "./fake-sources.ts";
+import { FAKE_STRIPE_PRICES, FakeStripe } from "./fake-stripe.ts";
 import {
   answers,
   apiOrigin,
@@ -50,6 +51,9 @@ const TOKENS = {
   connectors: "e2e-connectors-token-of-the-api-0000000",
   linear: "lin_api_e2e-token-of-the-fake-linear-0000",
 };
+
+/** #1412: the secret the fake Stripe signs its webhooks with, and the API checks them by. */
+const STRIPE_WEBHOOK_SECRET = "e2e-webhook-secret-of-the-fake-stripe-0000";
 
 /** How often the Connectors look at Notion and Drive once synced, and sweep Notion: seconds, not minutes (#252, #254). */
 const CYCLE_MS = "1000";
@@ -135,6 +139,9 @@ export async function startStack(
     cleanups.push(() => sources.close());
     const linear = await startFakeLinearMcpServer(TOKENS.linear);
     cleanups.push(() => linear.close());
+    // #1412 (ADR-0172): Stripe faked on the network, for the checkout of the first run's plan step.
+    const stripe = await new FakeStripe(STRIPE_WEBHOOK_SECRET).start();
+    cleanups.push(() => stripe.close());
     // The spec is in another process: this local observer reads the fake's actual calls, never a browser intercept.
     const linearObserver = createServer((_request, response) => {
       response.writeHead(200, { "content-type": "application/json" });
@@ -291,6 +298,16 @@ export async function startStack(
       // seeded workspaces have no plan, so enforcement moves none of their credits.
       SIGN_UP: "open",
       BILLING_ENFORCEMENT: "on",
+      // #1412: each run creates workspaces from 127.0.0.1 in a database of its own, but the per-address count lives in
+      // the Valkey every run shares for a day: the default 5 would refuse the runs after the first few.
+      SIGN_UP_DAILY_LIMIT_PER_IP: "1000",
+      // #1412 (ADR-0172): the payments, against the fake Stripe; the key is shaped as a test key and reaches nothing.
+      STRIPE_SECRET_KEY: ["sk", "test", "e2e0fake0stripe"].join("_"),
+      STRIPE_WEBHOOK_SECRET,
+      STRIPE_PRICE_STARTER: FAKE_STRIPE_PRICES.starter,
+      STRIPE_PRICE_GROWTH: FAKE_STRIPE_PRICES.growth,
+      STRIPE_PRICE_SCALE: FAKE_STRIPE_PRICES.scale,
+      STRIPE_API_URL: stripe.url,
     };
     const finished = async (name: string, dir: string, args: string[], env: Record<string, string>) => {
       const step = startService(name, dir, args, env);
@@ -314,6 +331,7 @@ export async function startStack(
     await waitUntil(api, apiReady(api), 30_000);
     const origin = apiOrigin(api);
     if (!origin) throw new Error("The API has no listening address");
+    stripe.deliverTo(`${origin}/internal/payments/webhooks`);
 
     // The web built, in development mode for the direct sign-in, and served by Vite's preview with the dev server's
     // /api forwarding. The dev server itself transforms each module on the first load, and under load it dropped some
@@ -345,6 +363,7 @@ export async function startStack(
     const info: StackInfo = {
       webUrl,
       sourcesControlUrl: sources.controlUrl,
+      paymentsControlUrl: stripe.controlUrl,
       toolServer: { url: linear.url, token: TOKENS.linear, callsUrl: `http://127.0.0.1:${observerAddress.port}` },
       coreTelemetryPort,
       apiLogFile,

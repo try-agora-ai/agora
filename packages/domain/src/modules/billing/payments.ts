@@ -20,18 +20,20 @@ import { applyPlanFact, type PlanStatusChange } from "./workspace-plan.ts";
 /**
  * Opens the provider's hosted checkout of a paid plan for the workspace, creating its customer the first time. Only
  * an Owner; anyone else, or a server without a payment provider, finds nothing. #1412 (ADR-0172): the browser comes
- * back to `returnTo`, by a reference bound to this workspace and this person (`issueCheckoutReturn`).
+ * back to `returnTo`, by a reference bound to this workspace, person and session (`issueCheckoutReturn`).
  */
 export async function startPlanCheckout(
   deps: Pick<Deps, "db" | "clock" | "payments" | "redis">,
   auth: AuthContext,
-  input: { plan: PaidPlan; returnTo: CheckoutDestination; returnUrls: CheckoutReturnUrls },
+  input: { plan: PaidPlan; returnTo: CheckoutDestination; returnUrls: CheckoutReturnUrls; sessionId: string },
 ): Promise<Result<{ url: string }, { code: "not_found" }>> {
   const payments = deps.payments;
   if (payments === undefined || !canManageBilling(auth)) return err({ code: "not_found" });
   const customerId = await workspaceCustomer(deps, payments, auth);
   const workspaceRef = toPublicId("workspace", auth.workspaceId);
-  const urls = input.returnUrls(await issueCheckoutReturn(deps, auth, input.returnTo));
+  const urls = input.returnUrls(
+    await issueCheckoutReturn(deps, auth, { sessionId: input.sessionId, to: input.returnTo }),
+  );
   return ok(await payments.startCheckout({ customerId, workspaceRef, plan: input.plan, ...urls }));
 }
 

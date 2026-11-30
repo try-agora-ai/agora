@@ -20,6 +20,7 @@ export async function pastDuePlanWithCredits(deps: TestDeps, owner: AuthContext)
   const started = await startPlanCheckout(deps, owner, {
     plan: "starter",
     returnTo: "billing",
+    sessionId: "session-of-the-test",
     returnUrls: () => ({ successUrl: "http://web.test/ok", cancelUrl: "http://web.test/cancel" }),
   });
   if (!started.ok) throw new Error(started.error.code);

@@ -25,6 +25,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const GRACE_MS = 7 * DAY_MS;
 const urls = {
   returnTo: "billing" as const,
+  sessionId: "session-of-the-test",
   returnUrls: () => ({ successUrl: "http://web.test/ok", cancelUrl: "http://web.test/cancel" }),
 };
 

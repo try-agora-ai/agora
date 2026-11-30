@@ -45,6 +45,8 @@ export type CreatedTeam = {
   roomId: string | null;
   /** #1410: the template's first tasks, each with the agent it is for, by the name it has now. */
   firstTasks: Array<{ agent: TeamAgent; text: string }>;
+  /** #1412 (ADR-0172): this application ended the first run's team step, which is then counted once. */
+  endedTeamStep: boolean;
 };
 
 /** How many times a template agent is tried again when another click takes the name it chose at the same time. */
@@ -89,7 +91,7 @@ export async function createTeamFromTemplate(
   const seen = team.filter((agent): agent is TeamAgent => agent !== null);
 
   const room = seen.length === 0 ? null : await joinTeamRoom(deps, auth, template, seen);
-  await recordTeamTemplate(deps.db, auth, template.id, deps.clock.now());
+  const endedTeamStep = await recordTeamTemplate(deps.db, auth, template.id, deps.clock.now());
   // Counts and the template's id only: the names and the tasks are Room content (ADR-0014).
   deps.logger.info("team template applied", {
     workspaceId: toPublicId("workspace", auth.workspaceId),
@@ -110,7 +112,7 @@ export async function createTeamFromTemplate(
     return agent ? [{ agent, text: task.text }] : [];
   });
   const agents = seen.map((agent) => ({ ...agent, inRoom: room?.inRoom.has(agent.id) ?? false }));
-  return ok({ agents, roomId: room?.roomId ?? null, firstTasks });
+  return ok({ agents, roomId: room?.roomId ?? null, firstTasks, endedTeamStep });
 }
 
 /**

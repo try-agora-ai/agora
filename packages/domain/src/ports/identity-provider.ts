@@ -17,6 +17,8 @@ export type IdentitySession = {
   };
   /** The workspace the session acts in; `null` until the person creates or joins one. */
   activeWorkspaceId: string | null;
+  /** #1412 (ADR-0172): the session's own id, which the return of a checkout is bound to; never its token. */
+  sessionId: string;
 };
 
 /** A person one can sign in as directly, with the workspace they belong to (`null` when none). */
