@@ -137,6 +137,7 @@ export {
   findRoomName,
   findRoomNames,
   findRoomTurnFacts,
+  findTriggersByPeople,
   incrementPermissionsVersion,
   isPersonalConversation,
   isRoomArchived,

@@ -20,6 +20,7 @@ import {
 import { operationAlias, operationTools, toolInstructions } from "./operation-tools.ts";
 import { proposeSkillTools } from "./propose-skill-tool.ts";
 import { MEMORY_INSTRUCTIONS, recallMemoryTool } from "./recall-memory-tool.ts";
+import { requestToolTool } from "./request-tool-tool.ts";
 import { roomFileTool } from "./room-file-tool.ts";
 import { roomHistoryTools } from "./room-history-tools.ts";
 import { tokensOf } from "./run-prompt.ts";
@@ -149,7 +150,8 @@ export async function runTools(
   const fixed = [...history, ...files, ...memory, ...search];
   const deferring = await defersOperations(deps, auth, operations);
   const finder = deferring
-    ? findOperationsTool(deps, auth, input, agentToolIds, deferredOf(scope.tools), fixed.length + wait.length + 1)
+    ? // The search and, once it names a Tool the agent lacks, the request for it (#1405).
+      findOperationsTool(deps, auth, input, agentToolIds, deferredOf(scope.tools), fixed.length + wait.length + 2)
     : undefined;
   const instructions = [
     ...(memory.length > 0 ? [MEMORY_INSTRUCTIONS] : []),
@@ -175,6 +177,7 @@ export async function runTools(
             ...fixed,
             finder.tool,
             ...wait,
+            requestToolTool(deps, auth, input, agentToolIds),
             // #1404 (ADR-0167): each operation as before, declared only once the search, or a call by its name, loads it.
             ...operations.map((tool) => ({
               ...tool,

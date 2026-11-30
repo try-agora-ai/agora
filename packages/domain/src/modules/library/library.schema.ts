@@ -568,6 +568,17 @@ export const toolOperation = pgTable(
     inputSchema: jsonb("input_schema").$type<Record<string, unknown>>().notNull(),
     access: text("access").notNull(),
     readOnlyHint: boolean("read_only_hint").notNull(),
+    /**
+     * #1407: the sha256 of the description and the input schema as the server last gave them, which the daily refresh
+     * compares. Null for a row from before it: the refresh then computes it from the values kept.
+     */
+    fingerprint: text("fingerprint"),
+    /**
+     * #1407: the operation's revision: new when it is added and at each change of its description or schema. An "Always
+     * allow" holds for the revision its approval was asked under, and no other (ADR-0119). Null for a row from before
+     * it, or written by a worker that does not know it yet: its id is its revision then.
+     */
+    revisionId: uuid("revision_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     status: text("status").notNull(),
     removedAt: timestamp("removed_at", { withTimezone: true }),
@@ -589,6 +600,52 @@ export const toolOperation = pgTable(
     check("tool_operation_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
   ],
 );
+
+/**
+ * #1407 (ADR-0063, amended): what the daily refresh of a Tool's list changed in it: an operation the server started
+ * offering, one whose description or schema changed, or one it stopped offering, with how it was before and after.
+ * Insert only. No author: the server changed, and the Run Worker read it, not a person (`audit_entry` needs one).
+ */
+export const toolOperationChange = pgTable(
+  "tool_operation_change",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    toolId: uuid("tool_id").notNull(),
+    operationName: text("operation_name").notNull(),
+    change: text("change").notNull(),
+    /** The description, the input schema and the access before the change; null for an operation added. */
+    before: jsonb("before").$type<ToolOperationState>(),
+    /** The same after the change; null for an operation removed. */
+    after: jsonb("after").$type<ToolOperationState>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "tool_operation_change_tool_fk",
+      columns: [table.workspaceId, table.toolId],
+      foreignColumns: [tool.workspaceId, tool.id],
+    }),
+    // The Tool's page lists its changes, the most recent first.
+    index("tool_operation_change_workspace_id_tool_id_created_at_idx").on(
+      table.workspaceId,
+      table.toolId,
+      table.createdAt,
+    ),
+    check("tool_operation_change_change_check", sql`${table.change} in ('added', 'changed', 'removed')`),
+    check(
+      "tool_operation_change_states_check",
+      sql`(${table.before} is null) = (${table.change} = 'added') and (${table.after} is null) = (${table.change} = 'removed')`,
+    ),
+  ],
+);
+
+/** #1407: an operation as a change of the Tool's list records it. */
+export type ToolOperationState = {
+  description: string | null;
+  inputSchema: Record<string, unknown>;
+  access: "read" | "write" | "off";
+};
 
 /**
  * #753 (ADR-0082): a Collection an agent version knows. In the Library, which owns the Collections, as the Tools of a
@@ -661,6 +718,70 @@ export const agentVersionTool = pgTable(
       foreignColumns: [tool.workspaceId, tool.id],
     }),
     uniqueIndex("agent_version_tool_agent_version_id_tool_id_key").on(table.agentVersionId, table.toolId),
+  ],
+);
+
+/**
+ * #1405: an agent's request, from a run in a Room, for a Tool of the workspace its version was not given, with the
+ * reason the agent gave (Room content, read only in the Room). An Owner accepts it, which gives the agent a new version
+ * with the Tool, or declines it; the decision is kept, never deleted. One pending request per agent and Tool, in any
+ * Room: the unique index is what keeps a repeated request from making another card.
+ */
+export const toolRequest = pgTable(
+  "tool_request",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    roomId: uuid("room_id").notNull(),
+    agentId: uuid("agent_id").notNull(),
+    toolId: uuid("tool_id").notNull(),
+    /** Who asked for the run that asked. */
+    requestedBy: uuid("requested_by").notNull(),
+    reason: text("reason").notNull(),
+    /**
+     * The `seq` of its `tool_request.created` in the Room, which holds nothing else: the card finds the request by it.
+     * Written in the transaction of the event, right after it.
+     */
+    roomSeq: integer("room_seq"),
+    status: text("status").notNull(),
+    // Set from deps.clock, not by the database default: tests control it.
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    decidedBy: uuid("decided_by"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+  },
+  (table) => [
+    foreignKey({
+      name: "tool_request_room_fk",
+      columns: [table.workspaceId, table.roomId],
+      foreignColumns: [room.workspaceId, room.id],
+    }),
+    foreignKey({
+      name: "tool_request_agent_fk",
+      columns: [table.workspaceId, table.agentId],
+      foreignColumns: [agent.workspaceId, agent.id],
+    }),
+    foreignKey({
+      name: "tool_request_tool_fk",
+      columns: [table.workspaceId, table.toolId],
+      foreignColumns: [tool.workspaceId, tool.id],
+    }),
+    foreignKey({
+      name: "tool_request_requested_by_fk",
+      columns: [table.workspaceId, table.requestedBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    foreignKey({
+      name: "tool_request_decided_by_fk",
+      columns: [table.workspaceId, table.decidedBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    uniqueIndex("tool_request_pending_key")
+      .on(table.workspaceId, table.agentId, table.toolId)
+      .where(sql`${table.status} = 'pending'`),
+    index("tool_request_workspace_id_room_id_idx").on(table.workspaceId, table.roomId),
+    check("tool_request_status_check", sql`${table.status} in ('pending', 'accepted', 'declined')`),
+    check("tool_request_decided_at_check", sql`(${table.status} = 'pending') = (${table.decidedAt} is null)`),
+    check("tool_request_decided_by_check", sql`(${table.decidedAt} is null) = (${table.decidedBy} is null)`),
   ],
 );
 

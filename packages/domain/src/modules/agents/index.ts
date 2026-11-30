@@ -27,6 +27,7 @@ export { archiveAgent } from "./archive-agent.ts";
 export { createAgent } from "./create-agent.ts";
 export { editAgent } from "./edit-agent.ts";
 export { getAgent } from "./get-agent.ts";
+export { giveAgentTool } from "./give-agent-tool.ts";
 export { listAgents } from "./list-agents.ts";
 export { ensureMetis } from "./metis.ts";
 export { getModelSettings, saveModelSettings } from "./model-settings.ts";

@@ -175,6 +175,8 @@ it.each([
 // Every route of the API that may change state. A new one goes here in the pull request that creates it, and the test
 // below fails until it does: it is then refused from another origin like these.
 const WRITE_ROUTES = [
+  // #1405: an Owner decides on an agent's request for a Tool.
+  "POST /tool-requests/:toolRequestId/decision",
   // Launch pack (ADR-0119 to ADR-0126).
   "DELETE /approval-rules/:ruleId",
   "DELETE /push/subscriptions",

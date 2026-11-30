@@ -41,6 +41,7 @@ import { routineHookRoutes, routineRoutes } from "./routes/routines.routes.ts";
 import { runRoutes } from "./routes/runs.routes.ts";
 import { securityRoutes } from "./routes/security.routes.ts";
 import { skillRoutes } from "./routes/skills.routes.ts";
+import { toolRequestRoutes } from "./routes/tool-requests.routes.ts";
 import { toolRoutes } from "./routes/tools.routes.ts";
 import { usageRoutes } from "./routes/usage.routes.ts";
 import { workspaceRoomMemoryRoutes } from "./routes/workspace-room-memory.routes.ts";
@@ -124,6 +125,7 @@ export function createApp(deps: Deps, options: { fullErrorStack?: boolean; realt
       .route("/library", libraryRoutes(deps))
       .route("/runs", runRoutes(deps))
       .route("/approval-rules", approvalRuleRoutes(deps))
+      .route("/tool-requests", toolRequestRoutes(deps))
       .route("/models", modelRoutes(deps))
       .route("/usage", usageRoutes(deps))
       .route("/billing", billingRoutes(deps))

@@ -1,5 +1,5 @@
 {
-  "id": "d7ddeb5f-170f-4138-bd6f-d572bfbffe3d",
+  "id": "44b039d0-74ec-49d3-84b3-9daaea3f3cd5",
   "prevId": "488af4a1-b8ba-4809-977e-f5c8a3a3aeb0",
   "version": "7",
   "dialect": "postgresql",
@@ -62,13 +62,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "talk_audience": {
-          "name": "talk_audience",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'workspace'"
         }
       },
       "indexes": {
@@ -172,10 +165,6 @@
         "agent_origin_check": {
           "name": "agent_origin_check",
           "value": "\"agent\".\"origin\" in ('workspace', 'agora')"
-        },
-        "agent_talk_audience_check": {
-          "name": "agent_talk_audience_check",
-          "value": "\"agent\".\"talk_audience\" in ('workspace', 'chosen')"
         },
         "agent_status_check": {
           "name": "agent_status_check",
@@ -4028,192 +4017,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.agent_talker": {
-      "name": "agent_talker",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "agent_id": {
-          "name": "agent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "group_id": {
-          "name": "group_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "chosen_by": {
-          "name": "chosen_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "removed_at": {
-          "name": "removed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "agent_talker_agent_id_user_id_active_key": {
-          "name": "agent_talker_agent_id_user_id_active_key",
-          "columns": [
-            {
-              "expression": "agent_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"agent_talker\".\"status\" = 'active' and \"agent_talker\".\"user_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "agent_talker_agent_id_group_id_active_key": {
-          "name": "agent_talker_agent_id_group_id_active_key",
-          "columns": [
-            {
-              "expression": "agent_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "group_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"agent_talker\".\"status\" = 'active' and \"agent_talker\".\"group_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "agent_talker_agent_fk": {
-          "name": "agent_talker_agent_fk",
-          "tableFrom": "agent_talker",
-          "tableTo": "agent",
-          "columnsFrom": [
-            "workspace_id",
-            "agent_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "agent_talker_user_fk": {
-          "name": "agent_talker_user_fk",
-          "tableFrom": "agent_talker",
-          "tableTo": "workspace_member",
-          "columnsFrom": [
-            "workspace_id",
-            "user_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "user_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "agent_talker_group_fk": {
-          "name": "agent_talker_group_fk",
-          "tableFrom": "agent_talker",
-          "tableTo": "workspace_group",
-          "columnsFrom": [
-            "workspace_id",
-            "group_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "agent_talker_chosen_by_fk": {
-          "name": "agent_talker_chosen_by_fk",
-          "tableFrom": "agent_talker",
-          "tableTo": "workspace_member",
-          "columnsFrom": [
-            "workspace_id",
-            "chosen_by"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "user_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "agent_talker_subject_check": {
-          "name": "agent_talker_subject_check",
-          "value": "(\"agent_talker\".\"user_id\" is null) <> (\"agent_talker\".\"group_id\" is null)"
-        },
-        "agent_talker_status_check": {
-          "name": "agent_talker_status_check",
-          "value": "\"agent_talker\".\"status\" in ('active', 'removed')"
-        },
-        "agent_talker_removed_at_check": {
-          "name": "agent_talker_removed_at_check",
-          "value": "(\"agent_talker\".\"status\" = 'removed') = (\"agent_talker\".\"removed_at\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.agent_version_collection": {
       "name": "agent_version_collection",
       "schema": "",
@@ -7036,6 +6839,230 @@
       },
       "isRLSEnabled": false
     },
+    "public.tool_request": {
+      "name": "tool_request",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "room_id": {
+          "name": "room_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "agent_id": {
+          "name": "agent_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tool_id": {
+          "name": "tool_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "requested_by": {
+          "name": "requested_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "room_seq": {
+          "name": "room_seq",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "decided_by": {
+          "name": "decided_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "decided_at": {
+          "name": "decided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "tool_request_pending_key": {
+          "name": "tool_request_pending_key",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "agent_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "tool_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"tool_request\".\"status\" = 'pending'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "tool_request_workspace_id_room_id_idx": {
+          "name": "tool_request_workspace_id_room_id_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "room_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "tool_request_room_fk": {
+          "name": "tool_request_room_fk",
+          "tableFrom": "tool_request",
+          "tableTo": "room",
+          "columnsFrom": [
+            "workspace_id",
+            "room_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "tool_request_agent_fk": {
+          "name": "tool_request_agent_fk",
+          "tableFrom": "tool_request",
+          "tableTo": "agent",
+          "columnsFrom": [
+            "workspace_id",
+            "agent_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "tool_request_tool_fk": {
+          "name": "tool_request_tool_fk",
+          "tableFrom": "tool_request",
+          "tableTo": "tool",
+          "columnsFrom": [
+            "workspace_id",
+            "tool_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "tool_request_requested_by_fk": {
+          "name": "tool_request_requested_by_fk",
+          "tableFrom": "tool_request",
+          "tableTo": "workspace_member",
+          "columnsFrom": [
+            "workspace_id",
+            "requested_by"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "tool_request_decided_by_fk": {
+          "name": "tool_request_decided_by_fk",
+          "tableFrom": "tool_request",
+          "tableTo": "workspace_member",
+          "columnsFrom": [
+            "workspace_id",
+            "decided_by"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "tool_request_status_check": {
+          "name": "tool_request_status_check",
+          "value": "\"tool_request\".\"status\" in ('pending', 'accepted', 'declined')"
+        },
+        "tool_request_decided_at_check": {
+          "name": "tool_request_decided_at_check",
+          "value": "(\"tool_request\".\"status\" = 'pending') = (\"tool_request\".\"decided_at\" is null)"
+        },
+        "tool_request_decided_by_check": {
+          "name": "tool_request_decided_by_check",
+          "value": "(\"tool_request\".\"decided_at\" is null) = (\"tool_request\".\"decided_by\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.workspace_group": {
       "name": "workspace_group",
       "schema": "",
@@ -9491,12 +9518,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'natural'"
-        },
-        "agent_id": {
-          "name": "agent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -9564,21 +9585,6 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
-        },
-        "room_agent_id_fk": {
-          "name": "room_agent_id_fk",
-          "tableFrom": "room",
-          "tableTo": "agent",
-          "columnsFrom": [
-            "workspace_id",
-            "agent_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -9594,10 +9600,6 @@
       },
       "policies": {},
       "checkConstraints": {
-        "room_agent_id_check": {
-          "name": "room_agent_id_check",
-          "value": "\"room\".\"agent_id\" is null or \"room\".\"kind\" = 'personal'"
-        },
         "room_default_not_archived_check": {
           "name": "room_default_not_archived_check",
           "value": "not (\"room\".\"is_default\" and \"room\".\"archived_at\" is not null)"
@@ -9959,7 +9961,7 @@
         },
         "room_event_type_check": {
           "name": "room_event_type_check",
-          "value": "\"room_event\".\"type\" in ('message.posted', 'reaction.changed', 'member.added', 'member.removed', 'member.promoted', 'member.demoted', 'room.renamed', 'agent.added', 'agent.removed', 'run.state_changed', 'run.dismissed', 'collection.added', 'collection.removed', 'member.suspended', 'member.reinstated', 'approval.requested', 'approval.approved', 'approval.declined', 'approval.expired', 'action.finished', 'approval.cancelled', 'room.archived', 'room.restored', 'agent.suspended', 'agent.reinstated', 'creation.proposed', 'creation.completed', 'creation.declined', 'memory.confirmed', 'memory.admitted', 'memory.contested', 'memory.conflicted', 'memory.superseded', 'memory.retracted', 'memory.erased', 'run.messages_read', 'call.started', 'call.utterance', 'call.ended', 'call.transcription_paused', 'call.nothing_to_summarize', 'call.out_of_credits', 'call.agents_idle')"
+          "value": "\"room_event\".\"type\" in ('message.posted', 'reaction.changed', 'member.added', 'member.removed', 'member.promoted', 'member.demoted', 'room.renamed', 'agent.added', 'agent.removed', 'run.state_changed', 'run.dismissed', 'collection.added', 'collection.removed', 'member.suspended', 'member.reinstated', 'approval.requested', 'approval.approved', 'approval.declined', 'approval.expired', 'action.finished', 'approval.cancelled', 'room.archived', 'room.restored', 'agent.suspended', 'agent.reinstated', 'creation.proposed', 'creation.completed', 'creation.declined', 'memory.confirmed', 'memory.admitted', 'memory.contested', 'memory.conflicted', 'memory.superseded', 'memory.retracted', 'memory.erased', 'run.messages_read', 'call.started', 'call.utterance', 'call.ended', 'call.transcription_paused', 'call.nothing_to_summarize', 'call.out_of_credits', 'call.agents_idle', 'tool_request.created', 'tool_request.accepted', 'tool_request.declined')"
         },
         "room_event_author_type_check": {
           "name": "room_event_author_type_check",

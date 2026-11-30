@@ -41,7 +41,13 @@ export { runSpentSoFar } from "./run-spent.ts";
 export { readRunStart } from "./run-start.ts";
 export { takeRunSteering } from "./run-steering.ts";
 export { pendingCallsOf, recordLostRunCalls } from "./run-usage-events.ts";
-export { findRunsOfRequests, hasRequestedRun, type RunOutcome, type RunStatusValue } from "./runs.repo.ts";
+export {
+  findRunsOfRequests,
+  hasRequestedRun,
+  listAnsweredRuns,
+  type RunOutcome,
+  type RunStatusValue,
+} from "./runs.repo.ts";
 export { settleEndedRun } from "./settle-run-credits.ts";
 export { startRunWorking } from "./start-run-working.ts";
 export { stopRun } from "./stop-run.ts";

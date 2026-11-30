@@ -28,10 +28,12 @@ import {
   pauseFastSpenders,
   queuedMeetingGateway,
   RUN_FAILURES,
+  refreshToolOperations,
   relaunchQueuedRuns,
   reportStuckRuns,
   resendUnheardDecisions,
   sendCreditWarnings,
+  sweepOnboarding,
   syncRoutineSchedules,
   systemClock,
   takeStorageSnapshots,
@@ -41,6 +43,9 @@ import {
   exportLog,
   primeFailedRunCounts,
   recordCreditEntries,
+  recordLifecycleEmail,
+  recordOnboardingActivated,
+  recordOnboardingFirstValue,
   recordUsageEvent,
   shutdownTelemetry,
   traceFields,
@@ -56,6 +61,8 @@ import { createRunWorker, workflowsFor } from "./worker.ts";
 // #1383: the billing sweeps run this long after the start, then at their interval: a deploy or a restart does not put
 // them off by a whole interval, and the worker has taken its first tasks by then.
 const BILLING_FIRST_SWEEP_AFTER_MS = 30_000;
+// #1407: the daily refresh of the Tools' lists waits this long after the start, past the worker's first tasks.
+const TOOL_REFRESH_FIRST_AFTER_MS = 5 * 60_000;
 // How long the exit waits for the telemetry to send what is queued; an exporter that is down never holds it longer.
 const TELEMETRY_SHUTDOWN_MS = 3_000;
 
@@ -97,7 +104,8 @@ const deps = {
   redis,
   clock: systemClock,
   logger,
-  // #1351 (ADR-0160): the credit warnings, through Resend when its key is set; otherwise only logged.
+  // #1351 (ADR-0160), #1414 (ADR-0174): the credit warnings and the lifecycle emails, through Resend when its key is
+  // set; otherwise only logged.
   mailer: config.resend ? createResendMailer(config.resend) : createLogMailer(logger),
   // ADR-0151: the switch of credits, for the admission of a Routine's Run and the check before each call.
   billing: {
@@ -282,6 +290,29 @@ const stopCreditWarnings = every(
   () => sendCreditWarnings(deps, { movedWithinMs: 60 * 60_000 }),
 );
 
+// #1414 (ADR-0174): the lifecycle emails to the Owners of the workspaces created on the web, once per kind and Owner,
+// and the activation signals, once per workspace, within the minute. Without Resend's key the emails are only logged.
+const stopOnboardingSweep = every(
+  logger,
+  {
+    everyMs: 60_000,
+    firstAfterMs: BILLING_FIRST_SWEEP_AFTER_MS,
+    failure: "onboarding sweep failed",
+    ran: "onboarding sweep ran",
+  },
+  async () => {
+    // Each one counted as it is written: a later workspace that fails the sweep does not lose them.
+    const swept = await sweepOnboarding(deps, {
+      recorder: {
+        email: recordLifecycleEmail,
+        firstValue: recordOnboardingFirstValue,
+        activated: recordOnboardingActivated,
+      },
+    });
+    return { emails: swept.emails.length, firstValues: swept.firstValues.length, activated: swept.activated };
+  },
+);
+
 // #1370 (ADR-0165): a workspace that spent its share of the pool within the hour has its Routines paused, once, and
 // its Owners emailed, within the minute.
 const stopSpendVelocity = every(
@@ -306,6 +337,19 @@ const stopStorageSnapshots = every(
   },
 );
 
+// #1407 (ADR-0063, amended): each active Tool's list read again once a day, and a few minutes after each start (#1383),
+// so a worker restarted more often than daily still reads it; the line counts the Tools read and what changed.
+const stopToolRefresh = every(
+  logger,
+  {
+    everyMs: 24 * 60 * 60_000,
+    firstAfterMs: TOOL_REFRESH_FIRST_AFTER_MS,
+    failure: "tool operations refresh failed",
+    ran: "tool operations refresh ran",
+  },
+  () => refreshToolOperations(deps),
+);
+
 logger.info("run worker started", { namespace: config.temporal.namespace });
 try {
   // The SDK stops the worker on SIGTERM and SIGINT: run() resolves once activities in flight were handed back.
@@ -315,8 +359,10 @@ try {
   stopCreditSweep();
   stopTopUpSweep?.();
   stopCreditWarnings();
+  stopOnboardingSweep();
   stopSpendVelocity();
   stopStorageSnapshots();
+  stopToolRefresh();
   stopDigests();
   stopGatewaySweep();
   stopRoutineSync();
