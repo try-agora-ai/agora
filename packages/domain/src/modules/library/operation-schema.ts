@@ -257,24 +257,42 @@ function sameValue(schema: Record<string, unknown>, root: Record<string, unknown
   ];
 }
 
+/** Per input schema, the subschemas from which validating a value never comes back to itself, shared by its refs. */
+const clearedOf = new WeakMap<object, Set<object>>();
+
 /**
  * #1402: whether validating a value by `start` comes back to a schema on the way without moving into the value, so the
  * validator would check the same value by the same schema again and again: a cycle of references, direct or through
- * an applicator.
+ * an applicator. Walked with a stack of its own, so a long chain of references cannot overflow the call stack, and
+ * what one reference cleared is not walked again for the next.
  */
 function returnsToItself(start: unknown, root: Record<string, unknown>): boolean {
+  if (!isObject(start)) return false;
+  const cleared = clearedOf.get(root) ?? new Set<object>();
+  clearedOf.set(root, cleared);
   const onPath = new Set<object>();
-  const cleared = new Set<object>();
-  const visit = (node: unknown): boolean => {
-    if (!isObject(node) || cleared.has(node)) return false;
-    if (onPath.has(node)) return true;
+  const stack: Array<{ node: Record<string, unknown>; next: unknown[] }> = [];
+  const enter = (node: Record<string, unknown>) => {
     onPath.add(node);
-    const found = sameValue(node, root).some(visit);
-    onPath.delete(node);
-    if (!found) cleared.add(node);
-    return found;
+    stack.push({ node, next: sameValue(node, root) });
   };
-  return visit(start);
+  if (cleared.has(start)) return false;
+  enter(start);
+  while (stack.length > 0) {
+    const top = stack[stack.length - 1];
+    if (top === undefined) break;
+    const child = top.next.pop();
+    if (child === undefined && top.next.length === 0) {
+      stack.pop();
+      onPath.delete(top.node);
+      cleared.add(top.node);
+      continue;
+    }
+    if (!isObject(child) || cleared.has(child)) continue;
+    if (onPath.has(child)) return true;
+    enter(child);
+  }
+  return false;
 }
 
 /** Keywords whose value maps names to schemas, for a pointer. */

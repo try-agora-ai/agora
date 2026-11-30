@@ -302,6 +302,19 @@ describe("the input schema of an operation", () => {
       },
     },
     {
+      name: "a long chain of references without a cycle",
+      schema: {
+        type: "object",
+        properties: { t: { $ref: "#/$defs/D0" } },
+        $defs: Object.fromEntries(
+          Array.from({ length: 4500 }, (_, index) => [
+            `D${index}`,
+            index === 4499 ? { type: "string" } : { $ref: `#/$defs/D${index + 1}` },
+          ]),
+        ),
+      },
+    },
+    {
       name: "a reference to the whole schema",
       schema: { type: "object", properties: { parent: { $ref: "#" } } },
     },
