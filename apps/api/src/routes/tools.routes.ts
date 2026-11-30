@@ -88,6 +88,7 @@ const toToolDto = (tool: ToolView): ToolResponse => ({
     access: operation.access,
     readOnlyHint: operation.readOnlyHint,
     classifiedBy: operation.classifiedBy,
+    problem: operation.problem,
   })),
 });
 

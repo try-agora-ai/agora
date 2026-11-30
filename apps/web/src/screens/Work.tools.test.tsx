@@ -23,6 +23,7 @@ const operation = (
   inputSchema: { type: "object" },
   access,
   readOnlyHint,
+  problem: null,
 });
 
 const LINEAR = {
@@ -745,6 +746,21 @@ it("a Tool's Used by names the agents that have it, archived ones marked, and op
   expect(atlas).toHaveAttribute("href", `/library/agents/${ATLAS_ID}`);
   expect(fireEvent.click(atlas)).toBe(false);
   await waitFor(() => expect(window.location.pathname).toBe(`/library/agents/${ATLAS_ID}`));
+});
+
+// fails if: an operation whose schema no agent can be offered looks like the others, or the Owner is not told why
+// (#1402)
+it("an operation with a schema agents can't be offered says Not offered and why", async () => {
+  const broken = { ...operation("list_teams", "read", true), problem: "The input schema is not an object at the top." };
+  pageOf({ ...usersOf([]) }, { ...LINEAR, operations: [...LINEAR.operations, broken] });
+
+  const row = await screen.findByRole("listitem", { name: "list_teams" });
+  expect(within(row).getByText("Not offered")).toBeVisible();
+  expect(
+    within(row).getByText("Agents aren't offered it: the input schema is not an object at the top."),
+  ).toBeVisible();
+  const fine = screen.getByRole("listitem", { name: "list_issues" });
+  expect(within(fine).queryByText("Not offered")).toBeNull();
 });
 
 // fails if: a Tool no agent has shows an empty Used by, or a failed reading of it hides the page or cannot be retried

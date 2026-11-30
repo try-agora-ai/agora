@@ -127,7 +127,8 @@ export const ToolParam = z.strictObject({ toolId: ToolId });
 
 /**
  * An operation of a Tool: "Read" (`read`) or "Needs approval" (`write`), as the Owner classified it, and the server's
- * own word that it only reads (`readOnlyHint`), a suggestion the screen shows apart (P7).
+ * own word that it only reads (`readOnlyHint`), a suggestion the screen shows apart (P7). `problem` (#1402): why no
+ * agent is offered it, its input schema being one the run cannot offer; `null` when it can be.
  */
 const ToolOperationResponse = z.strictObject({
   name: z.string(),
@@ -141,6 +142,7 @@ const ToolOperationResponse = z.strictObject({
    * before it.
    */
   classifiedBy: z.enum(["annotation", "verb", "judge", "judge_pending", "owner"]).nullable().default(null),
+  problem: z.string().nullable(),
 });
 
 /** A Tool: "Connected by <person> on <date>" under the account named, its audience and its operations, never its token. */

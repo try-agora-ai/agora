@@ -59,6 +59,7 @@ import { createAgentRuntime } from "./agent-runtime.ts";
 import { ConfigError, loadConfig } from "./config.ts";
 import { createCreditSweep } from "./credit-sweep.ts";
 import { every } from "./every.ts";
+import { tracedToolServer } from "./traced-tool-server.ts";
 import { createRunWorker, workflowsFor } from "./worker.ts";
 
 // #1383: the billing sweeps run this long after the start, then at their interval: a deploy or a restart does not put
@@ -125,7 +126,7 @@ const deps = {
   // #1319: the files and attachments a workspace keeps, for the daily storage snapshot.
   librarySources: connectors,
   // #384: the Tools' MCP servers, and the vault where their tokens are read (ADR-0063, ADR-0064).
-  toolServer: createMcpToolServer({ allowedHosts: config.toolServerAllowedHosts }),
+  toolServer: tracedToolServer(createMcpToolServer({ allowedHosts: config.toolServerAllowedHosts })),
   toolTokens: createVaultToolTokens(config.credentials),
   // #302: the Output Checker in shadow, on the same provider and key as the agents' model; off without its model.
   ...(config.outputCheckerModel !== undefined && {

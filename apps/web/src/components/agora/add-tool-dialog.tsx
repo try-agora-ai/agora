@@ -645,6 +645,7 @@ function SetUpStep({
                 access={classes.get(operation.name) ?? operation.access}
                 classifiedBy={operation.classifiedBy}
                 readOnlyHint={operation.readOnlyHint}
+                problem={operation.problem}
                 disabled={submitting}
                 onChange={(access) => setClasses((current) => new Map(current).set(operation.name, access))}
               />

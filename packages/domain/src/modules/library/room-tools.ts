@@ -5,6 +5,7 @@ import type { Tx } from "../../platform/db/tx.ts";
 import { canOfferToolOperation, type ToolAccessLevel, toolRefusalInRoom } from "../policy/index.ts";
 import { findRoomAgentStatus } from "../rooms/index.ts";
 import { type AgentToolAccessRecord, listAgentToolAccess } from "./agent-tool-access.repo.ts";
+import { operationSchemaProblem } from "./operation-schema.ts";
 import { listCollectionsReachedBy } from "./room-collections.repo.ts";
 import {
   listOwnToolAccounts,
@@ -145,10 +146,13 @@ function toRoomTool(
         : { collectionId: audienceCollectionId, name: collectionNames.get(audienceCollectionId) ?? "" },
     level,
     levelGrantedBy: granted?.grantedBy ?? null,
-    // ADR-0119: an operation the Owner turned off is never offered to a run, nor callable by one. ADR-0168: nor a
-    // write at "Read only".
+    // ADR-0119: an operation the Owner turned off is never offered to a run, nor callable by one. #1402: nor one whose
+    // schema the run cannot offer, which the Tool's page shows with why. ADR-0168: nor a write at "Read only".
     operations: operations.flatMap(({ toolId, name, description, inputSchema, access }) =>
-      toolId === record.id && access !== "off" && canOfferToolOperation(level, access)
+      toolId === record.id &&
+      access !== "off" &&
+      canOfferToolOperation(level, access) &&
+      operationSchemaProblem(inputSchema) === null
         ? [{ name, description, inputSchema, access }]
         : [],
     ),

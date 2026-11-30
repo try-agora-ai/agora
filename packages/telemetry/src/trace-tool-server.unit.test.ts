@@ -69,3 +69,23 @@ it("a list read that throws leaves its span failed, with the error's type only",
   expect(span?.status.code).toBe(SpanStatusCode.ERROR);
   expect(JSON.stringify(span)).not.toContain(canary);
 });
+
+// fails if: the count of operations no run can be offered is missing from the span, or reaches it on a refusal (#1402)
+it("a list read counts on its span the operations its caller finds invalid, and only the count", async () => {
+  const invalid = (operations: readonly { name: string }[]) => operations.filter((each) => each.name === canary).length;
+
+  await traceToolServerList(
+    async () => ({ ok: true as const, value: [{ name: "list_issues" }, { name: canary }, { name: canary }] }),
+    invalid,
+  );
+  await traceToolServerList(async () => ({ ok: false as const, error: { code: "forbidden" } }), invalid);
+
+  const [read, refused] = memory.getFinishedSpans();
+  expect(read?.attributes).toEqual({
+    "agora.tool_server.outcome": "ok",
+    "agora.tool_server.operation_count": 3,
+    "agora.tool_server.invalid_operation_count": 2,
+  });
+  expect(refused?.attributes).toEqual({ "agora.tool_server.outcome": "forbidden" });
+  expect(JSON.stringify(memory.getFinishedSpans())).not.toContain(canary);
+});

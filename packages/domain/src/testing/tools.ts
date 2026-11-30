@@ -110,7 +110,7 @@ export async function askApproval(
   deps: TestDeps,
   owner: AuthContext,
   input: { roomId: string; agentId: string; triggerSeq: number; toolId: string; args: Record<string, unknown> },
-): Promise<{ runId: string; approvalId: string }> {
+): Promise<{ runId: string; approvalId: string; permissionsVersion: number }> {
   const [run] = await queueRuns(deps, owner, {
     roomId: input.roomId,
     triggerSeq: input.triggerSeq,
@@ -129,7 +129,11 @@ export async function askApproval(
     ttlMs: 60_000,
   });
   if (!requested.ok || requested.value.kind !== "requested") throw new Error("the approval was not requested");
-  return { runId: run.runId, approvalId: requested.value.approvalId };
+  return {
+    runId: run.runId,
+    approvalId: requested.value.approvalId,
+    permissionsVersion: begun.value.permissionsVersion,
+  };
 }
 
 /** #405: the Tool's server refuses the token it holds during a run, as the run's call records it, at `deps.clock`. */

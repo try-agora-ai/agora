@@ -943,7 +943,7 @@ export function createApprovalActivities(deps: ActivityDeps, settings: RunSettin
         clearInterval(beat);
       }
       if (!executed.ok) throw ApplicationFailure.nonRetryable("The run's action could not run", executed.error.code);
-      recordActionEnd(executed.value.status);
+      recordActionEnd(executed.value.status, executed.value.outcome);
       // ADR-0168: each execution by what let it run (a person, a rule, the agent's level) and how it ended.
       recordToolWrite(await approvalPathOf(deps, authOf(request), input.approvalId), executed.value.status);
       return executed.value;

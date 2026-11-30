@@ -388,6 +388,7 @@ export function ToolPage({
                   access={operation.access}
                   classifiedBy={operation.classifiedBy}
                   readOnlyHint={operation.readOnlyHint}
+                  problem={operation.problem}
                   isNew={added.has(operation.name)}
                   unclear={isUnclear(operation)}
                   disabled={changing}

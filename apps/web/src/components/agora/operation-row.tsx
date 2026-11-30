@@ -1,4 +1,4 @@
-import { CircleHelp, Info } from "lucide-react";
+import { CircleAlert, CircleHelp, Info } from "lucide-react";
 import { cn } from "@/lib/utils.ts";
 import { Badge } from "./badge.tsx";
 
@@ -31,6 +31,8 @@ type Props = {
   readOnlyHint: boolean;
   /** Came with the last "Update list". */
   isNew?: boolean;
+  /** #1402: why no agent is offered it, its input schema being one the run cannot offer. */
+  problem?: string | null;
   onChange: (access: Access) => void;
   disabled?: boolean;
 };
@@ -72,6 +74,7 @@ export function OperationRow({
   readOnlyHint,
   isNew = false,
   unclear = false,
+  problem = null,
   onChange,
   disabled,
 }: Props) {
@@ -86,6 +89,11 @@ export function OperationRow({
               Unclear
             </Badge>
           )}
+          {problem !== null && (
+            <Badge variant="outline" icon={CircleAlert}>
+              Not offered
+            </Badge>
+          )}
           {readOnlyHint && (
             <Badge variant="outline" icon={Info}>
               Server: read-only
@@ -95,6 +103,11 @@ export function OperationRow({
         {description !== null && <p className="text-13 leading-5 text-muted-foreground">{description}</p>}
         {classifiedBy !== null && (
           <p className="text-xs leading-normal text-muted-foreground">{SOURCE_TEXT[classifiedBy]}</p>
+        )}
+        {problem !== null && (
+          <p className="text-13 leading-5 text-destructive">
+            {`Agents aren't offered it: ${problem.charAt(0).toLowerCase()}${problem.slice(1)}`}
+          </p>
         )}
       </div>
       <div role="radiogroup" aria-label={`Access of ${name}`} className="flex shrink-0 gap-1 rounded-lg bg-muted p-1">

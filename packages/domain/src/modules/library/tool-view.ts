@@ -4,6 +4,7 @@ import type { Tx } from "../../platform/db/tx.ts";
 import type { ToolServerError } from "../../ports/tool-server.ts";
 import { findPeopleNamesEverInWorkspace } from "../identity/index.ts";
 import { findCollectionNames } from "./library.repo.ts";
+import { operationSchemaProblem } from "./operation-schema.ts";
 import {
   type ClassifiedBy,
   countToolAccounts,
@@ -24,6 +25,8 @@ type ToolOperationView = {
   readOnlyHint: boolean;
   /** ADR-0168: where `access` came from. */
   classifiedBy: ClassifiedBy;
+  /** #1402: why no run is offered it, its schema being one the run cannot offer; `null` when it can be. */
+  problem: string | null;
 };
 
 /**
@@ -90,7 +93,7 @@ export async function toolViews(db: Db | Tx, auth: AuthContext, records: ToolRec
     connectedAccounts: accounts.get(record.id) ?? 0,
     operations: operations
       .filter((operation) => operation.toolId === record.id)
-      .map(({ toolId: _, ...operation }) => operation),
+      .map(({ toolId: _, ...operation }) => ({ ...operation, problem: operationSchemaProblem(operation.inputSchema) })),
   }));
 }
 
@@ -102,8 +105,12 @@ export function toolServerRefusal(error: ToolServerError): ToolServerRefusal {
     case "server_refused":
       return { code: "tool_server_refused" };
     case "server_unavailable":
+    case "rate_limited":
+    case "operation_missing":
       return { code: "tool_server_unavailable" };
+    // #1402: a token that cannot even list the operations is no token for the Tool, whether 401 or 403.
     case "token_refused":
+    case "forbidden":
       return { code: "tool_token_refused" };
   }
 }
