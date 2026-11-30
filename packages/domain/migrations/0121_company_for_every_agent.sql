@@ -1,25 +1,52 @@
-ALTER TABLE "agent_version" DROP CONSTRAINT "agent_version_system_change_check";--> statement-breakpoint
-ALTER TABLE "agent_version" ADD CONSTRAINT "agent_version_system_change_check" CHECK ("agent_version"."system_change" in ('model_retired', 'company_collection'));--> statement-breakpoint
--- #1409 (ADR-0170): every workspace has its Company, and every agent reads it, in a version Agora saves itself.
+-- #1409 (ADR-0170): every workspace has its Company, and every agent reads it, in a version of its own.
 --
--- 1. A workspace without an active Company gets one, open, by its earliest active Owner, as sign-up writes it (#909).
---    One that already has an active Collection called "Company" (#946: a restricted one, never marked) gets none: the
---    name is taken, and a Collection is never made the Company by its name. A NOTICE counts those workspaces.
--- 2. Every active agent of a workspace whose current version lacks the Company gets a new version
---    (`system_change = 'company_collection'`): the same as the one it follows, plus the Company. Nothing written before
---    changes: old versions, their Tools, Skills and Collections and the Runs that used them stay as they were. Metis
---    (`origin = 'agora'`) reads with the permissions of whoever asks (ADR-0083), and an archived agent comes back with
---    what it had: neither changes.
--- 3. In each Room where such an agent is active, the Company comes in with it, as an edit of its knowledge brings it
+-- 1. A workspace without an active Company whose name "Company" is taken by another active Collection (#946: a
+--    restricted one, never marked) keeps that Collection, its items, grants and Rooms, renamed "Company (restricted)":
+--    nothing becomes the Company by its name. A NOTICE counts them.
+-- 2. A workspace without an active Company gets one, open, by its earliest active Owner, as sign-up writes it (#909). A
+--    NOTICE counts the workspaces still without one (the rename's name taken too).
+-- 3. Every active agent of a workspace whose current version lacks the Company gets a new version: the same as the one
+--    it follows, plus the Company. Nothing written before changes: old versions, their Tools, Skills and Collections
+--    and the Runs that used them stay as they were. Metis (`origin = 'agora'`) reads with the permissions of whoever
+--    asks (ADR-0083), and an archived agent comes back with what it had: neither changes. The version keeps
+--    `system_change` null and the author of the one it follows, as 0099 kept the author: the API still serving during
+--    the pre-deploy accepts only the values it knows, and refuses a version with a new one.
+-- 4. In each Room where such an agent is active, the Company comes in with it, as an edit of its knowledge brings it
 --    (`bringKnowledge`): its `room_collection` row, by the author of the version, and one more permissions version
 --    where the Company is new to the Room. The Company is open, so every member reads it and no agent is suspended.
 --    No event is written: only `appendEvent` writes the Room's log; the Room lists the Company from its rows.
 --
+-- No table is altered: the locks are rows, the agents' first and in id order, as an edit takes them.
 -- Idempotent: a second run finds every workspace with its Company and every current version with it.
 DO $$
 DECLARE
   counted record;
 BEGIN
+  -- An edit locks the agent's row (`lockAgentRecord`, FOR NO KEY UPDATE) before it numbers its version and before it
+  -- holds its Collections' rows: taking the agents' rows first, in a fixed order, and only then touching a Collection,
+  -- the order is an edit's, and the numbers below are read after any edit under way has committed.
+  PERFORM 1
+  FROM "agent" a
+  WHERE a."status" = 'active' AND a."origin" = 'workspace'
+  ORDER BY a."id"
+  FOR NO KEY UPDATE OF a;
+
+  WITH renamed AS (
+    UPDATE "collection" c
+    SET "name" = 'Company (restricted)'
+    WHERE c."status" = 'active' AND NOT c."is_company" AND lower(c."name") = 'company'
+      AND NOT EXISTS (
+        SELECT 1 FROM "collection" k WHERE k."workspace_id" = c."workspace_id" AND k."is_company" AND k."status" = 'active'
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM "collection" k
+        WHERE k."workspace_id" = c."workspace_id" AND k."status" = 'active' AND lower(k."name") = 'company (restricted)'
+      )
+    RETURNING c."id"
+  )
+  SELECT count(*) AS "collections" INTO counted FROM renamed;
+  RAISE NOTICE 'Collections called Company renamed: %', counted."collections";
+
   INSERT INTO "collection" (
     "id", "workspace_id", "name", "description", "audience", "is_company", "created_by", "created_at", "status"
   )
@@ -49,14 +76,6 @@ BEGIN
     RAISE NOTICE 'workspaces without a Company: %', counted."workspaces";
   END LOOP;
 
-  -- An edit locks the agent's row (`lockAgentRecord`, FOR NO KEY UPDATE) before it numbers its version: taking the same
-  -- locks first, in a fixed order, the numbers below are read after any edit under way has committed.
-  PERFORM 1
-  FROM "agent" a
-  WHERE a."status" = 'active' AND a."origin" = 'workspace'
-  ORDER BY a."id"
-  FOR NO KEY UPDATE OF a;
-
   CREATE TEMPORARY TABLE "company_move" ON COMMIT DROP AS
   SELECT
     a."workspace_id",
@@ -80,11 +99,11 @@ BEGIN
 
   INSERT INTO "agent_version" (
     "id", "workspace_id", "agent_id", "number", "name", "description", "instructions", "model", "model_access",
-    "reasoning_level", "created_by", "system_change", "created_at"
+    "reasoning_level", "created_by", "created_at"
   )
   SELECT
     m."to_version_id", v."workspace_id", v."agent_id", m."number", v."name", v."description", v."instructions",
-    v."model", v."model_access", v."reasoning_level", v."created_by", 'company_collection', now()
+    v."model", v."model_access", v."reasoning_level", v."created_by", now()
   FROM "company_move" m
   JOIN "agent_version" v ON v."id" = m."from_version_id";
 

@@ -24,15 +24,12 @@ const asReasoningLevel = (level: string): ReasoningLevel => {
   throw new Error(`agent_version.reasoning_level has an unknown value: ${level}`);
 };
 
-/**
- * #1309: why Agora saved a version itself: `model_retired` moved the agent off a model no longer offered; #1409
- * (ADR-0170): `company_collection` gave it the workspace's Company.
- */
-export type SystemChange = "model_retired" | "company_collection";
+/** #1309: why Agora saved a version itself: `model_retired` moved the agent off a model no longer offered. */
+export type SystemChange = "model_retired";
 
 const asSystemChange = (change: string | null): SystemChange | null => {
-  // The check constraint on agent_version.system_change allows only these.
-  if (change === null || change === "model_retired" || change === "company_collection") return change;
+  // The check constraint on agent_version.system_change allows only this one.
+  if (change === null || change === "model_retired") return change;
   throw new Error(`agent_version.system_change has an unknown value: ${change}`);
 };
 

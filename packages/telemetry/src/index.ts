@@ -24,6 +24,11 @@ export {
 } from "./library-metrics.ts";
 export { recordMemberAccessChanges } from "./member-access-metrics.ts";
 export { recordNotionCall, recordNotionCycleLag } from "./notion-metrics.ts";
+export {
+  recordLifecycleEmail,
+  recordOnboardingActivated,
+  recordOnboardingFirstValue,
+} from "./onboarding-metrics.ts";
 export { recordOriginRefusal } from "./origin-metrics.ts";
 export { recordPaymentWebhook } from "./payment-metrics.ts";
 export { recordPlanTransition } from "./plan-metrics.ts";
@@ -51,6 +56,7 @@ export {
   workflowSpans,
 } from "./telemetry.ts";
 export { recordReplyCitations } from "./tool-metrics.ts";
+export { recordToolRequestDecision } from "./tool-request-metrics.ts";
 export { recordUpsertEnd, recordUpsertLaunchRecovery } from "./upsert-metrics.ts";
 export { recordUsageEvent } from "./usage-metrics.ts";
 export { recordWorkSearch } from "./work-search-metrics.ts";

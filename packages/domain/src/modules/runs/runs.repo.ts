@@ -9,13 +9,14 @@ import {
   isNotNull,
   isNull,
   lt,
+  lte,
   notExists,
   notInArray,
   or,
   sql,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import type { AuthContext } from "../../platform/auth-context.ts";
+import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
@@ -772,6 +773,53 @@ export async function sumRunCost(db: Db, auth: AuthContext, window: { from: Date
     .from(run)
     .where(and(inWorkspace(run.workspaceId, auth), gte(run.createdAt, window.from), lt(run.createdAt, window.to)));
   return rows.reduce((total, row) => total + row.cost, 0);
+}
+
+/** #1414 (ADR-0174): a Run answered with a post in its Room, and the message that asked for it. */
+type AnsweredRunRow = {
+  id: string;
+  roomId: string;
+  triggerSeq: number;
+  requestedBy: string;
+  createdAt: Date;
+  finishedAt: Date;
+};
+
+/**
+ * #1414 (ADR-0174): a page of the workspace's Runs asked up to `asOf` that ended with a post (`done`, `posted`), not
+ * counting a retry of another Run (`retry_of`), oldest first, after the Run `after` and at most `limit`: the facts of the
+ * first value and of "activated". Who wrote the trigger is the Room's to say, so the caller pages on until it has them.
+ */
+export async function listAnsweredRuns(
+  db: Db | Tx,
+  scope: WorkspaceScope,
+  input: { asOf: Date; limit: number; after?: { createdAt: Date; id: string } | undefined },
+): Promise<AnsweredRunRow[]> {
+  const after = input.after;
+  const rows = await db
+    .select({
+      id: run.id,
+      roomId: run.roomId,
+      triggerSeq: run.triggerSeq,
+      requestedBy: run.requestedBy,
+      createdAt: run.createdAt,
+      finishedAt: run.finishedAt,
+    })
+    .from(run)
+    .where(
+      and(
+        inWorkspace(run.workspaceId, scope),
+        eq(run.status, "done"),
+        eq(run.outcome, "posted"),
+        isNull(run.retryOf),
+        lte(run.createdAt, input.asOf),
+        after && or(gt(run.createdAt, after.createdAt), and(eq(run.createdAt, after.createdAt), gt(run.id, after.id))),
+      ),
+    )
+    .orderBy(asc(run.createdAt), asc(run.id))
+    .limit(input.limit);
+  // `run_finished_at_check`: a run that is done has its end.
+  return rows.map((row) => ({ ...row, finishedAt: row.finishedAt ?? row.createdAt }));
 }
 
 /** Launch pack: whether the person asked an agent something, in a Room or a conversation, for "Ask an agent". */

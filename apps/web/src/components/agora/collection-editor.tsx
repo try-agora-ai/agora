@@ -1,4 +1,4 @@
-import type { CollectionResponse, DataSourceListResponse, GroupListResponse } from "@agora/contracts";
+import type { CollectionResponse, DataSourceListResponse, GroupListResponse, MembersResponse } from "@agora/contracts";
 import { ChevronLeft, ListChecks, Plug } from "lucide-react";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +16,7 @@ import {
   fetchCollection,
   fetchDataSources,
   fetchGroups,
+  fetchMembers,
   renameCollection,
   setCollectionItems,
 } from "@/lib/api.ts";
@@ -96,6 +97,9 @@ function CollectionEditorForm({
   /** #1409: the workspace's groups, to restrict a new Collection to; `null` when not offered or not read. */
   const [groups, setGroups] = useState<GroupListResponse["groups"] | null>(null);
   const [groupIds, setGroupIds] = useState<string[]>([]);
+  /** The people who can be given it, Owners left out since they always read it; `null` when not read. */
+  const [people, setPeople] = useState<MembersResponse["members"] | null>(null);
+  const [userIds, setUserIds] = useState<string[]>([]);
   /** Whether the creator's groups were already suggested, once, so unticking them stays. */
   const [suggested, setSuggested] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -175,6 +179,9 @@ function CollectionEditorForm({
     void fetchGroups(client, controller.signal).then((result) => {
       if (result.ok) setGroups(result.value.groups);
     });
+    void fetchMembers(client, controller.signal).then((result) => {
+      if (result.ok) setPeople(result.value.members.filter((person) => person.role !== "owner"));
+    });
     return () => controller.abort();
   }, [client, collectionId, creatorId]);
 
@@ -231,8 +238,14 @@ function CollectionEditorForm({
     items: ReturnType<typeof collectionItems>;
   }) {
     if (original === null) {
-      const chosen = body.audience === "restricted" && groups !== null ? groupIds : [];
-      const created = await createCollection(client, chosen.length > 0 ? { ...body, groupIds: chosen } : body);
+      const restricted = body.audience === "restricted";
+      const chosenGroups = restricted && groups !== null ? groupIds : [];
+      const chosenPeople = restricted && people !== null ? userIds : [];
+      const created = await createCollection(client, {
+        ...body,
+        ...(chosenGroups.length > 0 && { groupIds: chosenGroups }),
+        ...(chosenPeople.length > 0 && { userIds: chosenPeople }),
+      });
       if (created.ok) {
         onSaved(created.value.id);
         return null;
@@ -390,9 +403,30 @@ function CollectionEditorForm({
                   </label>
                 );
               })}
-              <p className="text-sm text-muted-foreground">
-                Everyone in the groups chosen reads it. You can give access to more people after creating it.
-              </p>
+              <p className="text-sm text-muted-foreground">Everyone in the groups chosen reads it.</p>
+            </fieldset>
+          )}
+          {!editing && audience === "restricted" && people !== null && people.length > 0 && (
+            <fieldset className="flex max-w-120 flex-col gap-2">
+              <legend className="mb-2 text-sm leading-normal font-medium">People who can read</legend>
+              {people.map((person) => (
+                <label key={person.userId} className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-primary"
+                    checked={userIds.includes(person.userId)}
+                    disabled={saving}
+                    onChange={(event) => {
+                      const checked = event.target.checked;
+                      setUserIds((now) =>
+                        checked ? [...now, person.userId] : now.filter((userId) => userId !== person.userId),
+                      );
+                    }}
+                  />
+                  {person.name}
+                </label>
+              ))}
+              <p className="text-sm text-muted-foreground">Owners always read it. You can add more people later.</p>
             </fieldset>
           )}
           {original?.canManageContent === false ? (

@@ -35,6 +35,7 @@ import { Notice } from "./notice.tsx";
 import { isUnclear, OperationRow } from "./operation-row.tsx";
 import { ProviderMark } from "./provider-mark.tsx";
 import { ReplaceTokenDialog } from "./replace-token-dialog.tsx";
+import { ToolChanges, useToolChanges } from "./tool-changes.tsx";
 import { ToolUsedBy, useToolUsers } from "./tool-used-by.tsx";
 
 type Props = {
@@ -109,6 +110,9 @@ export function ToolPage({
   });
 
   const users = useToolUsers(client, toolId, failureText, onSignedOut);
+  // #1407: the Changes are read the first time their tab is opened.
+  const [changesOpened, setChangesOpened] = useState(false);
+  const changes = useToolChanges(client, toolId, changesOpened, failureText, onSignedOut);
   const reading = useReadRetry(
     useCallback((signal: AbortSignal) => fetchTool(client, toolId, signal), [client, toolId]),
     (read) => {
@@ -270,13 +274,22 @@ export function ToolPage({
         </Notice>
       )}
       {listChange !== null && <Notice variant="info">{listChange.text}</Notice>}
-      <Tabs defaultValue="info" className="flex shrink-0 flex-col gap-5 sm:min-h-0 sm:flex-1">
+      <Tabs
+        defaultValue="info"
+        onValueChange={(value) => {
+          if (value === "changes") setChangesOpened(true);
+        }}
+        className="flex shrink-0 flex-col gap-5 sm:min-h-0 sm:flex-1"
+      >
         <TabsList aria-label="Tool details" className="h-10">
           <TabsTrigger value="info" className="px-3 text-muted-foreground">
             Info
           </TabsTrigger>
           <TabsTrigger value="used-by" className="px-3 text-muted-foreground">
             {users.agents === null ? "Used by" : `Used by · ${users.agents.length}`}
+          </TabsTrigger>
+          <TabsTrigger value="changes" className="px-3 text-muted-foreground">
+            Changes
           </TabsTrigger>
         </TabsList>
         <TabsContent value="info" className="flex shrink-0 flex-col gap-5 sm:min-h-0 sm:flex-1">
@@ -339,7 +352,7 @@ export function ToolPage({
                   {`Operations · ${tool.operations.length}`}
                 </h2>
                 <p className="text-13 leading-5 text-muted-foreground">
-                  {`Each one marked Needs approval waits for someone in the Room to approve the call, and one turned Off is never offered to agents. What ${tool.name} starts to offer reaches agents only after ${signedIn ? "Reconnect" : "Update list"}, and as Needs approval.`}
+                  {`Each one marked Needs approval waits for someone in the Room to approve the call, and one turned Off is never offered to agents. What ${tool.name} starts to offer reaches agents as Needs approval: Agora reads the list once a day, or at once with ${signedIn ? "Reconnect" : "Update list"}, and shows what changed in Changes.`}
                 </p>
               </div>
               <span className="shrink-0 self-center text-xs leading-normal text-muted-foreground">
@@ -382,6 +395,9 @@ export function ToolPage({
         </TabsContent>
         <TabsContent value="used-by">
           <ToolUsedBy users={users} onOpenAgent={onOpenAgent} />
+        </TabsContent>
+        <TabsContent value="changes">
+          <ToolChanges reading={changes} />
         </TabsContent>
       </Tabs>
       {dialog !== null && (
