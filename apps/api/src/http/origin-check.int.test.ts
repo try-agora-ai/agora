@@ -480,7 +480,7 @@ it.each(["google", "microsoft"] as const)(
     // Past the origin check either way. #1413 (ADR-0173): open sign-up asks for a confirmed address, and a personal
     // Microsoft account's ID token carries no `email_verified`, so its creation is refused by sign-up, not by origin.
     expect(created.status).toBe(provider === "google" ? 201 : 403);
-    if (provider === "microsoft") expect((await created.json()).code).toBe("email_unverified");
+    if (provider === "microsoft") expect(await created.json()).toMatchObject({ code: "email_unverified" });
   },
 );
 
