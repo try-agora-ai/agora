@@ -76,11 +76,17 @@
       "why": "Who enters a Room or a workspace is decided in policy, and a wrong answer shows only with two people in a browser",
       "paths": [
         "^apps/web/src/components/agora/(room-settings|member|members-|invite-|people-|account-)",
-        "^apps/web/src/screens/(Members|AcceptInvite|CreateWorkspace)",
+        "^apps/web/src/screens/(Members|AcceptInvite|CreateWorkspace|JoinWorkspace|InviteOnly)",
         "^apps/api/src/routes/(members|invites|room-members|workspaces|me)",
-        "^packages/domain/src/modules/(policy|identity)/"
+        "^packages/domain/src/modules/(policy|identity|onboarding)/",
+        "^apps/api/src/signup-demo-data"
       ],
-      "specs": ["room-colaboracao-acesso.spec.ts", "permissoes-e-gate.spec.ts", "suspension-announce.spec.ts"]
+      "specs": [
+        "room-colaboracao-acesso.spec.ts",
+        "permissoes-e-gate.spec.ts",
+        "suspension-announce.spec.ts",
+        "sign-up.spec.ts"
+      ]
     },
     {
       "area": "runs",

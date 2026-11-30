@@ -90,7 +90,11 @@ it("POST /me/waitlist keeps the request once, and refuses a person who has a wor
   expect(await expectJson(await send(app, session, "POST", "/me/waitlist"), 200, WaitlistResponse)).toEqual({
     alreadyWaiting: true,
   });
-  expect((await meOf(app, session)).signUp).toEqual({ status: "signup_invite_required", waitlisted: true, invitedTo: [] });
+  expect((await meOf(app, session)).signUp).toEqual({
+    status: "signup_invite_required",
+    waitlisted: true,
+    invitedTo: [],
+  });
 
   await issueSignupInvite(deps, { email: grace.email, days: 7 });
   const owner = await signIn(deps, "google", grace);
