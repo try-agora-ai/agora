@@ -32,11 +32,16 @@ export const CreateCollectionBody = z
     description: z.string().trim().max(2000).optional(),
     /** #1409: groups that read it from its creation, in the same step; only for a restricted one (the default). */
     groupIds: z.array(GroupId).max(100).optional(),
+    /** #1409: people of the workspace who read it from its creation, likewise. */
+    userIds: z.array(UserId).max(100).optional(),
   })
-  .refine((body) => body.audience !== "open" || body.groupIds === undefined || body.groupIds.length === 0, {
-    error: "An open Collection is read by everyone; choose groups only for a restricted one.",
-    path: ["groupIds"],
-  });
+  .refine(
+    (body) => body.audience !== "open" || ((body.groupIds ?? []).length === 0 && (body.userIds ?? []).length === 0),
+    {
+      error: "An open Collection is read by everyone; choose groups or people only for a restricted one.",
+      path: ["groupIds"],
+    },
+  );
 
 /** Body of `PATCH /collections/:collectionId`. */
 export const RenameCollectionBody = z.strictObject({

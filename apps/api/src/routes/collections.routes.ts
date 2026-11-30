@@ -215,6 +215,7 @@ export const collectionRoutes = (deps: Deps) =>
         description: body.description,
         audience: body.audience,
         groupIds: body.groupIds?.map((groupId) => groupIdOf({ groupId })),
+        userIds: body.userIds?.map((userId) => userIdOf({ userId })),
         items: itemsOf(body),
       });
       if (!result.ok) {

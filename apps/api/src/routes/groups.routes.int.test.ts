@@ -308,7 +308,7 @@ it("a Manager creates a group, puts a person in it, previews and removes it", as
 
 // fails if: POST /collections drops the groups chosen, lets a member outside them read it, or takes another
 // workspace's group (#1409)
-it("a Collection created for a group is read by its people, not found by others, and refuses a foreign group", async () => {
+it("a Collection created for a group or a person is read by them, not found by others, and refuses foreign ones", async () => {
   const deps = makeTestDeps();
   const app = createApp(deps);
   const { owner, member, group } = await scenario(app, deps);
@@ -353,6 +353,22 @@ it("a Collection created for a group is read by its people, not found by others,
     groupIds: [theirs.id],
   });
   expect(await problemOf(foreign, 404)).toBe("group_not_found");
+  const person = await expectJson(
+    await send(app, owner.session, "POST", "/collections", {
+      name: "Outsider notes",
+      items: [],
+      userIds: [outsider.userId],
+    }),
+    201,
+    CollectionResponse,
+  );
+  expect((await app.request(`/collections/${person.id}`, { headers: outsider.session })).status).toBe(200);
+  const stranger = await send(app, owner.session, "POST", "/collections", {
+    name: "Ops notes",
+    items: [],
+    userIds: [globex.userId],
+  });
+  expect(await problemOf(stranger, 404)).toBe("not_found");
   const open = await send(app, owner.session, "POST", "/collections", {
     name: "Ops notes",
     items: [],
