@@ -108,3 +108,23 @@ export async function replaceTalkers(
     })),
   );
 }
+
+/**
+ * ADR-0169: holds `FOR SHARE`, by id, the active groups chosen for the agent, which every change of who is in a group
+ * takes `FOR UPDATE` right after the workspace's row (ADR-0105): a person leaving a chosen group waits for, or is seen
+ * by, a write that decides on the audience.
+ */
+export async function holdTalkerGroups(tx: Tx, auth: AuthContext, agentId: string): Promise<void> {
+  const chosen = await tx
+    .select({ groupId: agentTalker.groupId })
+    .from(agentTalker)
+    .where(and(activeTalker(auth), eq(agentTalker.agentId, agentId), isNotNull(agentTalker.groupId)));
+  const ids = chosen.flatMap((row) => (row.groupId === null ? [] : [row.groupId])).sort();
+  if (ids.length === 0) return;
+  await tx
+    .select({ id: workspaceGroup.id })
+    .from(workspaceGroup)
+    .where(and(inWorkspace(workspaceGroup.workspaceId, auth), inArray(workspaceGroup.id, ids)))
+    .orderBy(workspaceGroup.id)
+    .for("share");
+}

@@ -382,3 +382,53 @@ it("leaving the audience ends a replay at the next page, and closes the reaction
     error: { code: "conversation_not_found" },
   });
 });
+
+/** A person's leaving a group written by a test connection that holds the group, committed when `during` returns. */
+async function leavingGroupDuring<T>(deps: Deps, groupId: string, userId: string, during: () => Promise<T>) {
+  const leaving = await deps.db.$client.connect();
+  try {
+    await leaving.query("begin");
+    await leaving.query("select id from workspace_group where id = $1 for update", [groupId]);
+    await leaving.query(
+      "update workspace_group_member set status = 'removed', removed_at = now() where group_id = $1 and user_id = $2 and status = 'active'",
+      [groupId, userId],
+    );
+    const raced = await during();
+    await leaving.query("commit");
+    return raced;
+  } finally {
+    leaving.release();
+  }
+}
+
+async function audienceOfGroupWith(deps: Deps, owner: AuthContext, agentId: string, person: AuthContext) {
+  const group = await createGroup(deps, owner, { name: "Sales" });
+  if (!group.ok) throw new Error(group.error.code);
+  await setTalkAudience(deps, owner, { agentId, kind: "chosen", userIds: [], groupIds: [group.value.id] });
+  await addGroupMember(deps, owner, { groupId: group.value.id, userId: person.userId });
+  return group.value.id;
+}
+
+// fails if: leaving a chosen group while the reply's post waits for its locks still lets the reply in, or while a
+// message waits lets the message in (review of 2026-11-30, the group's row is held with the audience)
+it("leaving the chosen group while the post or the message waits keeps both out", async () => {
+  const { deps, owner, cy, agentId } = await workspaceWithAgent();
+  const groupId = await audienceOfGroupWith(deps, owner, agentId, cy);
+  const roomId = await conversationWith(deps, cy, agentId);
+  await say(deps, cy, roomId);
+  const runId = deps.runLauncher.launched[0]?.runId ?? "";
+  await changeRunState(deps, cy, { runId, status: "working" });
+
+  // The pending operation comes back wrapped: awaiting it inside would wait with the group still held.
+  const posting = await leavingGroupDuring(deps, groupId, cy.userId, () =>
+    startAndWait(1, () => postRunReply(deps, cy, { runId, text: "Refunds take five days." })),
+  );
+  await posting.pending;
+  await addGroupMember(deps, owner, { groupId, userId: cy.userId });
+  expect(await agentReplies(deps, cy, roomId)).toEqual([]);
+
+  const sending = await leavingGroupDuring(deps, groupId, cy.userId, () =>
+    startAndWait(1, () => say(deps, cy, roomId)),
+  );
+  expect(await sending.pending).toEqual(NOT_FOUND);
+});

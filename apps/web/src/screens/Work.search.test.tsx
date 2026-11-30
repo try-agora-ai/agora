@@ -257,3 +257,25 @@ it("each new Ask reads again the agents the person talks to", async () => {
   await waitFor(() => expect(api.requests.filter((call) => call === "GET /api/conversations/agents")).toHaveLength(2));
   await waitFor(() => expect(screen.queryByRole("button", { name: "Ask Oracle…" })).toBeNull());
 });
+
+// fails if: while the agents are read again for a new ask, the list of the previous ask still offers an agent the
+// person may no longer talk to (ADR-0169, review of 2026-11-30)
+it("a new Ask offers nothing from the previous list while it reads the agents again", async () => {
+  const oracle = { id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e9", name: "Oracle" };
+  const held = Promise.withResolvers<{ status: number; body: unknown }>();
+  renderWork({
+    "/api/conversations/agents": [{ status: 200, body: { agents: [oracle] } }, held.promise],
+    "/api/rooms/search?q=Ask+O": NOTHING,
+    "/api/rooms/search?q=Ask%20O": NOTHING,
+  });
+  await screen.findByRole("heading", { level: 1, name: "What are we working on, Ada?" });
+  fireEvent.change(field(), { target: { value: "Ask O" } });
+  expect(await screen.findByRole("button", { name: "Ask Oracle…" })).toBeTruthy();
+  fireEvent.change(field(), { target: { value: "" } });
+
+  fireEvent.change(field(), { target: { value: "Ask O" } });
+
+  expect(screen.queryByRole("button", { name: "Ask Oracle…" })).toBeNull();
+  await act(async () => held.resolve({ status: 200, body: { agents: [oracle] } }));
+  expect(await screen.findByRole("button", { name: "Ask Oracle…" })).toBeTruthy();
+});

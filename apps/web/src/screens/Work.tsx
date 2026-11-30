@@ -267,6 +267,8 @@ export function Work({
   // no longer offered.
   useEffect(() => {
     if (!asking && !needsAskable) return;
+    // Nothing of the previous list is offered while it is read again.
+    setAskable(null);
     const controller = new AbortController();
     void fetchTalkableAgents(client, controller.signal).then((result) => {
       if (controller.signal.aborted) return;
