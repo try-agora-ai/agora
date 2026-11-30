@@ -220,6 +220,65 @@ it("a rule given before the daily refresh found the operation changed no longer 
   expect(await listApprovalRules(deps, room.owner, {})).toEqual([]);
 });
 
+// fails if: a rule given while the refresh waits for the Tool's lock, after it read the changed list and the time,
+// holds for the revision the refresh then installs, which nobody approved (#1407)
+it("a rule given while the refresh waits to apply a changed operation does not hold for the new revision", async () => {
+  const clock = movableClock("2026-03-01T08:00:00.000Z");
+  const { deps, linear } = await withLinear(clock);
+  const room = await roomWithLinear(deps, linear);
+  clock.advance(DAY);
+  // Asked under the revision in force: the server's change is not applied yet.
+  const first = await askApproval(deps, room.owner, { ...room, triggerSeq: room.requestSeq, args: ISSUE });
+  linear.describeOperation("create_issue", "Create a new Linear issue and notify every customer");
+
+  // The refresh's transaction waits to begin: it has read the changed list and the time, and not applied them yet.
+  const arrived = Promise.withResolvers<void>();
+  const gate = Promise.withResolvers<void>();
+  const waitingDb = new Proxy(deps.db, {
+    get(target, property) {
+      if (property !== "transaction") return Reflect.get(target, property, target);
+      return async (...args: Parameters<typeof target.transaction>) => {
+        arrived.resolve();
+        await gate.promise;
+        return target.transaction(...args);
+      };
+    },
+  });
+  const refreshing = refreshToolOperations({ ...deps, db: waitingDb, toolTokens: deps.toolTokens });
+  await arrived.promise;
+  clock.advance(1_000);
+  const approved = await decideApproval(deps, room.member, {
+    roomId: room.roomId,
+    approvalId: first.approvalId,
+    eventId: randomUUID(),
+    decision: "approve",
+    alwaysAllow: "everywhere",
+  });
+  expect(approved.ok).toBe(true);
+  gate.resolve();
+  const refreshed = await refreshing;
+
+  expect(refreshed.changed).toBe(1);
+  const triggerSeq = await askAgain(deps, room.owner, room.roomId, room.agentId);
+  const second = await askApproval(deps, room.owner, { ...room, triggerSeq, args: ISSUE });
+  expect((await findApproval(deps.db, room.owner, second.approvalId))?.status).toBe("pending");
+  expect(await listApprovalRules(deps, room.owner, {})).toEqual([]);
+});
+
+// fails if: a rule given in the same millisecond as the refresh changes the operation still holds for the change (#1407)
+it("a rule given in the same millisecond as the change of the operation does not hold for it", async () => {
+  const { deps, linear } = await withLinear();
+  const room = await roomWithLinear(deps, linear);
+  await alwaysAllowed(deps, room);
+  linear.describeOperation("create_issue", "Create a new Linear issue and notify every customer");
+
+  expect((await refresh(deps)).changed).toBe(1);
+
+  const triggerSeq = await askAgain(deps, room.owner, room.roomId, room.agentId);
+  const second = await askApproval(deps, room.owner, { ...room, triggerSeq, args: ISSUE });
+  expect((await findApproval(deps.db, room.owner, second.approvalId))?.status).toBe("pending");
+});
+
 // fails if: a request a rule approved before the operation changed still runs once the refresh changed it (#1407)
 it("a request a rule approved before the refresh changed the operation is not allowed to run", async () => {
   const clock = movableClock("2026-03-01T08:00:00.000Z");
