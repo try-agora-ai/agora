@@ -50,7 +50,7 @@ export { dangerouslyForgetPersonPhoto, dangerouslyStorePersonPhoto, findPhotoVer
 export { findPersonPhoto } from "./person-photo.ts";
 export { type RemoveMemberError, removeMember } from "./remove-member.ts";
 export { resolveViewer, type Viewer } from "./resolve-viewer.ts";
-export { sendEmail } from "./send-email.ts";
+export { sendEmail, sendEmailWithOutcome } from "./send-email.ts";
 export { type SendFeedbackError, sendFeedback } from "./send-feedback.ts";
 export { setAgentPermission } from "./set-agent-permission.ts";
 export { setWorkspaceRole } from "./set-workspace-role.ts";

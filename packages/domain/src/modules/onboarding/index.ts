@@ -7,4 +7,5 @@ export {
   getOnboarding,
   type OnboardingView,
 } from "./onboarding.ts";
+export { sweepOnboarding } from "./onboarding-sweep.ts";
 export type { TeamTemplate } from "./team-templates.ts";

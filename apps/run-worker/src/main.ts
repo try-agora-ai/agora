@@ -33,6 +33,7 @@ import {
   reportStuckRuns,
   resendUnheardDecisions,
   sendCreditWarnings,
+  sweepOnboarding,
   syncRoutineSchedules,
   systemClock,
   takeStorageSnapshots,
@@ -42,6 +43,9 @@ import {
   exportLog,
   primeFailedRunCounts,
   recordCreditEntries,
+  recordLifecycleEmail,
+  recordOnboardingActivated,
+  recordOnboardingFirstValue,
   recordUsageEvent,
   shutdownTelemetry,
   traceFields,
@@ -100,7 +104,8 @@ const deps = {
   redis,
   clock: systemClock,
   logger,
-  // #1351 (ADR-0160): the credit warnings, through Resend when its key is set; otherwise only logged.
+  // #1351 (ADR-0160), #1414 (ADR-0174): the credit warnings and the lifecycle emails, through Resend when its key is
+  // set; otherwise only logged.
   mailer: config.resend ? createResendMailer(config.resend) : createLogMailer(logger),
   // ADR-0151: the switch of credits, for the admission of a Routine's Run and the check before each call.
   billing: {
@@ -285,6 +290,29 @@ const stopCreditWarnings = every(
   () => sendCreditWarnings(deps, { movedWithinMs: 60 * 60_000 }),
 );
 
+// #1414 (ADR-0174): the lifecycle emails to the Owners of the workspaces created on the web, once per kind and Owner,
+// and the activation signals, once per workspace, within the minute. Without Resend's key the emails are only logged.
+const stopOnboardingSweep = every(
+  logger,
+  {
+    everyMs: 60_000,
+    firstAfterMs: BILLING_FIRST_SWEEP_AFTER_MS,
+    failure: "onboarding sweep failed",
+    ran: "onboarding sweep ran",
+  },
+  async () => {
+    // Each one counted as it is written: a later workspace that fails the sweep does not lose them.
+    const swept = await sweepOnboarding(deps, {
+      recorder: {
+        email: recordLifecycleEmail,
+        firstValue: recordOnboardingFirstValue,
+        activated: recordOnboardingActivated,
+      },
+    });
+    return { emails: swept.emails.length, firstValues: swept.firstValues.length, activated: swept.activated };
+  },
+);
+
 // #1370 (ADR-0165): a workspace that spent its share of the pool within the hour has its Routines paused, once, and
 // its Owners emailed, within the minute.
 const stopSpendVelocity = every(
@@ -331,6 +359,7 @@ try {
   stopCreditSweep();
   stopTopUpSweep?.();
   stopCreditWarnings();
+  stopOnboardingSweep();
   stopSpendVelocity();
   stopStorageSnapshots();
   stopToolRefresh();

@@ -24,7 +24,12 @@ export {
   selectConnectionRoots,
 } from "./connection-sync.ts";
 export { listConnectionUsers } from "./connection-users.ts";
-export { hasKnowledgeConnection, listConnectionAccounts, locationOf } from "./connections.repo.ts";
+export {
+  hasKnowledgeConnection,
+  hasUsableKnowledgeConnection,
+  listConnectionAccounts,
+  locationOf,
+} from "./connections.repo.ts";
 export { createCollection } from "./create-collection.ts";
 export { createSkill, createSkillIn } from "./create-skill.ts";
 export { type CreateToolError, createTool } from "./create-tool.ts";
@@ -130,6 +135,7 @@ export {
   findActiveToolNames,
   findToolAccountMode,
   hasActiveTool,
+  hasUsableTool,
   holdOperationRevision,
   operationInRevision,
 } from "./tools.repo.ts";

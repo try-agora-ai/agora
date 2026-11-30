@@ -579,6 +579,11 @@ model {
           Os modelos de time são dados: um clique cria os agents pelo caso de
           uso do catálogo (Governance, versão 1 imutável), no modelo padrão do
           workspace ou no GPT-6 Luna, e os põe na Room padrão, sem chamar modelo.
+          ADR-0174 (#1414): a varredura de minuto em minuto do run-worker manda
+          aos Owners os e-mails do ciclo de vida (boas-vindas, primeira tarefa,
+          convite, fim do Trial), uma vez por tipo e Owner (lifecycle_email), e
+          marca uma vez por workspace o primeiro valor e o "ativado", contados
+          só de Runs pedidos por pessoas e respondidos.
         '''
       }
 
@@ -1236,7 +1241,7 @@ model {
   agora.api.onboarding -> agora.api.library 'cria o workspace com a linha do primeiro uso na mesma transação (ADR-0121)'
   agora.api.onboarding -> agora.api.catalog 'cria os agents de um modelo de time pelo caso de uso do catálogo'
   agora.api.onboarding -> agora.api.roomEngine 'põe os agents do time na Room padrão (agent.added)'
-  agora.api.onboarding -[dados]-> agora.postgres 'workspace_onboarding: respostas dos passos e checklist dispensado'
+  agora.api.onboarding -[dados]-> agora.postgres 'workspace_onboarding: respostas dos passos e checklist dispensado; lifecycle_email e os sinais de ativação (#1414, ADR-0174)'
   agora.api.library -> agora.api.roomEngine 'inicializa General com o Owner como admin na transação do cadastro (ADR-0103)'
   agora.api.roomEngine -> agora.api.identity 'aceita o convite com entrada na Room padrão na mesma transação'
   agora.api.roomEngine -[async]-> agora.redis 'publica eventos para fan-out (após o commit)'
@@ -1300,6 +1305,8 @@ model {
   agora.runWorker -> agora.api.billing 'varredura de minuto em minuto: grava cada limiar do pool do ciclo que o workspace alcançou, uma vez (#1351, ADR-0160)'
   agora.runWorker -> agora.api.billing 'varredura de minuto em minuto: pausa as Routines do workspace que gastou uma parcela do pool em uma hora, uma vez, e avisa os Owners (#1370, ADR-0165)'
   agora.runWorker -> email 'aviso de créditos em 50, 80 e 100% do pool aos Owners e Managers, sem conteúdo da Room (porta Mailer, HTTPS, #1351, ADR-0160)'
+  agora.runWorker -> agora.api.onboarding 'varredura de minuto em minuto: e-mails do ciclo de vida, uma vez por tipo e Owner, e os sinais de primeiro valor e ativado, uma vez por workspace (#1414, ADR-0174)'
+  agora.runWorker -> email 'e-mails do ciclo de vida aos Owners do workspace criado pela web, em inglês, sem conteúdo da Room (porta Mailer, HTTPS, #1414, ADR-0174)'
   agora.runWorker -> agora.api.billing 'grava o evento de uso e o débito de cada chamada ao modelo fora do Run: memória, juiz de turno do chat e da call, notas, Output Checker e assistências (#1338, ADR-0154)'
   agora.runWorker -> agora.api.calls 'varredor: encerra pelo sistema, com meeting_failed, a call externa cujo gateway parou de relatar e cujo pedido saiu da fila no Valkey (#1270, ADR-0144)'
   agora.api.calls -> llm 'voz do agent (OpenAI TTS, porta SpeechSynthesizer, #1043)'

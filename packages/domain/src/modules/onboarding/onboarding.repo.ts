@@ -1,5 +1,5 @@
-import { and, isNull } from "drizzle-orm";
-import type { AuthContext } from "../../platform/auth-context.ts";
+import { and, asc, gte, isNull } from "drizzle-orm";
+import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
@@ -60,4 +60,55 @@ export async function recordTeamTemplate(db: Db | Tx, auth: AuthContext, templat
     .update(workspaceOnboarding)
     .set({ teamTemplate: templateId, teamChosenAt: now })
     .where(and(inWorkspace(workspaceOnboarding.workspaceId, auth), isNull(workspaceOnboarding.teamTemplate)));
+}
+
+/** #1414 (ADR-0174): a workspace the onboarding sweep reads: when it was created, and the signals it already gave. */
+export type OnboardingSweepRow = {
+  workspaceId: string;
+  createdAt: Date;
+  firstValueAt: Date | null;
+  sourceSeenAt: Date | null;
+  activatedAt: Date | null;
+};
+
+/**
+ * #1414 (ADR-0174): crosses workspaces on purpose, for the onboarding sweep: the workspaces created on the web (the ones
+ * with this row) since `since`, oldest first; each is then read within its own scope.
+ */
+export async function dangerouslyListOnboardingsCreatedSince(db: Db, since: Date): Promise<OnboardingSweepRow[]> {
+  return db
+    .select({
+      workspaceId: workspaceOnboarding.workspaceId,
+      createdAt: workspaceOnboarding.createdAt,
+      firstValueAt: workspaceOnboarding.firstValueAt,
+      sourceSeenAt: workspaceOnboarding.sourceSeenAt,
+      activatedAt: workspaceOnboarding.activatedAt,
+    })
+    .from(workspaceOnboarding)
+    .where(gte(workspaceOnboarding.createdAt, since))
+    .orderBy(asc(workspaceOnboarding.createdAt), asc(workspaceOnboarding.id));
+}
+
+const signalColumns = {
+  first_value: "firstValueAt",
+  source_seen: "sourceSeenAt",
+  activated: "activatedAt",
+} as const;
+
+/**
+ * #1414 (ADR-0174): marks a signal given (or the first usable source seen), once: `true` only for the caller that
+ * marked it, who then emits it.
+ */
+export async function markOnboardingSignal(
+  db: Db,
+  scope: WorkspaceScope,
+  input: { signal: keyof typeof signalColumns; now: Date },
+): Promise<boolean> {
+  const field = signalColumns[input.signal];
+  const rows = await db
+    .update(workspaceOnboarding)
+    .set({ [field]: input.now })
+    .where(and(inWorkspace(workspaceOnboarding.workspaceId, scope), isNull(workspaceOnboarding[field])))
+    .returning({ id: workspaceOnboarding.id });
+  return rows.length > 0;
 }

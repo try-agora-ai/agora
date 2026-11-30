@@ -841,6 +841,13 @@
       "when": 1796004269371,
       "tag": "0119_tool_operation_refresh",
       "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1796007371589,
+      "tag": "0120_lifecycle_email",
+      "breakpoints": true
     }
   ]
 }
