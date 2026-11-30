@@ -67,6 +67,8 @@ export function startConversationOpening(
               canBringAgentToMeeting: false,
               turnTaking: "natural",
               canChangeTurnTaking: false,
+              welcomeNewMembers: true,
+              canChangeWelcome: false,
             },
           }
         : result,

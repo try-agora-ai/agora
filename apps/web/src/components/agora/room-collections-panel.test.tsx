@@ -53,6 +53,8 @@ const ROOM: RoomResponse = {
   canBringAgentToMeeting: false,
   turnTaking: "natural",
   canChangeTurnTaking: false,
+  welcomeNewMembers: true,
+  canChangeWelcome: false,
 };
 /** A Collection of the Room, which `agentIds` brought: the list keeps its form, the Knowledge reading says who. */
 const collection = (id: string, name: string, agentIds: string[], connectionKinds: string[] = []) => ({

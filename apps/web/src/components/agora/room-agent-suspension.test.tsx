@@ -45,6 +45,8 @@ const ROOM: RoomResponse = {
   canBringAgentToMeeting: false,
   turnTaking: "natural",
   canChangeTurnTaking: false,
+  welcomeNewMembers: true,
+  canChangeWelcome: false,
 };
 const OLD_EVENT: RoomEvent = {
   seq: 3,
