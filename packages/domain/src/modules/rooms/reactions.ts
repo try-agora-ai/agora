@@ -4,6 +4,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok } from "../../platform/result.ts";
 import { canReact } from "../policy/index.ts";
 import { appendEvent, type EventIdConflict } from "./append-event.ts";
+import { conversationTalkRefused, type WithConversationTalk } from "./owner-opening.ts";
 import { readReactions, writeReaction } from "./reactions.repo.ts";
 import { type RoomNotFound, requireRoomAccess } from "./require-room-access.ts";
 import { findEventBySeq, findLastSeq } from "./rooms.repo.ts";
@@ -17,7 +18,7 @@ type ReactionError =
 
 /** ADR-0100: replacing and withdrawing are new immutable events; the projection commits under the same Room lock. */
 export async function changeReaction(
-  deps: Pick<Deps, "db" | "redis" | "clock" | "logger">,
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger"> & WithConversationTalk,
   auth: AuthContext,
   input: { roomId: string; eventId: string; messageSeq: number; emoji: ReactionEmoji | null },
 ) {
@@ -37,6 +38,9 @@ export async function changeReaction(
       authorize: async (tx) => {
         const access = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId);
         if (!access.ok) return access;
+        // ADR-0169: a conversation with an agent, while its owner talks to the agent.
+        if (await conversationTalkRefused({ ...deps, db: tx }, auth, access.value))
+          return err({ code: "room_not_found" } as const);
         if (!canReact(auth, access.value))
           return access.value.archived
             ? err({ code: "room_archived" } as const)
@@ -52,7 +56,7 @@ export async function changeReaction(
 }
 
 export async function listReactions(
-  deps: Pick<Deps, "db" | "logger">,
+  deps: Pick<Deps, "db" | "logger"> & WithConversationTalk,
   auth: AuthContext,
   input: { roomId: string; seqs: number[] },
 ) {
@@ -60,6 +64,8 @@ export async function listReactions(
     async (tx) => {
       const access = await requireRoomAccess({ db: tx, logger: deps.logger }, auth, input.roomId);
       if (!access.ok) return access;
+      if (await conversationTalkRefused({ ...deps, db: tx }, auth, access.value))
+        return err({ code: "room_not_found" } as const);
       return ok({
         reactions: await readReactions(tx, auth, input.roomId, input.seqs),
         lastSeq: await findLastSeq(tx, auth, input.roomId),

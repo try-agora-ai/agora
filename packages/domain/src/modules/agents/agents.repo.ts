@@ -525,3 +525,38 @@ export async function findActiveAgentIdByName(
     .where(and(inWorkspace(agent.workspaceId, auth), eq(agent.status, "active"), eq(agent.name, name)));
   return row?.id;
 }
+
+/** ADR-0169: who talks to an agent in a personal conversation, as its row keeps it. */
+export type TalkAudienceKind = "workspace" | "chosen";
+
+const asTalkAudience = (value: string): TalkAudienceKind => {
+  if (value === "workspace" || value === "chosen") return value;
+  throw new Error(`agent.talk_audience has an unknown value: ${value}`);
+};
+
+/** ADR-0169: the audience kinds of these agents of the caller's workspace; an id not in it is left out. */
+export async function findTalkAudiences(
+  db: Db | Tx,
+  auth: AuthContext,
+  agentIds: readonly string[],
+): Promise<Map<string, TalkAudienceKind>> {
+  if (agentIds.length === 0) return new Map();
+  const rows = await db
+    .select({ id: agent.id, talkAudience: agent.talkAudience })
+    .from(agent)
+    .where(and(inWorkspace(agent.workspaceId, auth), inArray(agent.id, [...agentIds])));
+  return new Map(rows.map((row) => [row.id, asTalkAudience(row.talkAudience)]));
+}
+
+/** ADR-0169: sets the audience kind of the agent, which the caller holds locked (`lockAgentRecord`). */
+export async function updateTalkAudience(
+  tx: Tx,
+  auth: AuthContext,
+  agentId: string,
+  kind: TalkAudienceKind,
+): Promise<void> {
+  await tx
+    .update(agent)
+    .set({ talkAudience: kind })
+    .where(and(inWorkspace(agent.workspaceId, auth), eq(agent.id, agentId)));
+}

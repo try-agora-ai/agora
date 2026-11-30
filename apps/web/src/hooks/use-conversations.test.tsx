@@ -10,6 +10,7 @@ const conversation = (n: number, title: string | null = `Title ${n}`) => ({
   id: `room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d${n}`,
   title,
   createdAt: "2026-10-05T10:00:00.000Z",
+  agentId: null,
 });
 const [A, B, C] = [conversation(1), conversation(2), conversation(3)];
 const page = (conversations: unknown[], next?: string) => ({

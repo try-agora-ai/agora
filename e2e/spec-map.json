@@ -72,6 +72,17 @@
       ]
     },
     {
+      "area": "personal chat with agents",
+      "why": "#1408 (ADR-0169): a conversation with an agent of the catalog crosses the web, the API, the audience in the Library and the run worker",
+      "paths": [
+        "^apps/web/src/components/agora/(conversation-home|agent-talk-audience)",
+        "^apps/api/src/routes/conversations",
+        "^packages/contracts/src/conversations",
+        "^packages/domain/src/modules/(library/agent-talk|runs/agent-conversation)"
+      ],
+      "specs": ["agent-conversation.spec.ts"]
+    },
+    {
       "area": "people and access",
       "why": "Who enters a Room or a workspace is decided in policy, and a wrong answer shows only with two people in a browser",
       "paths": [

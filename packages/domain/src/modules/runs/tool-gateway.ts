@@ -109,6 +109,8 @@ export async function runTools(
   if (!access.ok) return { tools: [], instructions: null };
   // #799: Collections and account Tools in personal conversations arrive in P3 and P6.
   if (access.value.kind === "personal") {
+    // ADR-0169: a catalog agent in a personal conversation has no Tools there yet (#799), nor Metis's.
+    if (access.value.conversationAgentId !== undefined) return { tools: [], instructions: null };
     const offered = METIS_PLATFORM_SKILLS.flatMap(({ tools }) => tools(deps.agoraHelp ?? new Map()));
     return {
       // #932: the proposal must carry the permissions snapshot captured by this generation.

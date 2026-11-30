@@ -5,6 +5,7 @@ import type { Tx } from "../../platform/db/tx.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { ensureMetis, findAgentSummaries } from "../agents/index.ts";
 import { holdCreditsForRunIn } from "../billing/index.ts";
+import { holdTalkAudience, mayTalkToAgent } from "../library/index.ts";
 import { listRoomAgentIds, type Mention, postMessage, type RoomEvent, requireRoomAccess } from "../rooms/index.ts";
 import { logRunCreated, type QueuedRun, queueRuns, queueRunsIn } from "./queue-runs.ts";
 import { findSteeredAgentIds } from "./run-steer.repo.ts";
@@ -106,8 +107,16 @@ export async function postMessageAndRequestRuns(
   const { roomId } = input;
   const access = await requireRoomAccess(deps, auth, roomId);
   if (!access.ok) return access;
+  // ADR-0169: a conversation opened with a catalog agent is there only while the person talks to that agent.
+  const { conversationAgentId } = access.value;
+  if (conversationAgentId !== undefined && !(await mayTalkToAgent(deps.db, auth, conversationAgentId)))
+    return { ok: false, error: { code: "room_not_found" } };
   const identity =
-    access.value.kind === "personal" && (input.mentions ?? []).length === 0 ? await ensureMetis(deps, auth) : undefined;
+    access.value.kind === "personal" && (input.mentions ?? []).length === 0
+      ? conversationAgentId === undefined
+        ? await ensureMetis(deps, auth)
+        : { ok: true as const, value: { id: conversationAgentId } }
+      : undefined;
   if (identity && !identity.ok) return identity;
   const metis = identity?.ok ? identity.value : undefined;
   let created: QueuedRun[] = [];
@@ -120,7 +129,13 @@ export async function postMessageAndRequestRuns(
     onCommitted: (at) => {
       committedAt = at;
     },
+    // ADR-0169: the audience is decided again under its locks, so a revocation commits before or after the message.
+    ...(conversationAgentId !== undefined && {
+      before: (tx: Tx) => holdTalkAudience(tx, auth, conversationAgentId),
+    }),
     admit: async (tx, mentions) => {
+      if (conversationAgentId !== undefined && !(await mayTalkToAgent(tx, auth, conversationAgentId)))
+        return { code: "room_not_found" as const };
       if (options.requireCredits) {
         const refusal = await holdCreditsForRunIn(tx, inTx, auth);
         // #1349 (ADR-0152): a held plan says so; too few credits, `out_of_credits`, as a Routine records it.

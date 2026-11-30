@@ -76,12 +76,19 @@ const asStatus = (status: string): RoomMemberStatus => {
 export async function insertRoom(
   tx: Tx,
   auth: AuthContext,
-  values: { id: string; name: string; createdAt: Date; isDefault?: boolean; kind?: "room" | "personal" },
-): Promise<RoomView> {
+  values: {
+    id: string;
+    name: string;
+    createdAt: Date;
+    isDefault?: boolean;
+    kind?: "room" | "personal";
+    agentId?: string;
+  },
+): Promise<RoomView & { agentId: string | null }> {
   const [row] = await tx
     .insert(room)
     .values({ ...values, workspaceId: auth.workspaceId, createdBy: auth.userId })
-    .returning({ id: room.id, name: room.name, createdAt: room.createdAt });
+    .returning({ id: room.id, name: room.name, createdAt: room.createdAt, agentId: room.agentId });
   if (!row) throw new Error("insert into room returned no row");
   return row;
 }
@@ -130,6 +137,7 @@ export async function findRoomWithMembership(
       archived: boolean;
       isDefault: boolean;
       kind: RoomKind;
+      conversationAgentId?: string;
     }
   | undefined
 > {
@@ -142,6 +150,7 @@ export async function findRoomWithMembership(
       archivedAt: room.archivedAt,
       isDefault: room.isDefault,
       kind: room.kind,
+      agentId: room.agentId,
       role: roomMember.role,
       status: roomMember.status,
     })
@@ -168,6 +177,7 @@ export async function findRoomWithMembership(
     isDefault: row.isDefault,
     // ADR-0086, ADR-0135: `decideRoomAccess` lets only the active members read a kind other than a Room.
     kind: asKind(row.kind),
+    ...(row.agentId !== null && { conversationAgentId: row.agentId }),
   };
 }
 
@@ -2635,4 +2645,31 @@ export async function findDefaultRoomId(db: Db | Tx, auth: AuthContext): Promise
     .from(room)
     .where(and(inWorkspace(room.workspaceId, auth), eq(room.isDefault, true)));
   return row?.id;
+}
+
+/**
+ * ADR-0094, ADR-0169: whether the Room is a personal conversation, deleted or not: what a run of it is does not change
+ * when its owner deletes it while the run works, so a reply never goes the shared way for lack of access.
+ */
+export async function isPersonalConversation(db: Db | Tx, auth: AuthContext, roomId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ kind: room.kind })
+    .from(room)
+    .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId)))
+    .limit(1);
+  return row?.kind === "personal";
+}
+
+/** ADR-0169: the catalog agent a personal conversation was opened with, deleted or not; `undefined` for any other. */
+export async function findConversationAgentId(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomId: string,
+): Promise<string | undefined> {
+  const [row] = await db
+    .select({ agentId: room.agentId })
+    .from(room)
+    .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId)))
+    .limit(1);
+  return row?.agentId ?? undefined;
 }

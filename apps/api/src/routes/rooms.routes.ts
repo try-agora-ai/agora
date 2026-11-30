@@ -29,6 +29,7 @@ import {
   listRoomEvents,
   listRoomsWithApprovals,
   markRoomRead,
+  mayTalkToAgent,
   postMessageAndRequestRuns,
   readableCollections,
   renameRoom,
@@ -191,7 +192,12 @@ export const roomRoutes = (deps: Deps) =>
     .get("/:roomId", validate("param", RoomParam), async (c) => {
       // The schema already checked the prefix; the conversion cannot fail here.
       const roomId = fromPublicId("room", c.req.valid("param").roomId) ?? "";
-      const result = await getRoom({ ...deps, logger: c.get("logger") }, c.get("auth"), roomId);
+      // ADR-0169: a conversation with an agent reads while its owner talks to the agent, as the Library decides.
+      const result = await getRoom(
+        { ...deps, conversationTalk: mayTalkToAgent, logger: c.get("logger") },
+        c.get("auth"),
+        roomId,
+      );
       if (!result.ok) return problem(c, NOT_FOUND);
       return c.json(toRoomDto(result.value), 200);
     })
@@ -348,7 +354,7 @@ export const roomRoutes = (deps: Deps) =>
     .get("/:roomId/events", validate("param", RoomParam), validate("query", RoomEventsQuery), async (c) => {
       const roomId = fromPublicId("room", c.req.valid("param").roomId) ?? "";
       const result = await listRoomEvents(
-        { ...deps, toolAccountLabels, readableCollections, logger: c.get("logger") },
+        { ...deps, toolAccountLabels, readableCollections, conversationTalk: mayTalkToAgent, logger: c.get("logger") },
         c.get("auth"),
         { roomId, ...c.req.valid("query") },
       );

@@ -6,7 +6,8 @@ import type { Tx } from "../../platform/db/tx.ts";
 import { room, roomMember } from "./rooms.schema.ts";
 
 /** ADR-0086: a personal conversation as its owner sees it in their list. `name` is empty until they give a title. */
-export type ConversationRow = { id: string; name: string; createdAt: Date };
+/** ADR-0169: `agentId`, the catalog agent the conversation was opened with, `null` with Metis. */
+export type ConversationRow = { id: string; name: string; createdAt: Date; agentId: string | null };
 
 /**
  * ADR-0086: the caller's own personal conversations, kept (not deleted), the most recent first; only those older than
@@ -19,7 +20,7 @@ export async function listConversationsOfCaller(
   page: { before?: string | undefined; limit: number },
 ): Promise<ConversationRow[]> {
   return db
-    .select({ id: room.id, name: room.name, createdAt: room.createdAt })
+    .select({ id: room.id, name: room.name, createdAt: room.createdAt, agentId: room.agentId })
     .from(roomMember)
     .innerJoin(room, and(eq(room.id, roomMember.roomId), eq(room.workspaceId, roomMember.workspaceId)))
     .where(
@@ -42,7 +43,7 @@ export async function listConversationsOfCaller(
  */
 export async function lockConversationsOfCaller(tx: Tx, auth: AuthContext): Promise<ConversationRow[]> {
   return tx
-    .select({ id: room.id, name: room.name, createdAt: room.createdAt })
+    .select({ id: room.id, name: room.name, createdAt: room.createdAt, agentId: room.agentId })
     .from(room)
     .where(
       and(
@@ -75,7 +76,7 @@ export async function updateConversationTitle(
     .update(room)
     .set({ name: title })
     .where(keptConversation(auth, conversationId))
-    .returning({ id: room.id, name: room.name, createdAt: room.createdAt });
+    .returning({ id: room.id, name: room.name, createdAt: room.createdAt, agentId: room.agentId });
   return row;
 }
 

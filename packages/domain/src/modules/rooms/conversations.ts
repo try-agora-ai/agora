@@ -14,6 +14,7 @@ import {
   markConversationDeleted,
   updateConversationTitle,
 } from "./conversations.repo.ts";
+import { conversationTalkRefused, type WithConversationTalk } from "./owner-opening.ts";
 import { requireRoomAccess } from "./require-room-access.ts";
 import { insertMember, insertRoom } from "./rooms.repo.ts";
 
@@ -21,7 +22,13 @@ import { insertMember, insertRoom } from "./rooms.repo.ts";
  * ADR-0086: a conversation of the personal chat as its owner sees it. `title` is `null` until they give one. Its
  * messages and its log are a Room's, read and written by the Room's routes under the same policy.
  */
-export type ConversationView = { id: string; title: string | null; createdAt: Date };
+export type ConversationView = {
+  id: string;
+  title: string | null;
+  createdAt: Date;
+  /** ADR-0169: the catalog agent the conversation was opened with, who answers it; `null` with Metis. */
+  agentId: string | null;
+};
 
 export type ConversationNotFound = { code: "conversation_not_found" };
 
@@ -39,6 +46,7 @@ const toView = (row: ConversationRow): ConversationView => ({
   id: row.id,
   title: row.name === "" ? null : row.name,
   createdAt: row.createdAt,
+  agentId: row.agentId,
 });
 
 /** ADR-0014: ids only; the title is the person's content and stays out. */
@@ -81,12 +89,14 @@ async function enterConversationIn(
  * ADR-0086: any person of the workspace starts a conversation of their personal chat, of which they are the one
  * member, as a plain member: no admin powers of a Room. That they are still in the workspace is read in the same
  * transaction, holding the workspace row (ADR-0026), as when creating a Room. The title, when given, comes checked
- * by the contract (`ConversationTitle`: trimmed, 1 to 80 characters).
+ * by the contract (`ConversationTitle`: trimmed, 1 to 80 characters). ADR-0169: with `agentId`, the conversation is
+ * with that catalog agent; whoever calls with one has decided that the caller talks to it (`startConversation`, in
+ * the Library, which keeps the agents' audiences).
  */
 export async function createConversation(
   deps: Pick<Deps, "db" | "clock" | "logger">,
   auth: AuthContext,
-  input: { title?: string | undefined },
+  input: { title?: string | undefined; agentId?: string | undefined },
 ): Promise<Result<ConversationView, { code: "not_in_workspace" }>> {
   const now = deps.clock.now();
   const created = await deps.db.transaction((tx) =>
@@ -96,6 +106,7 @@ export async function createConversation(
         name: input.title ?? "",
         createdAt: now,
         kind: "personal",
+        ...(input.agentId !== undefined && { agentId: input.agentId }),
       }),
     ),
   );
@@ -148,13 +159,16 @@ export async function getConversation(
 ): Promise<Result<ConversationView & { lastSeq: number }, ConversationNotFound>> {
   const access = await requireRoomAccess(deps, auth, conversationId, canReadConversation);
   if (!access.ok) return err({ code: "conversation_not_found" });
-  const { room, lastSeq } = access.value;
-  return ok({ ...toView(room), lastSeq });
+  const { room, lastSeq, conversationAgentId } = access.value;
+  return ok({ ...toView({ ...room, agentId: conversationAgentId ?? null }), lastSeq });
 }
 
-/** ADR-0086: the owner gives the conversation a title, checked by the contract as when creating it. */
+/**
+ * ADR-0086: the owner gives the conversation a title, checked by the contract as when creating it. ADR-0169: a
+ * conversation with an agent, while they talk to the agent. Deleting it stays theirs whatever the audience.
+ */
 export async function renameConversation(
-  deps: Pick<Deps, "db" | "logger">,
+  deps: Pick<Deps, "db" | "logger"> & WithConversationTalk,
   auth: AuthContext,
   input: { conversationId: string; title: string },
 ): Promise<Result<ConversationView, ConversationNotFound>> {
@@ -165,7 +179,7 @@ export async function renameConversation(
       input.conversationId,
       canChangeConversation,
     );
-    if (!access.ok) return undefined;
+    if (!access.ok || (await conversationTalkRefused({ ...deps, db: tx }, auth, access.value))) return undefined;
     return updateConversationTitle(tx, auth, input.conversationId, input.title);
   });
   if (!renamed) return err({ code: "conversation_not_found" });

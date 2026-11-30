@@ -326,7 +326,9 @@ model {
         #typescript #v1 #proprio #e1 #construindo
         description '''
           Decide quem responde sem usar LLM no v1: menções ∩ agents da Room.
-          Nos chats pessoais, mensagem sem menção vai ao Metis (DEC-022), um run por vez:
+          Nos chats pessoais, mensagem sem menção vai ao Metis (DEC-022) ou, numa conversa
+          aberta com um agent do catálogo, a esse agent, enquanto a pessoa está no público
+          de conversa dele (ADR-0169), um run por vez:
           o que chega durante ele fica pendente, e o fim dele cria um único run que responde
           a todas juntas; o Stop não cria run (ADR-0097).
           Uma mensagem pode mencionar vários agents; cada um ganha o seu run.
@@ -434,6 +436,8 @@ model {
           canReact (pessoa com participação ativa, conversa não arquivada, #905),
           canSeeRoom por tipo (room, personal, direct: os dois últimos só para os
           membros ativos), canStartDirectMessage e canChangeRoom (ADR-0135),
+          canTalkToAgent (público de conversa do agent: o workspace, ou pessoas e grupos
+          escolhidos, e quem gerencia o agent, ADR-0169),
           canDecideApproval (#386) e canStopRun (qualquer membro ativo da Room; um agent nunca aprova) e canCreateAgent, e eventos de auditoria.
           canPost (resposta de agent ou rascunho do Metis) compara as origens com o
           conjunto declarado e sua versão, nunca com a lista de membros; checa a
@@ -481,6 +485,9 @@ model {
       library = modulo 'Library & Connections' {
         #typescript #v1 #proprio #e2 #construindo
         description '''
+          ADR-0169: dona do público de conversa de cada agent (agent_talker, com pessoas e
+          grupos), que decide com canTalkToAgent quem abre e escreve numa conversa pessoal
+          com o agent; a leitura da Room e os gates do run perguntam a ela, com falha fechada.
           #909: compõe o cadastro com Identity e Room Engine na mesma transação,
           criando Company aberta junto de Owner e General. A migração preenche
           workspaces existentes, preservando uma Company ativa já presente.
@@ -1237,6 +1244,9 @@ model {
   agora.api.gateway -> agora.api.library 'comandos de conexões e Collections'
   agora.api.gateway -> agora.api.authz 'grants'
   agora.api.gateway -> agora.api.catalog 'agents e versões'
+  agora.api.roomEngine -> agora.api.library 'leitura e escrita de uma conversa pessoal com agent: pergunta o público de conversa (conversationTalk, falha fechada, ADR-0169)'
+  agora.api.orchestrator -> agora.api.library 'público de conversa sob as travas do workspace e do agent, antes da Room, na admissão e no post (ADR-0169)'
+  agora.api.library -[dados]-> agora.postgres 'agent_talker e agent.talk_audience: quem conversa com cada agent (ADR-0169)'
   agora.api.roomEngine -> agora.api.orchestrator 'nova mensagem (com menções, ou sem menção no chat pessoal; sem menção numa Room, pela vez decidida no Run Worker, #1328)'
   agora.api.roomEngine -> agora.api.policy 'acesso à Room (canReadRoom) e decisões dentro da transação (canJoin, canChangeRoomPermissions, suspensão)'
   agora.api.roomEngine -[dados]-> agora.postgres 'Rooms e membros (room, room_member); grava eventos com seq'

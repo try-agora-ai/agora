@@ -1,7 +1,7 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { ok, type Result } from "../../platform/result.ts";
-import { openRoomForReading } from "./owner-opening.ts";
+import { openRoomForReading, type WithConversationTalk } from "./owner-opening.ts";
 import type { RoomNotFound } from "./require-room-access.ts";
 import type { RoomEvent } from "./room-event.ts";
 import { type ReadableCollections, roomEventViews, type ToolAccountLabels } from "./room-event-view.ts";
@@ -12,10 +12,11 @@ import { findLastSeq, listEvents } from "./rooms.repo.ts";
  * whose opening is recorded (#21).
  */
 export async function listRoomEvents(
-  deps: Pick<Deps, "db" | "clock" | "logger" | "ownerOpeningWindowMs"> & {
-    toolAccountLabels?: ToolAccountLabels;
-    readableCollections?: ReadableCollections;
-  },
+  deps: Pick<Deps, "db" | "clock" | "logger" | "ownerOpeningWindowMs"> &
+    WithConversationTalk & {
+      toolAccountLabels?: ToolAccountLabels;
+      readableCollections?: ReadableCollections;
+    },
   auth: AuthContext,
   input: { roomId: string; after?: number | undefined; before?: number | undefined; limit: number },
 ): Promise<Result<{ events: RoomEvent[]; lastSeq: number }, RoomNotFound>> {

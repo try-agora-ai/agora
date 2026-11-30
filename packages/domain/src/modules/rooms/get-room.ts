@@ -14,7 +14,7 @@ import {
   canRestoreRoom,
   canStartCall,
 } from "../policy/index.ts";
-import { openRoomForReading } from "./owner-opening.ts";
+import { openRoomForReading, type WithConversationTalk } from "./owner-opening.ts";
 import type { RoomNotFound } from "./require-room-access.ts";
 import {
   findRoomTurnFacts,
@@ -60,7 +60,8 @@ export type RoomDetail = RoomView & {
 };
 
 export async function getRoom(
-  deps: Pick<Deps, "db" | "clock" | "logger" | "ownerOpeningWindowMs" | "callMedia" | "meetingGateway">,
+  deps: Pick<Deps, "db" | "clock" | "logger" | "ownerOpeningWindowMs" | "callMedia" | "meetingGateway"> &
+    WithConversationTalk,
   auth: AuthContext,
   roomId: string,
 ): Promise<Result<RoomDetail, RoomNotFound>> {

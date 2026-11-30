@@ -4,7 +4,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { ATLAS, roomWithAgent } from "../../testing/runs.ts";
 import { editAgent } from "../agents/index.ts";
-import { createSkill } from "../library/index.ts";
+import { createSkill, startConversation } from "../library/index.ts";
 import { createConversation, postMessage } from "../rooms/index.ts";
 import { queueRuns } from "./queue-runs.ts";
 import { postMessageAndRequestRuns } from "./request-runs.ts";
@@ -100,22 +100,16 @@ it("a run in a Room opens with the section, then the agent's instructions, then 
 it("a run in a personal conversation has the section before the agent's instructions", async () => {
   const deps = makeTestDeps();
   const { owner, agentId } = await roomWithAgent(deps, ada);
-  const conversation = await createConversation(deps, owner, { title: "Mine" });
+  // ADR-0169: a conversation opened with the agent, whose message queues the agent's run there.
+  const conversation = await startConversation(deps, owner, { title: "Mine", agentId });
   if (!conversation.ok) throw new Error(conversation.error.code);
-  const message = await postMessage(deps, owner, {
+  const posted = await postMessageAndRequestRuns(deps, owner, {
     roomId: conversation.value.id,
     eventId: randomUUID(),
     text: "what is open?",
   });
-  if (!message.ok) throw new Error(message.error.code);
-  // No agent of the workspace enters a personal conversation; the run Metis will have there (#799) is written by hand.
-  const runId = randomUUID();
-  await deps.db.$client.query(
-    `insert into run (id, workspace_id, room_id, agent_id, agent_version_id, trigger_seq, requested_by, status,
-       created_at, cost_micro_usd)
-     select $1, workspace_id, $2, id, current_version_id, $3, $4, 'queued', now(), 0 from agent where id = $5`,
-    [runId, conversation.value.id, message.value.event.seq, owner.userId, agentId],
-  );
+  if (!posted.ok) throw new Error(posted.error.code);
+  const runId = deps.runLauncher.launched.at(-1)?.runId ?? "";
 
   const prompt = await promptOf(deps, owner, runId);
 

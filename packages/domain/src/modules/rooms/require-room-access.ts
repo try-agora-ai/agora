@@ -30,6 +30,8 @@ export type RoomAccess = {
    * exists only for its two people.
    */
   kind: RoomKind;
+  /** ADR-0169: the catalog agent a personal conversation was opened with; absent with Metis and in any other kind. */
+  conversationAgentId?: string;
 };
 
 /**

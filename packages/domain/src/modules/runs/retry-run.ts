@@ -6,6 +6,7 @@ import { errorFields } from "../../platform/logger.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { ensureMetis, findAgentRecord } from "../agents/index.ts";
 import type { RunRefusal } from "../billing/index.ts";
+import { mayTalkToAgent } from "../library/index.ts";
 import { canAgentAnswer, canRetryRun, type RoomKind } from "../policy/index.ts";
 import {
   announceRoomEvent,
@@ -50,7 +51,11 @@ export async function retryRun(
   }
   const access = await requireRoomAccess(deps, auth, input.roomId);
   if (!access.ok) return access;
-  if (access.value.kind === "personal") {
+  const { conversationAgentId } = access.value;
+  // ADR-0169: a conversation with a catalog agent is there only while the person talks to that agent.
+  if (conversationAgentId !== undefined) {
+    if (!(await mayTalkToAgent(deps.db, auth, conversationAgentId))) return err({ code: "room_not_found" });
+  } else if (access.value.kind === "personal") {
     const identity = await ensureMetis(deps, auth);
     if (!identity.ok) return identity;
   }
@@ -100,7 +105,12 @@ export async function retryRun(
         if (
           // Stryker disable next-line OptionalChaining: the run's agent is a foreign key in the same workspace, and agents are never deleted (ADR-0024), so the record is always there.
           agent?.status !== "active" ||
-          !canAgentAnswer(auth, { kind, origin: agent.origin, inRoom: inRoom.includes(original.agentId) })
+          !canAgentAnswer(auth, {
+            kind,
+            origin: agent.origin,
+            // ADR-0169: in a personal conversation, the agent it was opened with.
+            inRoom: kind === "personal" ? conversationAgentId === original.agentId : inRoom.includes(original.agentId),
+          })
         )
           return err({ code: "run_not_retryable" });
         // ADR-0097: one run at work in a personal conversation; its line offers this again when that run ends.

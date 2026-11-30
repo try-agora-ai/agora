@@ -64,6 +64,7 @@ function queuedRun(
     payload: { runId, agentId, status: "queued", triggerSeq: input.triggerSeq },
   };
   let kind: RoomKind;
+  let conversationAgentId: string | undefined;
   const admission: { refused?: { seq: number; reason: RunRefusal } | undefined } = {};
   const steps = {
     // Asked by a message of the person, who may still write in the Room when the run is written (ADR-0030).
@@ -75,6 +76,7 @@ function queuedRun(
       // Stryker disable next-line ObjectLiteral: queueRuns and queueRunsIn only compare the code to event_id_conflict and answer [] for any other refusal, so err({}) writes and returns the same.
       if (!canPostMessage(auth, access.value)) return err({ code: "not_room_admin" as const });
       kind = access.value.kind;
+      conversationAgentId = access.value.conversationAgentId;
       // Stryker disable next-line ObjectLiteral: queueRuns and queueRunsIn only compare the code to event_id_conflict and answer [] for any other refusal, so err({}) writes and returns the same.
       if (access.value.archived) return err({ code: "room_archived" as const });
       if (input.chatTurn !== undefined) return admitChatTurn(tx, auth, input, agentId, input.chatTurn);
@@ -83,7 +85,9 @@ function queuedRun(
     change: async (tx: Tx) => {
       const agent = await findAgentRecord(tx, auth, agentId);
       // appendEvent runs change only after authorize succeeds, under the same Room lock.
-      if (!agent || !canAgentAnswer(auth, { kind, origin: agent.origin, inRoom: true }))
+      // ADR-0169: in a personal conversation, only the agent it was opened with is "in the Room".
+      const inRoom = kind !== "personal" || conversationAgentId === agentId;
+      if (!agent || !canAgentAnswer(auth, { kind, origin: agent.origin, inRoom }))
         // Stryker disable next-line ObjectLiteral: queueRuns and queueRunsIn only compare the code to event_id_conflict and answer [] for any other refusal, so err({}) writes and returns the same.
         return err({ code: "agent_not_found" as const });
       const inserted = await insertQueuedRun(tx, auth, {

@@ -13,7 +13,7 @@ const USER = {
   photoVersion: null,
 };
 const ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
-const CREATED = { id: ID, title: null, createdAt: "2026-10-05T10:00:00.000Z" };
+const CREATED = { id: ID, title: null, createdAt: "2026-10-05T10:00:00.000Z", agentId: null };
 const FILE = { id: "file_0199e5c2-7f3a-7b4c-8d5e-6f708192a3a1", name: "Plan.md", kind: "md", sizeBytes: 6 };
 const UPLOAD = `POST /api/rooms/${ID}/attachments`;
 const REWRITE = `POST /api/rooms/${ID}/draft-rewrites`;
@@ -36,7 +36,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-function home(routes: Parameters<typeof fakeApiFetch>[0]) {
+function home(routes: Parameters<typeof fakeApiFetch>[0], agent?: { id: string; name: string }) {
   const api = fakeApiFetch(routes);
   const onSignedOut = vi.fn();
   const onStarted = vi.fn();
@@ -48,6 +48,7 @@ function home(routes: Parameters<typeof fakeApiFetch>[0]) {
       onSignedOut={onSignedOut}
       onStarted={onStarted}
       firstAgent={<p>first agent offer</p>}
+      agent={agent}
     />,
   );
   return { api, onSignedOut, onStarted, unmount };
@@ -318,4 +319,19 @@ it("the home fills only a supplied question and follows a new suggested question
   view.rerender(<ConversationHome {...props} />);
   expect(box()).toHaveValue("My unfinished draft");
   expect(api.requests).toEqual([]);
+});
+
+// fails if: a home opened for an agent starts a conversation with Metis, or offers Metis's questions (ADR-0169)
+it("a home opened for an agent starts the conversation with that agent and asks it", async () => {
+  const oracle = { id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e9", name: "Oracle" };
+  const { api, onStarted } = home(
+    { [NEW]: { status: 201, body: { ...CREATED, title: "Refunds?", agentId: oracle.id } } },
+    oracle,
+  );
+  expect(box().getAttribute("placeholder")).toBe("Ask Oracle…");
+  expect(screen.queryByRole("list", { name: "Suggested questions" })).toBeNull();
+  write("Refunds?");
+  send();
+  await waitFor(() => expect(onStarted).toHaveBeenCalledTimes(1));
+  expect(api.bodies).toEqual([{ title: "Refunds?", agentId: oracle.id }]);
 });

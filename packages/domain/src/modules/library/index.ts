@@ -2,6 +2,18 @@ export { withAgentLibrary } from "./agent-library.ts";
 export { agentReturns } from "./agent-return.ts";
 export { listAgentSkillChoices } from "./agent-skill-choices.ts";
 export {
+  getTalkAudience,
+  holdTalkAudience,
+  listOwnConversations,
+  listTalkableAgents,
+  mayTalkToAgent,
+  openConversation,
+  type SetTalkAudienceError,
+  setTalkAudience,
+  startConversation,
+  type TalkAudienceView,
+} from "./agent-talk.ts";
+export {
   type AgentToolAccessView,
   findAgentLevel,
   findOperationAccess,

@@ -15,7 +15,8 @@ export function startRoomOpening(client: ApiClient, roomId: string, parent: Abor
   };
 }
 
-export type RoomOpening = ReturnType<typeof startRoomOpening>;
+/** ADR-0169: a conversation's opening also says which agent it is with, `null` with Metis. */
+export type RoomOpening = ReturnType<typeof startRoomOpening> & { agentId?: Promise<string | null> };
 
 /**
  * ADR-0086: a conversation of the personal chat opens as a Room, for the Room's own view: its owner the one member, no
@@ -31,10 +32,12 @@ export function startConversationOpening(
   void loadMarkdown();
   const controller = new AbortController();
   const signal = AbortSignal.any([parent, controller.signal]);
+  const read = fetchConversation(client, conversationId, signal);
   return {
     roomId: conversationId,
     controller,
-    room: fetchConversation(client, conversationId, signal).then((result) =>
+    agentId: read.then((result) => (result.ok ? result.value.agentId : null)),
+    room: read.then((result) =>
       result.ok
         ? {
             ok: true,

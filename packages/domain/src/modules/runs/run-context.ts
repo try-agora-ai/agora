@@ -16,6 +16,7 @@ import {
   findEventByEventId,
   findEventBySeq,
   findRoomRoster,
+  isPersonalConversation,
   listAgentRepliesTo,
   listCallUtterances,
   listMessagesUpTo,
@@ -243,7 +244,9 @@ export async function buildRunContext(
   // The run's Room is in the same workspace by a foreign key, and Rooms are never deleted.
   if (!roster) throw new Error("The Room of a run was not found");
   // #307, G1: the section is made of the run's Room, and the instructions are the version's own, by its row's id.
-  const personal = await isAgoraAgent(deps.db, auth, run.agentId);
+  // ADR-0169: a catalog agent answers a personal conversation too; Metis alone has its platform Skills and memory.
+  const metis = await isAgoraAgent(deps.db, auth, run.agentId);
+  const personal = metis || (await isPersonalConversation(deps.db, auth, run.roomId));
   const section: ContextItem = {
     origin: { kind: "room", roomId: run.roomId },
     text: contextSection(deps.clock.now(), version.name, roster, personal),
@@ -252,7 +255,7 @@ export async function buildRunContext(
     origin: { kind: "agent_version", agentVersionId: version.id },
     text: version.instructions,
   };
-  const skills = personal
+  const skills = metis
     ? METIS_PLATFORM_SKILLS.map(({ skill }) => skill)
     : await listRunSkills(deps.db, auth, version.id);
   const skillsText = skillsSection(skills);
@@ -319,7 +322,7 @@ export async function buildRunContext(
   const snapshot = checkpoint?.ok ? checkpoint.value.snapshot : null;
   const recalled = await readRunMemory(deps, auth, run);
   const memorySources = recalled.items;
-  const personalRecord = personal ? renderMemory(memorySources, 8_000) : "";
+  const personalRecord = metis ? renderMemory(memorySources, 8_000) : "";
   const memory = snapshot ? [snapshot.text] : personalRecord ? [personalRecord] : [];
   const memoryItems: ContextItem[] = memorySources.map((item) => ({
     origin: {
