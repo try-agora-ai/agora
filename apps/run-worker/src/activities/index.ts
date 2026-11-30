@@ -941,7 +941,7 @@ export function createApprovalActivities(deps: ActivityDeps, settings: RunSettin
         clearInterval(beat);
       }
       if (!executed.ok) throw ApplicationFailure.nonRetryable("The run's action could not run", executed.error.code);
-      recordActionEnd(executed.value.status);
+      recordActionEnd(executed.value.status, executed.value.outcome);
       return executed.value;
     },
 

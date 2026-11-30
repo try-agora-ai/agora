@@ -280,3 +280,65 @@ it.each([
 
   expect(called).toEqual({ ok: true, value: { text, isError: false } });
 });
+
+// fails if: a 403 with the OAuth challenge of a missing scope, which the SDK raises as its own error, is taken for the
+// server being down instead of the account without access (#1402)
+it("a 403 with an insufficient_scope challenge gives forbidden", async () => {
+  const { linear, client } = await started();
+  linear.answerWithStatus(403, { "www-authenticate": 'Bearer error="insufficient_scope", scope="issues:write"' });
+
+  const called = await client.callOperation({ url: linear.url, token: TOKEN }, { operation: "list_issues", args: {} });
+
+  expect(called).toEqual({ ok: false, error: { code: "forbidden" } });
+});
+
+// fails if: a 403 or 429 already received is lost because its body never ended before the deadline, so a write reads
+// "not known whether it was done" though the server refused it (#1402)
+it.each([
+  { status: 403, headers: {}, error: { code: "forbidden" } },
+  { status: 429, headers: { "retry-after": "7" }, error: { code: "rate_limited", retryAfterSeconds: 7 } },
+])("a $status whose body never ends still gives its own code", async ({ status, headers, error }) => {
+  linear = await startFakeLinearMcpServer(TOKEN);
+  const client = createMcpToolServer({ allowedHosts: [linear.host], timeoutMs: 500 });
+  linear.answerWithStatus(status, headers, { holdBody: true });
+
+  const called = await client.callOperation({ url: linear.url, token: TOKEN }, { operation: "list_issues", args: {} });
+
+  expect(called).toEqual({ ok: false, error });
+});
+
+// fails if: a page that is not a list of operations, or whose cursor is not text, reads as a server with fewer
+// operations, so the ones the Tool has are marked removed (#1402)
+it.each([
+  { name: "a page without tools", pages: [{ tools: "none" }] },
+  {
+    name: "a cursor that is not text",
+    pages: [{ tools: [tool("list_issues", { type: "object" })], nextCursor: 2 }],
+  },
+])("$name gives server_unavailable, not a shorter list", async ({ pages }) => {
+  const { linear, client } = await started();
+  linear.listPages(pages);
+
+  const listed = await client.listOperations({ url: linear.url, token: TOKEN });
+
+  expect(listed).toEqual({ ok: false, error: { code: "server_unavailable" } });
+});
+
+// fails if: the first page is not counted, so 101 pages pass the limit of 100 (#1402)
+it("a listing of 101 pages gives server_unavailable, and one of 100 lists them all", async () => {
+  const { linear, client } = await started();
+  const pagesOf = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      ...(index === 0 ? {} : { cursor: `p${index}` }),
+      tools: [tool(`op_${index}`, { type: "object" })],
+      ...(index === count - 1 ? {} : { nextCursor: `p${index + 1}` }),
+    }));
+
+  linear.listPages(pagesOf(101));
+  const over = await client.listOperations({ url: linear.url, token: TOKEN });
+  linear.listPages(pagesOf(100));
+  const within = await client.listOperations({ url: linear.url, token: TOKEN });
+
+  expect(over).toEqual({ ok: false, error: { code: "server_unavailable" } });
+  expect(within.ok && within.value).toHaveLength(100);
+});

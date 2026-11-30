@@ -96,9 +96,13 @@ export async function executeAction(
     operation,
     status: approval.status,
     callStatus: called.status,
+    ...(called.outcome !== undefined && { callOutcome: called.outcome }),
     durationMs: Math.round(performance.now() - startedAt),
   });
-  if (moved) return ok(await finished(deps, auth, run, input.approvalId, called.status, called.result));
+  if (moved) {
+    const ended = await finished(deps, auth, run, input.approvalId, called.status, called.result);
+    return ok(called.outcome === undefined ? ended : { ...ended, outcome: called.outcome });
+  }
   if (approval.status === "interrupted") {
     // Interrupted while the Tool was called: the record stands, and the run reads that, not what the Tool answered.
     const result = called.reached ? CALLED_THEN_INTERRUPTED : INTERRUPTED_BEFORE_CALL;
@@ -178,7 +182,12 @@ async function call(
   tool: RoomTool,
   operation: string,
   args: Record<string, unknown>,
-): Promise<{ status: "executed" | "failed"; result: string; reached: boolean }> {
+): Promise<{
+  status: "executed" | "failed";
+  result: string;
+  reached: boolean;
+  outcome?: NonNullable<ActionResult["outcome"]>;
+}> {
   const token = await deps.toolTokens.readToolToken({
     workspaceId: auth.workspaceId,
     credentialId: tool.credentialId,
@@ -209,11 +218,16 @@ async function call(
           reached: true,
         };
       case "forbidden":
-        return { status: "failed", result: FORBIDDEN, reached: true };
+        return { status: "failed", result: FORBIDDEN, reached: true, outcome: "forbidden" };
       case "rate_limited":
-        return { status: "failed", result: rateLimited(called.error.retryAfterSeconds), reached: true };
+        return {
+          status: "failed",
+          result: rateLimited(called.error.retryAfterSeconds),
+          reached: true,
+          outcome: "rate_limited",
+        };
       case "operation_missing":
-        return { status: "failed", result: OPERATION_MISSING, reached: true };
+        return { status: "failed", result: OPERATION_MISSING, reached: true, outcome: "operation_missing" };
       default:
         return { status: "failed", result: UNKNOWN, reached: true };
     }

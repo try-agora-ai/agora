@@ -274,10 +274,8 @@ it.each(WRITE_FAILURES)(
 
     const executed = await executeAction(deps, owner, input);
 
-    expect(executed.ok && { status: executed.value.status, result: executed.value.result }).toEqual({
-      status: "failed",
-      result,
-    });
+    // The outcome goes with the result, so the Run Worker puts it on its span as agora.tool.outcome.
+    expect(executed.ok && executed.value).toEqual({ status: "failed", result, outcome: failure.code });
     const tool = await getTool(deps, owner, { toolId });
     expect(tool.ok && tool.value.needsReconnecting).toBe(false);
     // No new try: a call the fake answered once more would reach the server and be recorded.

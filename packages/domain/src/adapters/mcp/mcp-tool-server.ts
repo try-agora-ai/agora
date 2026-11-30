@@ -7,6 +7,7 @@ import {
   Client,
   type FetchLike,
   INVALID_PARAMS,
+  InsufficientScopeError,
   ProtocolError,
   SdkHttpError,
   StreamableHTTPClientTransport,
@@ -91,7 +92,7 @@ function pinnedLookup(addresses: string[]): LookupFunction {
 function pinnedFetch(
   addresses: string[] | undefined,
   signal: AbortSignal,
-  onRateLimited: (retryAfter: string | null) => void,
+  onRefused: (refusal: HttpRefusal) => void,
 ): FetchLike {
   return async (input, init) => {
     const request = new Request(input, init);
@@ -128,8 +129,9 @@ function pinnedFetch(
       if (name !== undefined && value !== undefined) answerHeaders.append(name, value);
     }
     const status = response.statusCode ?? 502;
-    // #1402: the SDK's error keeps the status only; how long to wait is read here.
-    if (status === 429) onRateLimited(answerHeaders.get("retry-after"));
+    // #1402: a 403 or 429 is kept as it arrives, with how long to wait: the SDK's error keeps the status only, and comes
+    // only once it has read the body, which may never end before the deadline.
+    if (status === 403 || status === 429) onRefused({ status, retryAfter: answerHeaders.get("retry-after") });
     const empty = status === 204 || status === 304 || request.method === "HEAD";
     if (empty) response.resume();
     return new Response(empty ? null : streamOf(response), {
@@ -159,18 +161,22 @@ function secondsOf(retryAfter: string | null): number | null {
   return retryAfter !== null && /^\d{1,9}$/.test(retryAfter.trim()) ? Number(retryAfter.trim()) : null;
 }
 
+/** #1402: a 403 or 429 the server answered, as the connection received it. */
+type HttpRefusal = { status: 403 | 429; retryAfter: string | null };
+
 /**
- * Why the server was not used, from what the SDK threw. #1402 (amends ADR-0063): only a 401 refuses the token; a 403
- * is the account without access to what was asked, a 429 a limit that did nothing, and an unknown tool (-32602, "not
- * found", as the MCP specification answers it) an operation the server no longer has.
+ * Why the server was not used, from what the SDK threw and the refusal the connection received. #1402 (amends
+ * ADR-0063): only a 401 refuses the token; a 403 (with or without the OAuth challenge of a missing scope) is the account
+ * without access to what was asked, a 429 a limit that did nothing, and an unknown tool (-32602, "not found", as the
+ * MCP specification answers it) an operation the server no longer has. A 403 or 429 received stands even when the SDK
+ * gave up on its body, by the deadline or otherwise.
  */
-function failureOf(error: unknown, retryAfter: string | null): ToolServerError {
-  if (error instanceof UnauthorizedError) return { code: "token_refused" };
-  if (error instanceof SdkHttpError) {
-    if (error.status === 401) return { code: "token_refused" };
-    if (error.status === 403) return { code: "forbidden" };
-    if (error.status === 429) return { code: "rate_limited", retryAfterSeconds: secondsOf(retryAfter) };
-  }
+function failureOf(error: unknown, refusal: HttpRefusal | undefined): ToolServerError {
+  if (error instanceof UnauthorizedError && !(error instanceof InsufficientScopeError))
+    return { code: "token_refused" };
+  if (error instanceof SdkHttpError && error.status === 401) return { code: "token_refused" };
+  if (refusal?.status === 429) return { code: "rate_limited", retryAfterSeconds: secondsOf(refusal.retryAfter) };
+  if (refusal?.status === 403 || error instanceof InsufficientScopeError) return { code: "forbidden" };
   if (
     error instanceof ProtocolError &&
     error.code === INVALID_PARAMS &&
@@ -253,11 +259,11 @@ export function createMcpToolServer(options: {
       // Every address the name has must be public: the connection may take any of them.
       if (addresses.length === 0 || !addresses.every(isPublicAddress)) return err({ code: "server_refused" });
     }
-    let retryAfter: string | null = null;
+    let refusal: HttpRefusal | undefined;
     const transport = new StreamableHTTPClientTransport(checked.url, {
       authProvider: { token: async () => access.token },
-      fetch: pinnedFetch(addresses, deadline, (header) => {
-        retryAfter = header;
+      fetch: pinnedFetch(addresses, deadline, (refused) => {
+        refusal = refused;
       }),
       redirectPolicy: "same-origin",
     });
@@ -274,7 +280,7 @@ export function createMcpToolServer(options: {
         ]),
       );
     } catch (error) {
-      return err(failureOf(error, retryAfter));
+      return err(failureOf(error, refusal));
     } finally {
       await client.close().catch(() => undefined);
     }
@@ -285,25 +291,32 @@ export function createMcpToolServer(options: {
       return withClient(access, options.timeoutMs ?? DEFAULT_TIMEOUT_MS, async (client, requestOptions) => {
         const operations: ToolServerOperation[] = [];
         const seen = new Set<string>();
+        let pages = 0;
         let cursor: string | undefined;
         do {
-          // #1402: a cursor given again, or pages without end, is a listing that never ends: refused at once.
-          if (cursor !== undefined && (seen.has(cursor) || seen.size >= MAX_LIST_PAGES)) {
+          // #1402: a cursor given again, or more pages than the limit (the first one counted), is a listing that never
+          // ends: refused at once.
+          if (pages >= MAX_LIST_PAGES || (cursor !== undefined && seen.has(cursor))) {
             throw new Error("the server's list of operations does not end");
           }
+          pages++;
           if (cursor !== undefined) seen.add(cursor);
           const page = await client.request(
             { method: "tools/list", params: cursor === undefined ? {} : { cursor } },
             ANY_RESULT,
             requestOptions,
           );
-          const entries = isJsonObject(page) && Array.isArray(page.tools) ? page.tools : [];
-          for (const entry of entries) {
+          // #1402: a page that is not a list of operations, or whose cursor is not text, is not a shorter list: taken
+          // as one, it would mark the Tool's operations removed. Only a bad entry is left out.
+          if (!isJsonObject(page) || !Array.isArray(page.tools)) throw new Error("a page that lists no operations");
+          if (page.nextCursor !== undefined && typeof page.nextCursor !== "string") {
+            throw new Error("a page whose cursor is not text");
+          }
+          for (const entry of page.tools) {
             const operation = operationOf(entry);
             if (operation) operations.push(operation);
           }
-          const next = isJsonObject(page) ? page.nextCursor : undefined;
-          cursor = typeof next === "string" ? next : undefined;
+          cursor = page.nextCursor;
         } while (cursor !== undefined);
         return operations;
       });

@@ -30,13 +30,24 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 /** A schema of JSON Schema: an object, or `true` or `false`. */
 const isSchema = (value: unknown) => typeof value === "boolean" || isObject(value);
 
-/** Why the run cannot offer an operation with `schema`, for the Owner to read; `null` when it can. */
 /**
  * Keywords the providers refuse at the top of a tool's input schema: Anthropic and OpenAI take only a plain object
  * there, and one tool they refuse fails the whole request, every other tool with it.
  */
 const NOT_AT_TOP = ["anyOf", "oneOf", "allOf", "not", "$ref", "enum", "const", "if"];
 
+/** Whether `pattern` compiles as the run's validator compiles it: an ECMAScript expression, with Unicode. */
+function compiles(pattern: unknown): boolean {
+  if (typeof pattern !== "string") return false;
+  try {
+    new RegExp(pattern, "u");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Why the run cannot offer an operation with `schema`, for the Owner to read; `null` when it can. */
 export function operationSchemaProblem(schema: Record<string, unknown>): string | null {
   if (schema.type !== undefined && schema.type !== "object") return "The input schema is not an object at the top.";
   const combined = NOT_AT_TOP.find((key) => key in schema);
@@ -54,6 +65,13 @@ function problemIn(schema: unknown, root: Record<string, unknown>): string | nul
   if (schema.$ref !== undefined && (typeof schema.$ref !== "string" || !resolves(schema.$ref, root))) {
     return `The input schema refers to "${String(schema.$ref)}", which it does not define.`;
   }
+  // #1402: a pattern that does not compile fails the validator on every call, as a type it does not know.
+  const patterns = [
+    ...("pattern" in schema ? [schema.pattern] : []),
+    ...Object.keys(isObject(schema.patternProperties) ? schema.patternProperties : {}),
+  ];
+  const broken = patterns.find((pattern) => !compiles(pattern));
+  if (broken !== undefined) return `The input schema has a pattern that does not compile: "${String(broken)}".`;
   if (schema.required !== undefined) {
     const names = Array.isArray(schema.required) && schema.required.every((each) => typeof each === "string");
     if (!names) return "The input schema has a required list that is not a list of names.";

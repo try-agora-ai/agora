@@ -73,13 +73,16 @@ export type FakeLinearMcpServer = {
   addContentOperation(name: string, content: Content[], structuredContent?: Record<string, unknown>): void;
   /** The server holds every answer `ms` before giving it, as a server that does not answer in time. */
   delayAnswers(ms: number): void;
-  /** #1402: the server answers every request with the token with `status` and `headers`, before any MCP. */
-  answerWithStatus(status: number, headers?: Record<string, string>): void;
+  /**
+   * #1402: the server answers every request with the token with `status` and `headers`, before any MCP; with
+   * `holdBody`, it sends the status and never ends the body, as a slow proxy.
+   */
+  answerWithStatus(status: number, headers?: Record<string, string>, options?: { holdBody?: boolean }): void;
   /**
    * #1402: the server answers `tools/list` with these pages as they are, by cursor (the first page has none), past the
    * checks of the official server: a schema it would refuse to send, or a cursor that never ends.
    */
-  listPages(pages: Array<{ cursor?: string; tools: unknown[]; nextCursor?: string }>): void;
+  listPages(pages: Array<{ cursor?: string; tools: unknown; nextCursor?: unknown }>): void;
   close(): Promise<void>;
 };
 
@@ -108,7 +111,7 @@ async function send(response: Response, out: ServerResponse): Promise<void> {
 /** The answer to a `tools/list` among `pages`, by its cursor; `undefined` for any other request. */
 async function rawList(
   request: Request,
-  pages: Array<{ cursor?: string; tools: unknown[]; nextCursor?: string }>,
+  pages: Array<{ cursor?: string; tools: unknown; nextCursor?: unknown }>,
 ): Promise<Response | undefined> {
   if (request.method !== "POST") return undefined;
   const message: unknown = await request.json();
@@ -130,8 +133,8 @@ async function rawList(
 export async function startFakeLinearMcpServer(token: string): Promise<FakeLinearMcpServer> {
   let accepted = token;
   let delayMs = 0;
-  let forced: { status: number; headers: Record<string, string> } | undefined;
-  let pages: Array<{ cursor?: string; tools: unknown[]; nextCursor?: string }> | undefined;
+  let forced: { status: number; headers: Record<string, string>; holdBody: boolean } | undefined;
+  let pages: Array<{ cursor?: string; tools: unknown; nextCursor?: unknown }> | undefined;
   const operations = [...LINEAR_OPERATIONS];
   const requests: FakeLinearMcpServer["requests"] = [];
   const calls: FakeLinearMcpServer["calls"] = [];
@@ -166,7 +169,13 @@ export async function startFakeLinearMcpServer(token: string): Promise<FakeLinea
       if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
       // Linear answers a missing or wrong API key with 401, before any MCP.
       if (!authorized) return new Response(JSON.stringify({ error: "invalid_token" }), { status: 401 });
-      if (forced) return new Response(JSON.stringify({ error: "refused" }), forced);
+      if (forced) {
+        const { status, headers, holdBody } = forced;
+        const body = holdBody
+          ? new ReadableStream<Uint8Array>({ start: (stream) => stream.enqueue(new TextEncoder().encode("{")) })
+          : JSON.stringify({ error: "refused" });
+        return new Response(body, { status, headers });
+      }
       const mcpRequest = await toRequest(request, `http://${request.headers.host}${request.url}`);
       const listed = pages && (await rawList(mcpRequest.clone(), pages));
       return listed ?? handler.fetch(mcpRequest);
@@ -214,8 +223,8 @@ export async function startFakeLinearMcpServer(token: string): Promise<FakeLinea
     delayAnswers(ms) {
       delayMs = ms;
     },
-    answerWithStatus(status, headers = {}) {
-      forced = { status, headers };
+    answerWithStatus(status, headers = {}, options = {}) {
+      forced = { status, headers, holdBody: options.holdBody === true };
     },
     listPages(next) {
       pages = next;

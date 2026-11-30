@@ -72,6 +72,21 @@ describe("the input schema of an operation", () => {
       schema: { $ref: "#/$defs/Input", $defs: { Input: { type: "object" } } },
       problem: "The input schema combines schemas at the top ($ref), which the models do not take.",
     },
+    {
+      name: "a pattern that does not compile",
+      schema: { type: "object", properties: { key: { type: "string", pattern: "([A-Z]+" } } },
+      problem: 'The input schema has a pattern that does not compile: "([A-Z]+".',
+    },
+    {
+      name: "a pattern property that does not compile",
+      schema: { type: "object", patternProperties: { "^x-(": { type: "string" } } },
+      problem: 'The input schema has a pattern that does not compile: "^x-(".',
+    },
+    {
+      name: "a pattern that is not text",
+      schema: { type: "object", properties: { key: { type: "string", pattern: 7 } } },
+      problem: 'The input schema has a pattern that does not compile: "7".',
+    },
   ])("refuses $name", ({ schema, problem }) => {
     expect(operationSchemaProblem(schema)).toBe(problem);
   });
@@ -89,6 +104,7 @@ describe("the input schema of an operation", () => {
           labels: { type: "array", items: { type: "string" } },
           due: { anyOf: [{ type: "string", format: "date" }, { type: "null" }] },
           priority: { type: ["integer", "null"], enum: [0, 1, 2, null] },
+          key: { type: "string", pattern: "^[A-Z]+-\\d+$" },
           team: { $ref: "#/$defs/Team" },
         },
         required: ["title"],

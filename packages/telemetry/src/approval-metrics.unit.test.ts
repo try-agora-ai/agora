@@ -1,5 +1,6 @@
 import { metrics } from "@opentelemetry/api";
 import { MeterProvider, MetricReader } from "@opentelemetry/sdk-metrics";
+import { InMemorySpanExporter, NodeTracerProvider, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-node";
 import { expect, it } from "vitest";
 import { recordActionEnd, recordApprovalDecision } from "./approval-metrics.ts";
 
@@ -14,6 +15,10 @@ class TestReader extends MetricReader {
 
 const reader = new TestReader();
 metrics.setGlobalMeterProvider(new MeterProvider({ readers: [reader] }));
+const spans = new InMemorySpanExporter();
+const provider = new NodeTracerProvider({ spanProcessors: [new SimpleSpanProcessor(spans)] });
+// The context manager, so the activity's span is the active one, as in the worker.
+provider.register();
 
 // fails if: a decision of an approval or the end of an action is not counted by its decision or state, the time to
 // the decision is not recorded in seconds, or any of them carries anything else: the workspace, the Room, the run, the
@@ -60,4 +65,23 @@ it("approvals count by decision with the time to it, and actions by state, with 
     { name: "agora.action.count", unit: "{action}", attributes: { "agora.action.status": "not_allowed" }, value: 1 },
   ]);
   expect(points).toHaveLength(6);
+});
+
+// fails if: an approved write the server refused with 403 or 429, or for an operation it no longer has, leaves the
+// activity's span without how the call ended, or one that ended otherwise gets an outcome it did not have (#1402)
+it("an action that ended with a call outcome says it on the activity's span", () => {
+  const tracer = provider.getTracer("test");
+  tracer.startActiveSpan("RunActivity:executeAction", (span) => {
+    recordActionEnd("failed", "rate_limited");
+    span.end();
+  });
+  tracer.startActiveSpan("RunActivity:executeAction", (span) => {
+    recordActionEnd("not_allowed");
+    span.end();
+  });
+
+  expect(spans.getFinishedSpans().map((span) => span.attributes)).toEqual([
+    { "agora.tool.outcome": "rate_limited" },
+    {},
+  ]);
 });
