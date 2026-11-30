@@ -107,6 +107,7 @@ import {
   RoomToolListResponse,
   RoomToolRequestsResponse,
   RoomTurnTakingBody,
+  RoomWelcomeBody,
   RoutineFiringListResponse,
   RoutineListResponse,
   RoutineResponse,
@@ -1151,6 +1152,13 @@ export const saveRoomTurnTaking = (client: ApiClient, roomId: string, turnTaking
   act(
     () => client.rooms[":roomId"]["turn-taking"].$put({ param: { roomId }, json: { turnTaking } }),
     answer([200], RoomTurnTakingBody),
+  );
+
+/** #1411: an admin of a team Room switches whether its lead agent welcomes new members; answers the switch as saved. */
+export const saveRoomWelcome = (client: ApiClient, roomId: string, welcomeNewMembers: boolean) =>
+  act(
+    () => client.rooms[":roomId"].welcome.$put({ param: { roomId }, json: { welcomeNewMembers } }),
+    answer([200], RoomWelcomeBody),
   );
 
 /** Manage → Members: the people of the workspace and the pending invites, for an Owner. */

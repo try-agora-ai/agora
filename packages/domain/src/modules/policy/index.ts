@@ -11,6 +11,7 @@ export {
   canSeeRoomMemory,
 } from "./can-change-room-memory.ts";
 export { canChangeRoomPermissions } from "./can-change-room-permissions.ts";
+export { canChangeRoomWelcome } from "./can-change-room-welcome.ts";
 export { canChangeTurnTaking } from "./can-change-turn-taking.ts";
 export { canConnectOwnToolAccount } from "./can-connect-own-tool-account.ts";
 export {

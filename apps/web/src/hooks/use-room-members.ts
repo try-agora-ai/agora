@@ -56,8 +56,21 @@ type OpenedRoom = Omit<
   | "canRestore"
   | "turnTaking"
   | "canChangeTurnTaking"
+  | "welcomeNewMembers"
+  | "canChangeWelcome"
 > &
-  Partial<Pick<RoomResponse, "archived" | "canArchive" | "canRestore" | "turnTaking" | "canChangeTurnTaking">> & {
+  Partial<
+    Pick<
+      RoomResponse,
+      | "archived"
+      | "canArchive"
+      | "canRestore"
+      | "turnTaking"
+      | "canChangeTurnTaking"
+      | "welcomeNewMembers"
+      | "canChangeWelcome"
+    >
+  > & {
     agents?: Agent[];
     members: OpenedMember[];
   };

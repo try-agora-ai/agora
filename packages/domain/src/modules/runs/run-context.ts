@@ -37,7 +37,7 @@ import {
   tokensOf,
 } from "./run-prompt.ts";
 import { findReadSteerSeqs } from "./run-steer.repo.ts";
-import { findRun, findTriggerSeqBefore, type RunRecord } from "./runs.repo.ts";
+import { findRun, findRunWelcome, findTriggerSeqBefore, type RunRecord } from "./runs.repo.ts";
 
 /**
  * What a run sends to the model (#18, item 5). `contextSectionTokens`: the estimate of the section of when and where the
@@ -243,6 +243,9 @@ export async function buildRunContext(
   const roster = await findRoomRoster(deps, auth, run.roomId);
   // The run's Room is in the same workspace by a foreign key, and Rooms are never deleted.
   if (!roster) throw new Error("The Room of a run was not found");
+  // #1411 (ADR-0171): a welcome (or its "Try again") reads only what it needs to greet; nothing of the Room's history.
+  const welcome = await findRunWelcome(deps.db, auth, run);
+  if (welcome) return ok(await welcomeContext(deps, auth, { run, version, roomName: roster.name, welcome }));
   // #307, G1: the section is made of the run's Room, and the instructions are the version's own, by its row's id.
   // ADR-0169: a catalog agent answers a personal conversation too; Metis alone has its platform Skills and memory.
   const metis = await isAgoraAgent(deps.db, auth, run.agentId);
@@ -549,6 +552,68 @@ export async function buildRunContext(
     contextCut,
     ...(images.length > 0 && { images }),
   });
+}
+
+/**
+ * #1411 (ADR-0171): the context of a welcome, kept to the least it needs (the Codex review of 2026-11-28): the tone, the
+ * agent's instructions (what the team does), the Room's name and the request to greet the person by the name they show,
+ * with a first task of the team's template. No message, memory, Skill nor board of the Room: whoever enters reads none
+ * of it through the welcome, and the run has no tools (`generateRunReply`).
+ */
+async function welcomeContext(
+  deps: Pick<Deps, "db" | "clock">,
+  auth: AuthContext,
+  input: {
+    run: RunRecord;
+    version: NonNullable<Awaited<ReturnType<typeof findAgentVersionById>>>;
+    roomName: string;
+    welcome: { userId: string; firstTask: string | null };
+  },
+): Promise<RunContext> {
+  const { run, version, welcome } = input;
+  const room = { kind: "room" as const, roomId: run.roomId };
+  const name = (await findPeopleNamesEverInWorkspace(deps.db, auth, [welcome.userId])).get(welcome.userId) ?? "Someone";
+  const tone: ContextItem = { origin: room, text: colleagueToneSection() };
+  const instructions: ContextItem = {
+    origin: { kind: "agent_version", agentVersionId: version.id },
+    text: version.instructions,
+  };
+  const section: ContextItem = {
+    origin: room,
+    text: [
+      "Context of this conversation:",
+      `- Today is ${WEEKDAYS[deps.clock.now().getUTCDay()]}, ${dayOf(deps.clock.now())}. Every time here is in UTC.`,
+      `- You are ${version.name}, the agent who speaks for the team in the Room "${input.roomName}".`,
+    ].join("\n"),
+  };
+  const task = welcome.firstTask === null ? "" : ` For example, they could ask you: "${welcome.firstTask}"`;
+  const request: ContextItem = {
+    origin: room,
+    text: [
+      `${name} is new in this Room. Welcome them in two or three short sentences: greet them as ${name},`,
+      "say in one sentence what this team does, from your instructions, and suggest one first task they could ask",
+      `you.${task} Do not ask them for anything else, and do not mention tools or settings.`,
+    ].join(" "),
+  };
+  checkRunContext(run, [tone, instructions, section, request]);
+  const prompt: RunPrompt = { fixed: [tone.text, instructions.text], memory: [], dynamic: [section.text] };
+  return {
+    systemPrompt: systemPromptOf(prompt),
+    contextSuffix: section.text,
+    contextBandTokens: {
+      fixed: tokensOf(prompt.fixed.join("\n\n")),
+      snapshot: 0,
+      conversation: tokensOf(request.text),
+      dynamic: tokensOf(section.text),
+    },
+    prompt,
+    model: version.model,
+    modelAccess: version.modelAccess,
+    reasoningLevel: version.reasoningLevel,
+    messages: [request.text],
+    contextSectionTokens: tokensOf(section.text),
+    contextCut: false,
+  };
 }
 
 /** ADR-0122: what the model is told of a message that reached it at a step of its work, before the message. */

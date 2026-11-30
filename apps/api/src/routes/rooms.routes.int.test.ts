@@ -134,6 +134,8 @@ it("the creator sees the new Room in the list and opens it with themselves as ad
     // #1328: the agents take part naturally by default, and the admin may switch it.
     turnTaking: "natural",
     canChangeTurnTaking: true,
+    welcomeNewMembers: true,
+    canChangeWelcome: false,
   });
   expect(deps.logger.lines).toContainEqual(
     expect.objectContaining({
