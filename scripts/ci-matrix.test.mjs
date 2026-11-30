@@ -315,7 +315,8 @@ test("the jobs that start Temporal's server prepare its binary in the cache dire
     [
       "tests",
       'run: eval "$COMMAND"',
-      "matrix.name == 'test:scripts' || matrix.name == 'test apps/run-worker' || matrix.name == 'test apps/connectors'",
+      // #1436: the job of the tests that start the run worker starts Temporal's server too (telemetry.int.test.ts).
+      "matrix.name == 'test:scripts' || matrix.name == 'test apps/run-worker' || matrix.name == 'start apps/run-worker' || matrix.name == 'test apps/connectors'",
     ],
     // #1086: each shard runs `bun run test:e2e` on its own specs.
     ["e2e", "bun run test:e2e $specs", undefined],
@@ -332,4 +333,32 @@ test("the jobs that start Temporal's server prepare its binary in the cache dire
       if (when) assert.ok(step.includes(`if: ${when}`), `${name}: ${step.split("\n")[0]}`);
     }
   }
+});
+
+// fails if: a pull request that changes what the run worker checks before it starts merges without the tests that start
+// it in production, as #1433 did and turned development red (#1436), runs them at a budget other than the push's, or a
+// pull request that changes another file of the worker runs them
+test("a pull request that changes the run worker's start checks runs the tests that start it, at the push's budget", () => {
+  const prFor = (files) => matrixFor({ event: "pull_request", files, root, baseVersion: () => undefined });
+  const start = (files) => prFor(files).tests.filter(({ name }) => name === "start apps/run-worker");
+  for (const file of ["apps/run-worker/src/config.ts", "apps/run-worker/src/main.ts"]) {
+    assert.deepEqual(start([file]), [
+      {
+        name: "start apps/run-worker",
+        command:
+          "bun run --filter @agora/run-worker test src/bundled-subscription-auth.int.test.ts src/telemetry.int.test.ts",
+        budget: 5,
+        timeout: 7,
+      },
+    ]);
+  }
+  assert.deepEqual(start(["apps/run-worker/src/activities/index.ts"]), []);
+  assert.deepEqual(start(["apps/run-worker/src/config.unit.test.ts"]), []);
+  assert.deepEqual(start(["apps/api/src/config.ts"]), []);
+  // The push's full suite already runs both files in `test apps/run-worker`.
+  const push = matrixFor({ event: "push", files: [], root });
+  assert.deepEqual(
+    named(push.tests).filter((name) => name.includes("run-worker")),
+    ["test apps/run-worker"],
+  );
 });
