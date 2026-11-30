@@ -57,6 +57,21 @@ describe("the input schema of an operation", () => {
       schema: { type: "object", required: "title" },
       problem: "The input schema has a required list that is not a list of names.",
     },
+    {
+      name: "a union at the top",
+      schema: { type: "object", anyOf: [{ required: ["id"] }, { required: ["key"] }] },
+      problem: "The input schema combines schemas at the top (anyOf), which the models do not take.",
+    },
+    {
+      name: "a one-of at the top without a type",
+      schema: { oneOf: [{ type: "object" }, { type: "object" }] },
+      problem: "The input schema combines schemas at the top (oneOf), which the models do not take.",
+    },
+    {
+      name: "a reference at the top",
+      schema: { $ref: "#/$defs/Input", $defs: { Input: { type: "object" } } },
+      problem: "The input schema combines schemas at the top ($ref), which the models do not take.",
+    },
   ])("refuses $name", ({ schema, problem }) => {
     expect(operationSchemaProblem(schema)).toBe(problem);
   });

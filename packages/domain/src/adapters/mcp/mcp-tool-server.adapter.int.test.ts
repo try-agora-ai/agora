@@ -180,3 +180,103 @@ it.each([
 
   expect(called).toEqual({ ok: true, value: { text, isError: false } });
 });
+
+const tool = (name: string, inputSchema: unknown) => ({ name, description: `${name} in Linear`, inputSchema });
+
+// fails if: one operation whose schema the SDK would refuse makes the whole list fail, so the Tool cannot be created,
+// instead of reaching the domain as it is, to be marked invalid there (#1402, P7)
+it("a page with an operation whose schema is not an object still lists every operation as the server gave it", async () => {
+  const { linear, client } = await started();
+  linear.listPages([
+    {
+      tools: [
+        tool("list_issues", { type: "object" }),
+        tool("list_teams", { type: "array", items: { type: "string" } }),
+      ],
+    },
+  ]);
+
+  const listed = await client.listOperations({ url: linear.url, token: TOKEN });
+
+  expect(listed.ok && listed.value.map(({ name, inputSchema }) => ({ name, inputSchema }))).toEqual([
+    { name: "list_issues", inputSchema: { type: "object" } },
+    { name: "list_teams", inputSchema: { type: "array", items: { type: "string" } } },
+  ]);
+});
+
+// fails if: an entry that is not an operation at all (no name, a schema that is not a JSON object) breaks the list, or
+// reaches the domain (#1402)
+it("an entry without a name or with a schema that is not an object is left out of the list", async () => {
+  const { linear, client } = await started();
+  linear.listPages([
+    { tools: [tool("list_issues", { type: "object" }), { description: "no name" }, tool("get_issue", "object")] },
+  ]);
+
+  const listed = await client.listOperations({ url: linear.url, token: TOKEN });
+
+  expect(listed.ok && listed.value.map(({ name, inputSchema }) => ({ name, inputSchema }))).toEqual([
+    { name: "list_issues", inputSchema: { type: "object" } },
+  ]);
+});
+
+// fails if: a cursor the server gives again holds the listing until the deadline, or loops forever (#1402)
+it("a cursor the server repeats ends the listing at once with server_unavailable", async () => {
+  linear = await startFakeLinearMcpServer(TOKEN);
+  const client = createMcpToolServer({ allowedHosts: [linear.host], timeoutMs: 10_000 });
+  linear.listPages([
+    { tools: [tool("list_issues", { type: "object" })], nextCursor: "page-2" },
+    { cursor: "page-2", tools: [tool("get_issue", { type: "object" })], nextCursor: "page-2" },
+  ]);
+
+  const startedAt = Date.now();
+  const listed = await client.listOperations({ url: linear.url, token: TOKEN });
+
+  expect(listed).toEqual({ ok: false, error: { code: "server_unavailable" } });
+  expect(Date.now() - startedAt).toBeLessThan(5_000);
+});
+
+// fails if: the pages after the first are lost
+it("the operations of every page are listed, in order", async () => {
+  const { linear, client } = await started();
+  linear.listPages([
+    { tools: [tool("list_issues", { type: "object" })], nextCursor: "page-2" },
+    { cursor: "page-2", tools: [tool("get_issue", { type: "object" })] },
+  ]);
+
+  const listed = await client.listOperations({ url: linear.url, token: TOKEN });
+
+  expect(listed.ok && listed.value.map(({ name }) => name)).toEqual(["list_issues", "get_issue"]);
+});
+
+// fails if: an answer with only structured content gives the model an empty "ok", or one with text gives the model
+// the same facts twice, or the structured content hides the line of what was not shown (#1402)
+it.each([
+  {
+    name: "only structured content",
+    content: [],
+    structured: { issues: [{ id: "ENG-1" }] },
+    text: '{"issues":[{"id":"ENG-1"}]}',
+  },
+  {
+    name: "text and structured content",
+    content: [{ type: "text" as const, text: "1 issue" }],
+    structured: { issues: [{ id: "ENG-1" }] },
+    text: "1 issue",
+  },
+  {
+    name: "structured content and an image",
+    content: [{ type: "image" as const, data: "iVBORw0KGgo=", mimeType: "image/png" }],
+    structured: { id: "ENG-1" },
+    text: '{"id":"ENG-1"}\n[1 image not shown]',
+  },
+])("an answer with $name gives the model its text once", async ({ content, structured, text }) => {
+  const { linear, client } = await started();
+  linear.addContentOperation("get_structured", content, structured);
+
+  const called = await client.callOperation(
+    { url: linear.url, token: TOKEN },
+    { operation: "get_structured", args: {} },
+  );
+
+  expect(called).toEqual({ ok: true, value: { text, isError: false } });
+});

@@ -181,7 +181,7 @@ it("a 403 on a read tells the model the account has no access, and the Tool stay
   expect(tool.ok && tool.value.needsReconnecting).toBe(false);
 });
 
-// fails if: a rate limit reads as "the Tool did not answer", or loses how long to wait (P12)
+// fails if: a rate limit reads as "the Tool did not answer", loses how long to wait, or is tried again on its own (P12)
 it.each([
   {
     name: "with Retry-After",
@@ -203,6 +203,8 @@ it.each([
 
   expect(replyText(reply)).toBe(text);
   expect(outcomes(deps)).toEqual(["rate_limited"]);
+  // No new try: a call the fake answered once more would reach the server and be recorded.
+  expect(toolServer.requests.filter((request) => request.kind === "call")).toEqual([]);
 });
 
 // fails if: an operation the server no longer has reads as "the Tool did not answer" (P11)
@@ -260,8 +262,8 @@ const WRITE_FAILURES: Array<{ failure: ToolServerError; result: string }> = [
   },
 ];
 
-// fails if: a write the server refused with 403 or 429, or for an operation it no longer has, reads as "not known
-// whether it was done", or a 403 marks the Tool to reconnect (P12)
+// fails if: a write the server refused with 403 or 429, or for an operation it no longer has, is tried again, reads
+// as "not known whether it was done", or a 403 marks the Tool to reconnect (P12)
 it.each(WRITE_FAILURES)(
   "an approved write the server answers with $failure.code was not done",
   async ({ failure, result }) => {
@@ -277,6 +279,8 @@ it.each(WRITE_FAILURES)(
     });
     const tool = await getTool(deps, owner, { toolId });
     expect(tool.ok && tool.value.needsReconnecting).toBe(false);
+    // No new try: a call the fake answered once more would reach the server and be recorded.
+    expect(toolServer.requests.filter((request) => request.kind === "call")).toEqual([]);
   },
 );
 

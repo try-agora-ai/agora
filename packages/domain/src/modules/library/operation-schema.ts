@@ -31,8 +31,18 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 const isSchema = (value: unknown) => typeof value === "boolean" || isObject(value);
 
 /** Why the run cannot offer an operation with `schema`, for the Owner to read; `null` when it can. */
+/**
+ * Keywords the providers refuse at the top of a tool's input schema: Anthropic and OpenAI take only a plain object
+ * there, and one tool they refuse fails the whole request, every other tool with it.
+ */
+const NOT_AT_TOP = ["anyOf", "oneOf", "allOf", "not", "$ref", "enum", "const", "if"];
+
 export function operationSchemaProblem(schema: Record<string, unknown>): string | null {
   if (schema.type !== undefined && schema.type !== "object") return "The input schema is not an object at the top.";
+  const combined = NOT_AT_TOP.find((key) => key in schema);
+  if (combined !== undefined) {
+    return `The input schema combines schemas at the top (${combined}), which the models do not take.`;
+  }
   return problemIn(schema, schema);
 }
 

@@ -27,6 +27,35 @@ import { bareHostname, checkServerUrl, isPublicAddress } from "./server-address.
 // never to what the name resolves to later. A failure is mapped to a code here and never logged: the error of the SDK
 // can quote the address, and the address can carry what the Owner put in it.
 
+/** #1402: how many pages of operations a listing reads before it takes the server for one that never ends. */
+const MAX_LIST_PAGES = 100;
+
+/**
+ * #1402: `tools/list` answered as the server gave it. The SDK's own schema refuses the whole page for one operation
+ * whose input schema is not an object, so one bad operation would keep the Tool from being created; the operations are
+ * read here instead, one by one, and the domain marks the invalid ones (ADR-0063, as amended). A Standard Schema that
+ * takes any value, so no validation library is needed.
+ */
+const ANY_RESULT = {
+  "~standard": { version: 1 as const, vendor: "agora", validate: (value: unknown) => ({ value }) },
+};
+
+const isJsonObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** One entry of a `tools/list` page as an operation; `undefined` for one without a name or a schema object. */
+function operationOf(entry: unknown): ToolServerOperation | undefined {
+  if (!isJsonObject(entry) || typeof entry.name !== "string" || entry.name === "") return undefined;
+  if (!isJsonObject(entry.inputSchema)) return undefined;
+  const annotations = isJsonObject(entry.annotations) ? entry.annotations : {};
+  return {
+    name: entry.name,
+    description: typeof entry.description === "string" ? entry.description : null,
+    inputSchema: { ...entry.inputSchema },
+    readOnlyHint: annotations.readOnlyHint === true,
+  };
+}
+
 /** E2: what an operation may take, when the caller does not say; a write is given 60 s by its caller (#386). */
 const DEFAULT_TIMEOUT_MS = 30_000;
 
@@ -255,18 +284,26 @@ export function createMcpToolServer(options: {
     async listOperations(access) {
       return withClient(access, options.timeoutMs ?? DEFAULT_TIMEOUT_MS, async (client, requestOptions) => {
         const operations: ToolServerOperation[] = [];
+        const seen = new Set<string>();
         let cursor: string | undefined;
         do {
-          const page = await client.listTools(cursor === undefined ? {} : { cursor }, requestOptions);
-          for (const tool of page.tools) {
-            operations.push({
-              name: tool.name,
-              description: tool.description ?? null,
-              inputSchema: { ...tool.inputSchema },
-              readOnlyHint: tool.annotations?.readOnlyHint === true,
-            });
+          // #1402: a cursor given again, or pages without end, is a listing that never ends: refused at once.
+          if (cursor !== undefined && (seen.has(cursor) || seen.size >= MAX_LIST_PAGES)) {
+            throw new Error("the server's list of operations does not end");
           }
-          cursor = page.nextCursor;
+          if (cursor !== undefined) seen.add(cursor);
+          const page = await client.request(
+            { method: "tools/list", params: cursor === undefined ? {} : { cursor } },
+            ANY_RESULT,
+            requestOptions,
+          );
+          const entries = isJsonObject(page) && Array.isArray(page.tools) ? page.tools : [];
+          for (const entry of entries) {
+            const operation = operationOf(entry);
+            if (operation) operations.push(operation);
+          }
+          const next = isJsonObject(page) ? page.nextCursor : undefined;
+          cursor = typeof next === "string" ? next : undefined;
         } while (cursor !== undefined);
         return operations;
       });
