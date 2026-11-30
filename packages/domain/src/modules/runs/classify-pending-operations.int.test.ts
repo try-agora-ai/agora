@@ -172,7 +172,8 @@ it("a workspace that runs out of credits during a pass is not judged again in it
   expect(judge.calls).toHaveLength(1);
 });
 
-// fails if: the judge's answer for one revision of an operation is written on the revision that replaced it meanwhile
+// fails if: the judge's answer for one revision of an operation is written on the revision that replaced it meanwhile,
+// or the call it made is not billed
 it("a judgement of a revision replaced while the judge thought is not written, and the new one stays pending", async () => {
   const server = new FakeToolServer();
   const url = "https://mcp.tracker.test/mcp";
@@ -201,4 +202,8 @@ it("a judgement of a revision replaced while the judge thought is not written, a
     after: undefined,
   });
   expect((await classes(deps, owner, toolId)).issue_things).toEqual(["sensitive", "judge_pending"]);
+  // The call was made and paid for, though its answer is not kept: it is billed once, as its own event.
+  expect(await usageCostBySource(deps, owner, { since: new Date(0) })).toEqual([
+    { source: "tool_judge", events: 1, costMicroUsd: 40, millicredits: 12 },
+  ]);
 });

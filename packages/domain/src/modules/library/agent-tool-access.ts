@@ -10,6 +10,7 @@ import { agentCollections } from "./agent-collections.ts";
 import { agentSkills } from "./agent-skills.ts";
 import {
   findAgentToolAccess,
+  holdAgentToolAccess,
   insertReadWriteAccess,
   listActiveAgents,
   listAgentToolAccess,
@@ -18,6 +19,7 @@ import {
 import { agentTools } from "./agent-tools.ts";
 import {
   findToolRecord,
+  holdOperationRevision,
   listToolOperationRecords,
   listToolRecords,
   listVersionToolIds,
@@ -160,4 +162,36 @@ export async function findAgentLevel(
   input: { agentId: string; toolId: string },
 ): Promise<ToolAccessLevel> {
   return (await findAgentToolAccess(db, auth, input))?.level ?? "ask";
+}
+
+/**
+ * ADR-0168: what an approval by rule or by level rests on, held until the transaction ends, for the execution to
+ * decide on it as it stands: the operation's row first (`FOR SHARE`, so a correction of its class or a new revision
+ * waits), its class read under that lock, then the agent's level (`FOR SHARE`). `undefined` when the operation is gone.
+ */
+export async function holdApprovalGround(
+  tx: Tx,
+  auth: AuthContext,
+  input: { agentId: string; toolId: string; operation: string },
+): Promise<
+  | {
+      revisionId: string;
+      access: ToolAccess;
+      level: { level: ToolAccessLevel; grantedBy: string } | undefined;
+      accountMode: "shared" | "personal";
+    }
+  | undefined
+> {
+  const revisionId = await holdOperationRevision(tx, auth, input.toolId, input.operation);
+  if (revisionId === undefined) return undefined;
+  const access = await findOperationAccess(tx, auth, input);
+  const record = await findToolRecord(tx, auth, input.toolId);
+  if (access === undefined || !record) return undefined;
+  const granted = await holdAgentToolAccess(tx, auth, input);
+  return {
+    revisionId,
+    access,
+    level: granted && { level: granted.level, grantedBy: granted.grantedBy },
+    accountMode: record.accountMode,
+  };
 }

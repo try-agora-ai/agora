@@ -3,6 +3,7 @@ import { afterEach, expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testing/fake-linear-mcp-server.ts";
+import { holdingAgentToolAccess, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { mentionOf, roomWithAgent } from "../../testing/runs.ts";
 import { askApproval, linearTool, toolServerFor } from "../../testing/tools.ts";
@@ -236,4 +237,38 @@ it.each([
   expect(done.ok).toBe(true);
   expect((await findApproval(room.deps.db, room.owner, asked.approvalId))?.status).toBe("not_allowed");
   expect(room.linear.calls).toEqual([]);
+});
+
+// fails if: an Owner's correction to sensitive that lands while the execution decides is not held back until the
+// execution has decided, so the write runs on a class that no longer holds (ADR-0168)
+it("a correction to sensitive made while the execution decides waits for it, and never slips in between", async () => {
+  const room = await atlasWithNewLinear();
+  const asked = await askApproval(room.deps, room.owner, { ...room, triggerSeq: room.requestSeq, args: ISSUE });
+  const permissionsVersion = (await findPermissionsVersion(room.deps.db, room.owner, room.roomId)) ?? -1;
+  let correctedWhileDeciding = false;
+
+  const [executed, corrected] = await holdingAgentToolAccess(room, async () => {
+    // The execution takes the operation's row, reads its class, and waits at the agent's level, held here.
+    const execution = await startAndWait(1, () =>
+      executeAction(room.deps, room.owner, { runId: asked.runId, approvalId: asked.approvalId, permissionsVersion }),
+    );
+    let done = false;
+    const correction = await startAndWait(2, () =>
+      classifyToolOperations(room.deps, room.owner, {
+        toolId: room.toolId,
+        operations: [{ name: "create_issue", access: "sensitive" }],
+      }).finally(() => {
+        done = true;
+      }),
+    );
+    // Still deciding: a correction that did not wait for the operation's row is already done here.
+    correctedWhileDeciding = done;
+    return [execution.pending, correction.pending] as const;
+  });
+
+  expect(correctedWhileDeciding).toBe(false);
+  expect((await executed).ok).toBe(true);
+  expect((await corrected).ok).toBe(true);
+  expect((await findApproval(room.deps.db, room.owner, asked.approvalId))?.status).toBe("executed");
+  expect(room.linear.calls.filter((call) => call.operation === "create_issue")).toHaveLength(1);
 });

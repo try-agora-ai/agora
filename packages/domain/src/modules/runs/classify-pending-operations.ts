@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
+import { uuidv7 } from "../../platform/ids.ts";
 import { errorFields } from "../../platform/logger.ts";
 import type {
   ToolOperationClass,
@@ -33,8 +34,9 @@ const CLAIM_SECONDS = 60;
  * ADR-0168, on the Run Worker: a page of the operations of the Tools whose name has no verb the rules know, after
  * `after`, judged by the cheap model (or read from its cache) as a write or a sensitive one, and written back while
  * still pending in the revision the judge read. ADR-0154: each call is a usage event `tool_judge` of the operation's
- * workspace, debited; the workspace's credits are checked before each call, and at most `PER_WORKSPACE` of its
- * operations are judged per pass. One replica of the worker claims an operation before judging it. A failure, or no
+ * workspace, debited, by a key of its own per real call; the workspace's credits are checked before each call, and at
+ * most `PER_WORKSPACE` of its operations are judged per pass. One replica of the worker claims an operation before
+ * judging it, so two replicas do not pay for the same judgement. A failure, or no
  * credits, leaves the operation pending, sensitive, for a later pass. How many it classified, by source, and where the
  * next pass starts (`undefined`: from the first page again).
  */
@@ -59,6 +61,9 @@ export async function classifyPendingOperations(
       if ((await deps.redis.countInWindow(claim, CLAIM_SECONDS)).count !== 1) continue;
       if (!(await hasModelCredits(deps, scope))) continue;
       calls.set(scope.workspaceId, made + 1);
+      // ADR-0154: each real call of the judge is its own usage event, written once by this id: a worker that dies after
+      // the call and before the answer is kept makes a new call later, with a new id, and both are billed.
+      const callId = uuidv7(deps.clock.now());
       let judged: ToolOperationJudgement;
       try {
         judged = await deps.operationJudge.classify(
@@ -75,8 +80,7 @@ export async function classifyPendingOperations(
         await recordModelUsage(deps, scope, {
           source: "tool_judge",
           subject: toPublicId("tool", operation.toolId),
-          // The revision of the operation, judged once under the claim: a later revision is a call of its own.
-          attempt: `${operation.id}:${operation.revisionId}`,
+          attempt: callId,
           call: 1,
           model: deps.operationJudge.model,
           usage: judged.usage,

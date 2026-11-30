@@ -115,3 +115,26 @@ export async function findAgentToolAccess(
   const [found] = await listAgentToolAccess(db, auth, input);
   return found;
 }
+
+/**
+ * ADR-0168: the agent's level on the Tool, its row held `FOR SHARE` until the transaction ends: a change of the level
+ * waits for whoever decides on it. `undefined` when none was set.
+ */
+export async function holdAgentToolAccess(
+  tx: Tx,
+  auth: AuthContext,
+  input: { agentId: string; toolId: string },
+): Promise<AgentToolAccessRecord | undefined> {
+  const [row] = await tx
+    .select(columns)
+    .from(agentToolAccess)
+    .where(
+      and(
+        inWorkspace(agentToolAccess.workspaceId, auth),
+        eq(agentToolAccess.agentId, input.agentId),
+        eq(agentToolAccess.toolId, input.toolId),
+      ),
+    )
+    .for("share");
+  return row && { ...row, level: asLevel(row.level) };
+}

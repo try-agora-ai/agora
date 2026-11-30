@@ -6,6 +6,7 @@ export {
   findAgentLevel,
   findOperationAccess,
   findWriteLevel,
+  holdApprovalGround,
   listToolAccessLevels,
   setAgentToolAccess,
 } from "./agent-tool-access.ts";

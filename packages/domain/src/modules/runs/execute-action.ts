@@ -2,10 +2,9 @@ import { toPublicId } from "@agora/contracts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { findActiveRole } from "../identity/index.ts";
+import { holdMemberRole } from "../identity/index.ts";
 import {
-  findOperationAccess,
-  findWriteLevel,
+  holdApprovalGround,
   holdOperationRevision,
   listRoomTools,
   markToolNeedsReconnecting,
@@ -260,24 +259,28 @@ async function call(
  * force, which stays held (`FOR SHARE`) until the caller's transaction ends.
  */
 /**
- * ADR-0168: whether what let the write run without a person still holds now, in `tx` under the Room's lock: never for
- * a sensitive operation; for one the level approved, the agent's level still lets it run, set by the same person, who
- * is still an Owner, and the operation is in the revision the request was written under.
+ * ADR-0168: whether what let the write run without a person still holds now, in `tx` under the Room's lock, its
+ * ground held until the transition commits (`holdApprovalGround`, then the granter's member row): never for a
+ * sensitive operation; for one the level approved, the agent's level still lets it run, set by the same person, who is
+ * still an Owner, and the operation is in the revision the request was written under.
  */
 async function automaticStillHolds(tx: Tx, auth: AuthContext, run: RunRecord, approval: ApprovalRecord) {
-  const found = await findWriteLevel(tx, auth, {
+  const ground = await holdApprovalGround(tx, auth, {
     agentId: run.agentId,
     toolId: approval.toolId,
     operation: approval.operation,
   });
-  const access = found?.access ?? (await findOperationAccess(tx, auth, approval));
-  if (access === undefined || access === "sensitive") return false;
+  if (!ground || ground.access === "sensitive") return false;
   if (!approval.byLevel) return true;
-  if (!found || !canRunWithoutApproval(found) || found.grantedBy !== approval.decidedBy) return false;
-  const role = await findActiveRole(tx, auth, found.grantedBy);
+  const { level } = ground;
+  if (!level || level.grantedBy !== approval.decidedBy) return false;
+  if (!canRunWithoutApproval({ level: level.level, access: ground.access, accountMode: ground.accountMode })) {
+    return false;
+  }
+  // Their own row held `FOR SHARE`: the Owner stays one until the transition commits.
+  const role = await holdMemberRole(tx, auth, level.grantedBy);
   if (role === null || !canManageTools({ role })) return false;
-  const held = await holdOperationRevision(tx, auth, approval.toolId, approval.operation);
-  return approval.operationRevisionId === null || held === approval.operationRevisionId;
+  return approval.operationRevisionId === null || ground.revisionId === approval.operationRevisionId;
 }
 
 async function ruleStillHolds(
