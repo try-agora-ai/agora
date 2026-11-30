@@ -305,3 +305,59 @@ it("a Manager creates a group, puts a person in it, previews and removes it", as
   expect(impact).toEqual({ people: [], roomCount: 0 });
   expect((await send(app, member.session, "DELETE", `/groups/${group.id}`)).status).toBe(204);
 });
+
+// fails if: POST /collections drops the groups chosen, lets a member outside them read it, or takes another
+// workspace's group (#1409)
+it("a Collection created for a group is read by its people, not found by others, and refuses a foreign group", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const { owner, member, group } = await scenario(app, deps);
+  const outsider = await memberOf(app, deps, owner.session, {
+    subject: "google-alan",
+    email: "alan@acme.test",
+    name: "Alan",
+  });
+  expect((await send(app, owner.session, "PUT", `/groups/${group.id}/members/${member.userId}`)).status).toBe(204);
+
+  const restricted = await expectJson(
+    await send(app, owner.session, "POST", "/collections", {
+      name: "Sales notes",
+      items: [],
+      audience: "restricted",
+      groupIds: [group.id],
+    }),
+    201,
+    CollectionResponse,
+  );
+  expect(restricted.audience).toBe("restricted");
+  const groups = await expectJson(
+    await app.request(`/collections/${restricted.id}/groups`, { headers: owner.session }),
+    200,
+    CollectionGroupsResponse,
+  );
+  expect(groups.grants.map((grant) => [grant.group.name, grant.role])).toEqual([["Sales team", "reader"]]);
+  expect((await app.request(`/collections/${restricted.id}`, { headers: member.session })).status).toBe(200);
+  expect(await problemOf(await app.request(`/collections/${restricted.id}`, { headers: outsider.session }), 404)).toBe(
+    "not_found",
+  );
+
+  const globex = await ownerOf(app, deps, linus, "Globex");
+  const theirs = await expectJson(
+    await send(app, globex.session, "POST", "/groups", { name: "Ops" }),
+    201,
+    GroupResponse,
+  );
+  const foreign = await send(app, owner.session, "POST", "/collections", {
+    name: "Ops notes",
+    items: [],
+    groupIds: [theirs.id],
+  });
+  expect(await problemOf(foreign, 404)).toBe("group_not_found");
+  const open = await send(app, owner.session, "POST", "/collections", {
+    name: "Ops notes",
+    items: [],
+    audience: "open",
+    groupIds: [group.id],
+  });
+  expect(await problemOf(open, 400)).toBe("validation_failed");
+});

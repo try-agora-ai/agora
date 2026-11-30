@@ -100,7 +100,8 @@ export const agentVersion = pgTable(
     createdBy: uuid("created_by").notNull(),
     /**
      * #1309: why Agora saved the version itself, with no person behind it: `model_retired` moved the agent off a model
-     * no longer offered. `null` for a version a person saved.
+     * no longer offered; #1409 (ADR-0170): `company_collection` gave it the workspace's Company. `null` for a version
+     * a person saved.
      */
     systemChange: text("system_change"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
@@ -123,7 +124,7 @@ export const agentVersion = pgTable(
     check("agent_version_number_check", sql`${table.number} > 0`),
     check("agent_version_model_access_check", sql`${table.modelAccess} in ('api', 'subscription')`),
     check("agent_version_reasoning_level_check", sql`${table.reasoningLevel} in ('off', 'low', 'medium', 'high')`),
-    check("agent_version_system_change_check", sql`${table.systemChange} in ('model_retired')`),
+    check("agent_version_system_change_check", sql`${table.systemChange} in ('model_retired', 'company_collection')`),
   ],
 );
 

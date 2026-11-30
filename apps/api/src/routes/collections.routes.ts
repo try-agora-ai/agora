@@ -214,9 +214,14 @@ export const collectionRoutes = (deps: Deps) =>
         name: body.name,
         description: body.description,
         audience: body.audience,
+        groupIds: body.groupIds?.map((groupId) => groupIdOf({ groupId })),
         items: itemsOf(body),
       });
-      if (!result.ok) return collectionProblem(c, result.error);
+      if (!result.ok) {
+        // #1409: a chosen group not of the workspace is answered as one that does not exist.
+        if (result.error.code === "group_not_found") return groupProblem(c, result.error);
+        return collectionProblem(c, result.error);
+      }
       return c.json(toCollectionDto(result.value), 201);
     })
     .get("/:collectionId", validate("param", CollectionParam), async (c) => {
