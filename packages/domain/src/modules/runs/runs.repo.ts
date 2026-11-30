@@ -34,7 +34,7 @@ import {
   type RunStop,
 } from "../rooms/index.ts";
 import type { RunSpent } from "./run-budget.ts";
-import { run, runToolCall } from "./runs.schema.ts";
+import { run, runToolCall, runWelcome } from "./runs.schema.ts";
 
 /** How a done run ended (#19): its reply posted, or why the reply did not enter the Room. */
 export type DoneOutcome = "posted" | "requester_lost_access" | "agent_not_in_room" | "held";
@@ -875,4 +875,48 @@ export async function findRunsOfRequests(
   return new Map(
     rows.map((row) => [`${row.roomId}:${row.triggerSeq}`, { id: row.id, status: asRunStatus(row.status) }]),
   );
+}
+
+/**
+ * #1411 (ADR-0171): marks the person as welcomed into the Room by `runId`, in the transaction that writes the run, under
+ * the Room's lock; `false` when they already were (the unique index of `run_welcome`).
+ */
+export async function insertRunWelcome(
+  tx: Tx,
+  auth: WorkspaceScope,
+  values: { id: string; roomId: string; userId: string; runId: string; firstTask: string | null; createdAt: Date },
+): Promise<boolean> {
+  const rows = await tx
+    .insert(runWelcome)
+    .values({ ...values, workspaceId: auth.workspaceId })
+    .onConflictDoNothing()
+    .returning({ id: runWelcome.id });
+  return rows.length > 0;
+}
+
+/** #1411 (ADR-0171): whether the person was already welcomed into the Room. */
+export async function isWelcomed(db: Db | Tx, auth: WorkspaceScope, roomId: string, userId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: runWelcome.id })
+    .from(runWelcome)
+    .where(
+      and(inWorkspace(runWelcome.workspaceId, auth), eq(runWelcome.roomId, roomId), eq(runWelcome.userId, userId)),
+    );
+  return row !== undefined;
+}
+
+/**
+ * #1411 (ADR-0171): the welcome `runId` is, who it greets and the first task it suggests; none for any other run. A
+ * "Try again" of a welcome passes the run it repeats.
+ */
+export async function findRunWelcome(
+  db: Db | Tx,
+  auth: WorkspaceScope,
+  runId: string,
+): Promise<{ userId: string; firstTask: string | null } | undefined> {
+  const [row] = await db
+    .select({ userId: runWelcome.userId, firstTask: runWelcome.firstTask })
+    .from(runWelcome)
+    .where(and(inWorkspace(runWelcome.workspaceId, auth), eq(runWelcome.runId, runId)));
+  return row;
 }

@@ -87,6 +87,11 @@ export const room = pgTable(
      */
     leadAgentId: uuid("lead_agent_id"),
     /**
+     * #1411 (ADR-0171): whether the team's lead agent welcomes each person who enters the Room for the first time.
+     * Read only for a team Room; an admin of the Room turns it off.
+     */
+    welcomeNewMembers: boolean("welcome_new_members").notNull().default(true),
+    /**
      * ADR-0169: the catalog agent a personal conversation was opened with, who answers its messages in place of Metis;
      * `null` for a conversation with Metis and for any other kind.
      */

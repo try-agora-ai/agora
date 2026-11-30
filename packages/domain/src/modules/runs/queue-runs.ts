@@ -6,13 +6,14 @@ import { uuidv7 } from "../../platform/ids.ts";
 import type { Logger } from "../../platform/logger.ts";
 import { err, ok } from "../../platform/result.ts";
 import { findAgentRecord } from "../agents/index.ts";
-import type { RunRefusal } from "../billing/index.ts";
+import { holdCreditsForWelcomeIn, type RunRefusal } from "../billing/index.ts";
 import { canAgentAnswer, canPostMessage, type RoomKind } from "../policy/index.ts";
 import {
   announceRoomEvent,
   appendEvent,
   appendEventIn,
   findRoomTurnFacts,
+  findRoomWelcomeFacts,
   listRoomAgentIds,
   type NewRoomEvent,
   type RoomNotFound,
@@ -21,7 +22,7 @@ import {
 } from "../rooms/index.ts";
 import { admitQueuedRunIn, logRunRefused } from "./run-admission.ts";
 import { queuedEventId } from "./run-event-id.ts";
-import { countQueuedRuns, findRun, insertQueuedRun } from "./runs.repo.ts";
+import { countQueuedRuns, findRun, insertQueuedRun, insertRunWelcome, isWelcomed } from "./runs.repo.ts";
 
 export type QueuedRun = {
   runId: string;
@@ -45,10 +46,21 @@ type QueueInput = {
    * entry nobody called for (`uncalled`), the Room still in `natural` turn-taking. Otherwise no run.
    */
   chatTurn?: { maxQueued: number; uncalled: boolean };
+  /**
+   * #1411 (ADR-0171): the team Room's welcome of the requester, by its lead agent. Under the lock, the Room must still
+   * welcome new members, the agent still lead it and be in it, the person not be welcomed yet, and the workspace have
+   * the credits its admission reserves; otherwise nothing is written, not even a line. The mark is written with the run.
+   */
+  welcome?: { firstTask: string | null };
+};
+
+/** #1411 (ADR-0171): why a welcome was not written under the Room's lock. */
+export type WelcomeRefusal = {
+  code: "not_a_team_room" | "switched_off" | "no_lead" | "already_welcomed" | "no_credits";
 };
 
 /** The queued event of the agent's run, and the steps that write the run row with it under the Room's lock. */
-function queuedRun(
+export function queuedRun(
   deps: Pick<Deps, "clock" | "logger" | "billing">,
   auth: AuthContext,
   input: QueueInput,
@@ -80,6 +92,7 @@ function queuedRun(
       // Stryker disable next-line ObjectLiteral: queueRuns and queueRunsIn only compare the code to event_id_conflict and answer [] for any other refusal, so err({}) writes and returns the same.
       if (access.value.archived) return err({ code: "room_archived" as const });
       if (input.chatTurn !== undefined) return admitChatTurn(tx, auth, input, agentId, input.chatTurn);
+      if (input.welcome !== undefined) return admitWelcome(tx, deps, auth, input, agentId);
       return ok(undefined);
     },
     change: async (tx: Tx) => {
@@ -100,6 +113,18 @@ function queuedRun(
       });
       // The run and its queued event are written together, so a run without the event cannot exist.
       if (!inserted) throw new Error("A run exists for this message and agent without its queued event");
+      if (input.welcome !== undefined) {
+        const marked = await insertRunWelcome(tx, auth, {
+          id: uuidv7(now),
+          roomId: input.roomId,
+          userId: auth.userId,
+          runId,
+          firstTask: input.welcome.firstTask,
+          createdAt: now,
+        });
+        // Checked under this same lock in `authorize`: only another welcome of the Room writes a mark.
+        if (!marked) throw new Error("A person was welcomed into the Room while its lock was held");
+      }
       return ok(undefined);
     },
     // ADR-0151: admitted with its reservation of credits, or refused, after its queued event and under the same lock.
@@ -133,6 +158,26 @@ async function admitChatTurn(
   return queued >= maxQueued ? err({ code: "agent_queue_full" as const }) : ok(undefined);
 }
 
+/** #1411 (ADR-0171): under the Room's lock, whether the welcome of the requester by `agentId` may still be written. */
+async function admitWelcome(
+  tx: Tx,
+  deps: Pick<Deps, "clock" | "logger" | "billing">,
+  auth: AuthContext,
+  input: QueueInput,
+  agentId: string,
+) {
+  const facts = await findRoomWelcomeFacts(tx, auth, input.roomId);
+  if ((facts?.teamTemplate ?? null) === null) return err<WelcomeRefusal>({ code: "not_a_team_room" });
+  if (!facts?.welcomeNewMembers) return err<WelcomeRefusal>({ code: "switched_off" });
+  if (facts.leadAgentId !== agentId || !(await listRoomAgentIds(tx, auth, input.roomId)).includes(agentId))
+    return err<WelcomeRefusal>({ code: "no_lead" });
+  if (await isWelcomed(tx, auth, input.roomId, auth.userId)) return err<WelcomeRefusal>({ code: "already_welcomed" });
+  // ADR-0151: decided as the admission in `after` will decide it, so a refused welcome writes no line in the Room.
+  if ((await holdCreditsForWelcomeIn(tx, deps, auth, { agentId })) !== null)
+    return err<WelcomeRefusal>({ code: "no_credits" });
+  return ok(undefined);
+}
+
 /** ADR-0014: ids and state only. The source of the counter of runs created. */
 export function logRunCreated(logger: Logger, roomId: string, run: QueuedRun): void {
   logger.info("run created", {
@@ -161,6 +206,7 @@ export async function queueRuns(
     const { event: queuedEvent, steps, admission } = queuedRun(deps, auth, input, agentId);
     const outcome = await appendEvent<
       | { code: "agent_not_found" | "not_room_admin" | "room_archived" | "called_only" | "agent_queue_full" }
+      | WelcomeRefusal
       | RoomNotFound
     >(deps, auth, queuedEvent, steps);
     // The event id comes from the run's own key (message and agent): another event cannot hold it.
@@ -201,6 +247,7 @@ export async function queueRunsIn(
     const { event: queuedEvent, steps, admission } = queuedRun(deps, auth, input, agentId);
     const outcome = await appendEventIn<
       | { code: "agent_not_found" | "not_room_admin" | "room_archived" | "called_only" | "agent_queue_full" }
+      | WelcomeRefusal
       | RoomNotFound
     >(tx, deps, auth, queuedEvent, steps);
     if (!outcome.ok && outcome.error.code === "event_id_conflict") throw new Error("A run's queued event id is taken");

@@ -1107,6 +1107,47 @@ export async function setRoomTurnTaking(tx: Tx, auth: AuthContext, roomId: strin
     .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId)));
 }
 
+/**
+ * #1411 (ADR-0171): what the welcome of a team Room reads of it: its kind, whether it is archived, its team template,
+ * its lead agent and whether it welcomes new members; none for a Room the workspace does not have.
+ */
+export async function findRoomWelcomeFacts(
+  db: Db | Tx,
+  auth: WorkspaceScope,
+  roomId: string,
+): Promise<
+  | {
+      kind: string;
+      archived: boolean;
+      teamTemplate: string | null;
+      leadAgentId: string | null;
+      welcomeNewMembers: boolean;
+    }
+  | undefined
+> {
+  const [row] = await db
+    .select({
+      kind: room.kind,
+      archivedAt: room.archivedAt,
+      teamTemplate: room.teamTemplate,
+      leadAgentId: room.leadAgentId,
+      welcomeNewMembers: room.welcomeNewMembers,
+    })
+    .from(room)
+    .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId)));
+  if (row === undefined) return undefined;
+  const { archivedAt, ...rest } = row;
+  return { ...rest, archived: archivedAt !== null };
+}
+
+/** #1411 (ADR-0171): switches whether the team Room's lead welcomes new members. */
+export async function setRoomWelcome(tx: Tx, auth: AuthContext, roomId: string, welcomeNewMembers: boolean) {
+  await tx
+    .update(room)
+    .set({ welcomeNewMembers })
+    .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId)));
+}
+
 /** `SELECT ... FOR UPDATE` on the Room row (ADR-0010): appendEvent holds it until the commit. */
 export async function lockRoom(tx: Tx, auth: WorkspaceScope, roomId: string): Promise<boolean> {
   const rows = await tx
