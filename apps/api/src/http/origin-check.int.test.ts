@@ -294,6 +294,7 @@ const WRITE_ROUTES = [
   "POST /agents/:agentId/access-requests",
   "POST /agents/:agentId/archive",
   "POST /agents/:agentId/restore",
+  "PUT /agents/:agentId/talk-audience",
   "POST /collections",
   "PATCH /collections/:collectionId",
   "PUT /collections/:collectionId/items",

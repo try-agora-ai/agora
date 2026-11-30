@@ -58,6 +58,19 @@ type ConversationTalk = (db: Db | Tx, auth: AuthContext, agentId: string) => Pro
 export type WithConversationTalk = { conversationTalk?: ConversationTalk | undefined };
 
 /**
+ * ADR-0169: whether a conversation opened with an agent is closed to the person now, out of the agent's audience.
+ * Without `conversationTalk` to say otherwise it is, so an operation that forgot the check closes rather than opens.
+ */
+export async function conversationTalkRefused(
+  deps: { db: Db | Tx } & WithConversationTalk,
+  auth: AuthContext,
+  access: Pick<RoomAccess, "conversationAgentId">,
+): Promise<boolean> {
+  const { conversationAgentId } = access;
+  return conversationAgentId !== undefined && !(await deps.conversationTalk?.(deps.db, auth, conversationAgentId));
+}
+
+/**
  * The check of every reading of a Room (opening it, a page of its log, following it): the same as `requireRoomAccess`,
  * and, when the person reads as an Owner without being a member, the opening is recorded (#21). ADR-0169: a
  * conversation opened with an agent reads only while its owner talks to the agent; without `conversationTalk` to say
@@ -70,9 +83,7 @@ export async function openRoomForReading(
 ): Promise<Result<RoomAccess, RoomNotFound>> {
   const access = await requireRoomAccess(deps, auth, roomId);
   if (!access.ok) return access;
-  const { conversationAgentId } = access.value;
-  if (conversationAgentId !== undefined && !(await deps.conversationTalk?.(deps.db, auth, conversationAgentId)))
-    return err({ code: "room_not_found" });
+  if (await conversationTalkRefused(deps, auth, access.value)) return err({ code: "room_not_found" });
   if (access.value.membership === null) await recordOwnerOpening(deps, auth, roomId);
   return ok(access.value);
 }

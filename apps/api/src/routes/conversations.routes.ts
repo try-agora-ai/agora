@@ -20,6 +20,7 @@ import {
   deleteConversation,
   listOwnConversations,
   listTalkableAgents,
+  mayTalkToAgent,
   openConversation,
   renameConversation,
   startConversation,
@@ -109,10 +110,14 @@ export const conversationRoutes = (deps: Deps) =>
       validate("param", ConversationParam),
       validate("json", RenameConversationBody),
       async (c) => {
-        const result = await renameConversation({ ...deps, logger: c.get("logger") }, c.get("auth"), {
-          conversationId: bareId(c.req.valid("param").conversationId),
-          title: c.req.valid("json").title,
-        });
+        const result = await renameConversation(
+          { ...deps, conversationTalk: mayTalkToAgent, logger: c.get("logger") },
+          c.get("auth"),
+          {
+            conversationId: bareId(c.req.valid("param").conversationId),
+            title: c.req.valid("json").title,
+          },
+        );
         if (!result.ok) return problem(c, NOT_FOUND);
         return c.json(toSummaryDto(result.value), 200);
       },

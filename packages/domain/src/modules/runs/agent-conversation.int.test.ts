@@ -3,7 +3,9 @@ import { afterEach, expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testing/fake-linear-mcp-server.ts";
+import { FakeAgentRuntime } from "../../testing/fakes/agent-runtime.ts";
 import { FakeModelProvider } from "../../testing/fakes/model-provider.ts";
+import { startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { linearTool, toolServerFor } from "../../testing/tools.ts";
 import { createAgent, findAgentRecord } from "../agents/index.ts";
@@ -20,8 +22,10 @@ import {
   setTalkAudience,
   startConversation,
 } from "../library/index.ts";
-import { listRoomEvents } from "../rooms/index.ts";
+import { changeReaction, followRoom, listReactions, listRoomEvents, renameConversation } from "../rooms/index.ts";
 import { changeRunState } from "./change-run-state.ts";
+import { endRunWithoutReply } from "./end-run-without-reply.ts";
+import { generateRunReply } from "./generate-run-reply.ts";
 import { postRunReply } from "./post-run-reply.ts";
 import { postMessageAndRequestRuns } from "./request-runs.ts";
 import { runMayAnswer } from "./run-access.ts";
@@ -249,4 +253,132 @@ it("in a personal conversation the agent gets no Tool, not even one its Skill br
   });
 
   expect(offered).toEqual({ tools: [], instructions: null });
+});
+
+const generate = (deps: Deps, agentRuntime: FakeAgentRuntime, auth: AuthContext, runId: string) =>
+  generateRunReply({ ...deps, agentRuntime }, auth, {
+    runId,
+    contextTokens: 1000,
+    runWait: { pollMs: 2_000, maxMs: 600_000 },
+    searchTopK: { fallback: 8, byModel: {} },
+    signal: new AbortController().signal,
+    limits: { maxSteps: 64, maxActiveMs: 1_800_000, maxCostMicroUsd: 5_000_000 },
+    spent: { steps: 0, activeMs: 0, costMicroUsd: 0 },
+    onSpent: () => undefined,
+    unknownUsageCalls: 0,
+    onProgress: () => undefined,
+  });
+
+const agentReplies = async (deps: Deps, auth: AuthContext, roomId: string) => {
+  const log = await listRoomEvents({ ...deps, conversationTalk: mayTalkToAgent }, auth, { roomId, limit: 50 });
+  if (!log.ok) throw new Error(log.error.code);
+  return log.value.events.flatMap((event) =>
+    event.type === "message.posted" && event.author.type === "agent" ? [event.payload.text] : [],
+  );
+};
+
+// fails if: the model is called for a person taken out of the audience, or a new grant does not let a new run of the
+// same conversation generate and post its reply (review of 2026-11-30)
+it("out of the audience the run never calls the model, and after a new grant a new run answers there", async () => {
+  const { deps, owner, cy, agentId } = await workspaceWithAgent();
+  const roomId = await conversationWith(deps, cy, agentId);
+  await say(deps, cy, roomId);
+  const firstRun = deps.runLauncher.launched[0]?.runId ?? "";
+  await setTalkAudience(deps, owner, { agentId, kind: "chosen", userIds: [], groupIds: [] });
+  const silent = new FakeAgentRuntime();
+
+  expect(await generate(deps, silent, cy, firstRun)).toEqual({ ok: false, error: { code: "requester_lost_access" } });
+  expect(silent.calls).toHaveLength(0);
+
+  await setTalkAudience(deps, owner, { agentId, kind: "chosen", userIds: [cy.userId], groupIds: [] });
+  await changeRunState(deps, cy, { runId: firstRun, status: "working" });
+  await endRunWithoutReply(deps, cy, { runId: firstRun, outcome: "requester_lost_access" });
+  expect((await say(deps, cy, roomId)).ok).toBe(true);
+  const secondRun = deps.runLauncher.launched.at(-1)?.runId ?? "";
+  expect(secondRun).not.toBe(firstRun);
+  await changeRunState(deps, cy, { runId: secondRun, status: "working" });
+  const generated = await generate(deps, new FakeAgentRuntime().willReply("Refunds take five days."), cy, secondRun);
+  if (!generated.ok) throw new Error(generated.error.code);
+  expect((await postRunReply(deps, cy, { runId: secondRun, text: "Refunds take five days." })).ok).toBe(true);
+  expect(await agentReplies(deps, cy, roomId)).toEqual(["Refunds take five days."]);
+});
+
+// fails if: a revocation that commits while the reply's post waits for its locks still lets the reply into the log
+// (the audience is read under the locks it is written under, review of 2026-11-30)
+it("a revocation committed while the reply waits keeps the reply out of the conversation", async () => {
+  const { deps, owner, cy, agentId } = await workspaceWithAgent();
+  const roomId = await conversationWith(deps, cy, agentId);
+  await say(deps, cy, roomId);
+  const runId = deps.runLauncher.launched[0]?.runId ?? "";
+  await changeRunState(deps, cy, { runId, status: "working" });
+  const revoking = await deps.db.$client.connect();
+  try {
+    await revoking.query("begin");
+    await revoking.query("select id from agent where id = $1 for update", [agentId]);
+    await revoking.query("update agent set talk_audience = 'chosen' where id = $1", [agentId]);
+
+    const { pending } = await startAndWait(1, () => postRunReply(deps, cy, { runId, text: "Refunds take five days." }));
+    await revoking.query("commit");
+    await pending;
+  } finally {
+    revoking.release();
+  }
+
+  const withTalk = { ...deps, conversationTalk: mayTalkToAgent };
+  expect(await listRoomEvents(withTalk, cy, { roomId, limit: 50 })).toEqual(NOT_FOUND);
+  await setTalkAudience(deps, owner, {
+    agentId,
+    kind: "chosen",
+    userIds: [cy.userId],
+    groupIds: [],
+  });
+  expect(await agentReplies(deps, cy, roomId)).toEqual([]);
+});
+
+// fails if: a replay of a conversation with an agent goes on past the page in which its owner left the audience, or
+// its reactions and its rename still answer them (review of 2026-11-30)
+it("leaving the audience ends a replay at the next page, and closes the reactions and the rename", async () => {
+  const { deps, owner, cy, agentId } = await workspaceWithAgent();
+  const roomId = await conversationWith(deps, cy, agentId);
+  // Two pages of the log in one statement: what is under test is the replay, not the writer (as follow-room's tests).
+  await deps.db.$client.query(
+    `with page as (
+       insert into room_event (id, workspace_id, room_id, seq, event_id, type, author_type, author_id, payload, created_at)
+       select gen_random_uuid(), workspace_id, id, n, gen_random_uuid(), 'message.posted', 'user', $2,
+         jsonb_build_object('text', 'message ' || n), now()
+       from room, generate_series(1, 250) as n where room.id = $1
+     )
+     update room set last_seq = 250 where id = $1`,
+    [roomId, cy.userId],
+  );
+  const withTalk = { ...deps, conversationTalk: mayTalkToAgent };
+  const follow = await followRoom(withTalk, cy, { roomId, lastSeenSeq: 0 });
+  if (!follow.ok) throw new Error(follow.error.code);
+  const delivered: number[] = [];
+  const ended = Promise.withResolvers<string>();
+  follow.value.start({
+    async deliver(_roomId, events) {
+      if (delivered.length === 0)
+        await setTalkAudience(deps, owner, { agentId, kind: "chosen", userIds: [], groupIds: [] });
+      delivered.push(...events.map((event) => event.seq));
+    },
+    async end(_roomId, reason) {
+      ended.resolve(reason);
+    },
+    fail(_roomId, error) {
+      ended.reject(error);
+    },
+  });
+
+  expect(await ended.promise).toBe("not_a_member");
+  expect(delivered).toEqual(Array.from({ length: 200 }, (_, i) => i + 1));
+  await follow.value.stop();
+  expect(await listReactions(withTalk, cy, { roomId, seqs: [1] })).toEqual(NOT_FOUND);
+  expect(await changeReaction(withTalk, cy, { roomId, eventId: randomUUID(), messageSeq: 1, emoji: "👍" })).toEqual(
+    NOT_FOUND,
+  );
+  expect(await renameConversation(withTalk, cy, { conversationId: roomId, title: "Mine" })).toEqual({
+    ok: false,
+    error: { code: "conversation_not_found" },
+  });
 });

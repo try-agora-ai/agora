@@ -3,6 +3,7 @@ export { agentReturns } from "./agent-return.ts";
 export { listAgentSkillChoices } from "./agent-skill-choices.ts";
 export {
   getTalkAudience,
+  holdTalkAudience,
   listOwnConversations,
   listTalkableAgents,
   mayTalkToAgent,

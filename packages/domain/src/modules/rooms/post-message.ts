@@ -97,7 +97,9 @@ export async function postMessage(
    * the message is inserted, writes the runs it asks for, and gives the seqs of their events, announced with it.
    */
   orchestrator?: {
-    admit: (tx: Tx, mentions: Mention[]) => Promise<AgentRequestRefusal | undefined>;
+    /** ADR-0026: the locks that come before the Room's, in the message's transaction. */
+    before?: ((tx: Tx) => Promise<void>) | undefined;
+    admit: (tx: Tx, mentions: Mention[]) => Promise<AgentRequestRefusal | RoomNotFound | undefined>;
     queue: (tx: Tx, event: RoomEvent) => Promise<number[]>;
     onCommitted?: ((at: number) => void) | undefined;
   },
@@ -164,6 +166,7 @@ export async function postMessage(
       },
     },
     {
+      ...(orchestrator?.before && { before: orchestrator.before }),
       authorize,
       onCommitted: orchestrator?.onCommitted,
       change: async (tx) => {

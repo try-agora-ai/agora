@@ -120,6 +120,7 @@ export {
   dangerouslyFindCheckpointRooms,
   findCallPlatform,
   findCollectionsAnsweredWith,
+  findConversationAgentId,
   findDefaultRoomId,
   findEventByEventId,
   findEventBySeq,

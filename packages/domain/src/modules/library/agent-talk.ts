@@ -7,6 +7,7 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import {
   findAgentRecord,
   findTalkAudiences,
+  holdAgentRow,
   listAgentRecords,
   lockAgentRecord,
   seesAgent,
@@ -54,6 +55,17 @@ async function talkableIds(
     if (talks && (await seesAgent(db, agentCollections, auth, agent))) allowed.add(agent.id);
   }
   return allowed;
+}
+
+/**
+ * ADR-0169: holds, until `tx` ends, what the audience of the agent is read from: the workspace row `FOR SHARE`, which
+ * every change of a group waits for (ADR-0105), then the agent's row `FOR SHARE`, which `setTalkAudience` takes for
+ * update; both before a Room's (ADR-0026). A write that decides on `mayTalkToAgent` under them cannot commit after a
+ * revocation it did not see.
+ */
+export async function holdTalkAudience(tx: Tx, auth: AuthContext, agentId: string): Promise<void> {
+  await holdCreator(tx, auth);
+  await holdAgentRow(tx, auth, agentId);
 }
 
 /**

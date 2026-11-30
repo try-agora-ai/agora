@@ -6,7 +6,7 @@ import {
   RoomParam,
   toPublicId,
 } from "@agora/contracts";
-import { changeReaction, type Deps, listReactions } from "@agora/domain";
+import { changeReaction, type Deps, listReactions, mayTalkToAgent } from "@agora/domain";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { WorkspaceEnv } from "../http/middlewares/session.ts";
@@ -19,18 +19,26 @@ import { NOT_FOUND } from "./rooms.problems.ts";
 export const roomReactionRoutes = (deps: Deps) =>
   new Hono<WorkspaceEnv>()
     .post("/reactions", validate("param", RoomParam), validate("json", ChangeReactionBody), async (c) => {
-      const result = await changeReaction({ ...deps, logger: c.get("logger") }, c.get("auth"), {
-        roomId: z.string().parse(fromPublicId("room", c.req.valid("param").roomId)),
-        ...c.req.valid("json"),
-      });
+      const result = await changeReaction(
+        { ...deps, conversationTalk: mayTalkToAgent, logger: c.get("logger") },
+        c.get("auth"),
+        {
+          roomId: z.string().parse(fromPublicId("room", c.req.valid("param").roomId)),
+          ...c.req.valid("json"),
+        },
+      );
       if (!result.ok) return problem(c, reactionProblem(result.error));
       return c.json(toRoomEventDto(result.value.event), result.value.resent ? 200 : 201);
     })
     .get("/reactions", validate("param", RoomParam), validate("query", ReactionsQuery), async (c) => {
-      const result = await listReactions({ ...deps, logger: c.get("logger") }, c.get("auth"), {
-        roomId: z.string().parse(fromPublicId("room", c.req.valid("param").roomId)),
-        ...c.req.valid("query"),
-      });
+      const result = await listReactions(
+        { ...deps, conversationTalk: mayTalkToAgent, logger: c.get("logger") },
+        c.get("auth"),
+        {
+          roomId: z.string().parse(fromPublicId("room", c.req.valid("param").roomId)),
+          ...c.req.valid("query"),
+        },
+      );
       if (!result.ok) return problem(c, NOT_FOUND);
       const response: ReactionsResponse = {
         lastSeq: result.value.lastSeq,

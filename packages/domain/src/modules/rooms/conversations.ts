@@ -14,6 +14,7 @@ import {
   markConversationDeleted,
   updateConversationTitle,
 } from "./conversations.repo.ts";
+import { conversationTalkRefused, type WithConversationTalk } from "./owner-opening.ts";
 import { requireRoomAccess } from "./require-room-access.ts";
 import { insertMember, insertRoom } from "./rooms.repo.ts";
 
@@ -162,9 +163,12 @@ export async function getConversation(
   return ok({ ...toView({ ...room, agentId: conversationAgentId ?? null }), lastSeq });
 }
 
-/** ADR-0086: the owner gives the conversation a title, checked by the contract as when creating it. */
+/**
+ * ADR-0086: the owner gives the conversation a title, checked by the contract as when creating it. ADR-0169: a
+ * conversation with an agent, while they talk to the agent. Deleting it stays theirs whatever the audience.
+ */
 export async function renameConversation(
-  deps: Pick<Deps, "db" | "logger">,
+  deps: Pick<Deps, "db" | "logger"> & WithConversationTalk,
   auth: AuthContext,
   input: { conversationId: string; title: string },
 ): Promise<Result<ConversationView, ConversationNotFound>> {
@@ -175,7 +179,7 @@ export async function renameConversation(
       input.conversationId,
       canChangeConversation,
     );
-    if (!access.ok) return undefined;
+    if (!access.ok || (await conversationTalkRefused({ ...deps, db: tx }, auth, access.value))) return undefined;
     return updateConversationTitle(tx, auth, input.conversationId, input.title);
   });
   if (!renamed) return err({ code: "conversation_not_found" });

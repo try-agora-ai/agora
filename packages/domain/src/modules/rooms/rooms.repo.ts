@@ -2615,3 +2615,17 @@ export async function isPersonalConversation(db: Db | Tx, auth: AuthContext, roo
     .limit(1);
   return row?.kind === "personal";
 }
+
+/** ADR-0169: the catalog agent a personal conversation was opened with, deleted or not; `undefined` for any other. */
+export async function findConversationAgentId(
+  db: Db | Tx,
+  auth: AuthContext,
+  roomId: string,
+): Promise<string | undefined> {
+  const [row] = await db
+    .select({ agentId: room.agentId })
+    .from(room)
+    .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId)))
+    .limit(1);
+  return row?.agentId ?? undefined;
+}
