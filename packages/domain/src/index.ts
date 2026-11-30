@@ -320,6 +320,7 @@ export {
   dismissChecklist,
   finishInviteStep,
   getOnboarding,
+  joinInvitedWorkspace,
   listTeamTemplates,
   type OnboardingView,
   sweepOnboarding,

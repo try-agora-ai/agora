@@ -156,6 +156,10 @@ const ApiEnv = DatabaseEnv.extend({
    * anyone signed in, as before. Changing it needs no code.
    */
   SIGN_UP: z.enum(["invite", "open"]).default("invite"),
+  /** #1413 (ADR-0173): with open sign-up, the workspaces one network address (`X-Real-IP`) may try to create a day. */
+  SIGN_UP_DAILY_LIMIT_PER_IP: z.coerce.number().int().min(0).default(5),
+  /** #1413 (ADR-0173): with open sign-up, the workspaces all addresses together may try to create a day. */
+  SIGN_UP_DAILY_LIMIT: z.coerce.number().int().min(0).default(200),
   /** Signing in as a sample person without Google or Microsoft (#133). Never in production: see the refinement. */
   DEV_SIGN_IN: z.enum(["true", "false"]).default("false"),
   /** Sends the invite and sign-in emails through Resend (#134). Without it, outside production, they are only logged. */
@@ -278,6 +282,11 @@ const ApiEnv = DatabaseEnv.extend({
     message: "a host that skips the defence against SSRF is for development and the tests only",
   })
   // NODE_ENV defaults to production, so an image or a server that forgets it refuses too.
+  // #1413 (ADR-0173): a stranger's workspace starts on the Trial; only enforcement stops its Runs when the credits end.
+  .refine((env) => env.SIGN_UP !== "open" || env.BILLING_ENFORCEMENT === "on", {
+    path: ["SIGN_UP"],
+    message: "Open sign-up requires BILLING_ENFORCEMENT=on, here and on the run worker",
+  })
   .refine((env) => env.DEV_SIGN_IN !== "true" || env.NODE_ENV === "development", {
     path: ["DEV_SIGN_IN"],
     message: "Signing in without a provider requires NODE_ENV=development; it never runs in production",
@@ -417,6 +426,7 @@ export function loadConfig(env: Env = process.env) {
     fullErrorStack: parsed.LOG_ERROR_STACK_FULL === "true",
     devSignIn: parsed.DEV_SIGN_IN === "true",
     signUp: parsed.SIGN_UP,
+    signUpLimits: { perIpPerDay: parsed.SIGN_UP_DAILY_LIMIT_PER_IP, perDay: parsed.SIGN_UP_DAILY_LIMIT },
     ownerOpeningWindowMs: parsed.OWNER_OPENING_WINDOW_MS,
     // ADR-0151: 1 credit is 1,000 millicredits (ADR-0146).
     billingEnforcement: {

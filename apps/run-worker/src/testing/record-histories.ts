@@ -86,6 +86,7 @@ const settings = loadConfig({
   API_DATABASE_URL: "unused",
   REDIS_URL: "unused",
   OPENAI_API_KEY: "unused",
+  SIGN_UP: "invite",
   OUTPUT_CHECKER_MODEL: "gpt-4.1",
 }).run;
 

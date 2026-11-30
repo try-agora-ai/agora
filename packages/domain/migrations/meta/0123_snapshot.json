@@ -1,5 +1,5 @@
 {
-  "id": "61565a06-4fdc-45a5-9583-f2667727df43",
+  "id": "17d345ae-7b64-4f2a-9724-a5cb63c6ade1",
   "prevId": "ea1293c0-0aae-4b42-905b-5bac7c5ea9b4",
   "version": "7",
   "dialect": "postgresql",
@@ -62,12 +62,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "template_agent": {
-          "name": "template_agent",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -89,28 +83,6 @@
           ],
           "isUnique": true,
           "where": "\"agent\".\"status\" = 'active' and \"agent\".\"origin\" = 'workspace'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "agent_workspace_id_template_agent_active_key": {
-          "name": "agent_workspace_id_template_agent_active_key",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "template_agent",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"agent\".\"template_agent\" is not null and \"agent\".\"status\" = 'active'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -3411,6 +3383,71 @@
         "signup_invite_revoked_at_check": {
           "name": "signup_invite_revoked_at_check",
           "value": "(\"signup_invite\".\"status\" = 'revoked') = (\"signup_invite\".\"revoked_at\" is not null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.trial_claim": {
+      "name": "trial_claim",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "trial_claim_user_id_user_id_fk": {
+          "name": "trial_claim_user_id_user_id_fk",
+          "tableFrom": "trial_claim",
+          "tableTo": "user",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "trial_claim_email_unique": {
+          "name": "trial_claim_email_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "email"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "trial_claim_email_check": {
+          "name": "trial_claim_email_check",
+          "value": "\"trial_claim\".\"email\" = lower(\"trial_claim\".\"email\")"
         }
       },
       "isRLSEnabled": false
@@ -9986,18 +10023,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'natural'"
-        },
-        "team_template": {
-          "name": "team_template",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "lead_agent_id": {
-          "name": "lead_agent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -10037,28 +10062,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "room_workspace_id_team_template_active_key": {
-          "name": "room_workspace_id_team_template_active_key",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "team_template",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"room\".\"team_template\" is not null and \"room\".\"archived_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -10083,21 +10086,6 @@
             "created_by"
           ],
           "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "room_lead_agent_fk": {
-          "name": "room_lead_agent_fk",
-          "tableFrom": "room",
-          "tableTo": "agent",
-          "columnsFrom": [
-            "workspace_id",
-            "lead_agent_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
             "id"
           ],
           "onDelete": "no action",
@@ -10152,14 +10140,6 @@
         "room_deleted_personal_check": {
           "name": "room_deleted_personal_check",
           "value": "\"room\".\"deleted_at\" is null or \"room\".\"kind\" = 'personal'"
-        },
-        "room_team_kind_check": {
-          "name": "room_team_kind_check",
-          "value": "\"room\".\"team_template\" is null or \"room\".\"kind\" = 'room'"
-        },
-        "room_lead_team_check": {
-          "name": "room_lead_team_check",
-          "value": "\"room\".\"lead_agent_id\" is null or \"room\".\"team_template\" is not null"
         }
       },
       "isRLSEnabled": false

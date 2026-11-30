@@ -13,7 +13,7 @@ import { announceRoomEvent, type RoomNotice } from "./room-channel.ts";
 import { findMembership, insertMember, lockDefaultRoom } from "./rooms.repo.ts";
 
 /** What the entry into the default Room wrote, to announce after the commit. */
-type Entered = {
+export type Entered = {
   added: RoomNotice;
   suspended: { notice: RoomNotice; auth: AuthContext; collectionIds: string[] } | null;
 };
@@ -23,9 +23,10 @@ type Entered = {
  * the default Room, has the person `join` the workspace, then writes their membership and `member.added`, which
  * they author. #303 (P7): a person who lacks a Collection of the Room's entry requirement is then suspended in it, in
  * the same transaction and by the suspension of #304 (ADR-0054), and the acceptance goes on. `undefined` when `join`
- * changed nothing (the person was already in) or the workspace predates default Rooms.
+ * changed nothing (the person was already in) or the workspace predates default Rooms. #1413: joining at sign-up by a
+ * member's invite, without its link, enters the same way.
  */
-async function enterDefaultRoom(
+export async function enterDefaultRoom(
   tx: Tx,
   deps: Pick<Deps, "clock">,
   auth: AuthContext,
@@ -113,15 +114,19 @@ export async function acceptInviteIntoDefaultRoom(
     enterDefaultRoom(tx, deps, auth, join, entry),
   );
   if (!accepted.ok) return accepted;
-  const entered = accepted.value.entered;
-  if (entered) {
-    await announceRoomEvent(deps, entered.added);
-    if (entered.suspended) {
-      const { notice, auth, collectionIds } = entered.suspended;
-      await announceMemberAccessChanges(deps, auth, "member.suspended", [
-        { notice, userId: auth.userId, collectionIds },
-      ]);
-    }
-  }
+  await announceEntered(deps, accepted.value.entered);
   return ok(accepted.value.workspace);
+}
+
+/** The Room events of an entry into the default Room, announced after its commit (ADR-0005). */
+export async function announceEntered(
+  deps: Pick<Deps, "db" | "redis" | "logger" | "clock">,
+  entered: Entered | undefined,
+): Promise<void> {
+  if (!entered) return;
+  await announceRoomEvent(deps, entered.added);
+  if (entered.suspended) {
+    const { notice, auth, collectionIds } = entered.suspended;
+    await announceMemberAccessChanges(deps, auth, "member.suspended", [{ notice, userId: auth.userId, collectionIds }]);
+  }
 }

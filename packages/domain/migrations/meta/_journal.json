@@ -866,8 +866,15 @@
     {
       "idx": 123,
       "version": "7",
-      "when": 1796018311915,
-      "tag": "0123_team_rooms",
+      "when": 1796018165340,
+      "tag": "0123_trial_claim",
+      "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1796019141932,
+      "tag": "0124_team_rooms",
       "breakpoints": true
     }
   ]

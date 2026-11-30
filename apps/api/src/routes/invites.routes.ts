@@ -19,6 +19,7 @@ import {
   revokeInvite,
   viewInvite,
 } from "@agora/domain";
+import { recordSignUp } from "@agora/telemetry";
 import type { Context } from "hono";
 import { factory } from "../http/factory.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
@@ -121,6 +122,8 @@ export const inviteRoutes = (deps: Deps) =>
         name,
       );
       if (!result.ok) return refusalProblem(c, result.error);
+      // #1413: a person without a workspace got one by an invite, as by POST /me/join.
+      recordSignUp("invite");
       const body: WorkspaceResponse = {
         id: toPublicId("workspace", result.value.id),
         name: result.value.name,

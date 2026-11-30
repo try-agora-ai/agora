@@ -104,6 +104,7 @@ export function createDeps(config: ReturnType<typeof loadConfig>, logger: Logger
     webOrigin: new URL(config.auth.baseUrl).origin,
     ownerOpeningWindowMs: config.ownerOpeningWindowMs,
     signUp: config.signUp,
+    signUpLimits: config.signUpLimits,
     roomReaders: createRoomReaders(),
     // #1214 (ADR-0138): the calls inside a Room, where the call media is configured.
     ...(config.callMedia && { callMedia: createLiveKitCallMedia(config.callMedia) }),

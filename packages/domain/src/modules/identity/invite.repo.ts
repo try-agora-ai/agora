@@ -5,6 +5,7 @@ import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { invite, user, workspace, workspaceMember } from "./identity.schema.ts";
+import { dangerouslyJoinAsMember, dangerouslyMarkInviteAccepted } from "./sign-up-entry.repo.ts";
 
 type StoredStatus = "pending" | "accepted" | "revoked";
 
@@ -190,20 +191,10 @@ export async function dangerouslyJoinThroughInvite(
   userId: string,
   now: Date,
 ): Promise<boolean> {
-  // created_at from the database, as for the Owner the login library writes: Members lists people by it.
-  const joined = await tx
-    .insert(workspaceMember)
-    .values({ id: uuidv7(now), workspaceId: found.workspaceId, userId, role: "member" })
-    // A person removed from this workspace comes back in their kept row (it is what room_member points to), as a
-    // member who joins now. Their removal stays in the audit log and in their removed Room memberships.
-    .onConflictDoUpdate({
-      target: [workspaceMember.workspaceId, workspaceMember.userId],
-      set: { role: "member", canManageAgents: false, status: "active", removedAt: null, createdAt: sql`now()` },
-      setWhere: eq(workspaceMember.status, "removed"),
-    })
-    .returning({ id: workspaceMember.id });
-  if (joined.length === 0) return false;
-  await tx.update(invite).set({ status: "accepted" }).where(eq(invite.id, found.id));
+  // A person removed from this workspace comes back in their kept row (it is what room_member points to), as a
+  // member who joins now. Their removal stays in the audit log and in their removed Room memberships.
+  if (!(await dangerouslyJoinAsMember(tx, found.workspaceId, userId, now))) return false;
+  await dangerouslyMarkInviteAccepted(tx, found.id);
   return true;
 }
 

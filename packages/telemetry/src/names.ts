@@ -570,3 +570,13 @@ export const ATTR_AGORA_LIFECYCLE_EMAIL_KIND = "agora.onboarding.lifecycle_email
 export const ATTR_AGORA_LIFECYCLE_EMAIL_OUTCOME = "agora.onboarding.lifecycle_email.outcome";
 export const METRIC_ONBOARDING_FIRST_VALUE = "agora.onboarding.first_value";
 export const METRIC_ONBOARDING_ACTIVATED = "agora.onboarding.activated";
+
+/**
+ * #1413 (ADR-0173): the people who got a workspace at sign-up, by path: `new`, their own on the Trial, or `invite`, the
+ * workspace that invited them. Never the address nor the person.
+ */
+export const METRIC_SIGNUP_COUNT = "agora.signup.count";
+export const ATTR_AGORA_SIGNUP_PATH = "agora.signup.path";
+/** #1413: the creations refused at sign-up, by reason, the code of the refusal. Never the address nor the person. */
+export const METRIC_SIGNUP_REFUSAL_COUNT = "agora.signup.refusal.count";
+export const ATTR_AGORA_SIGNUP_REFUSAL_REASON = "agora.signup.refusal_reason";

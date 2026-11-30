@@ -22,7 +22,8 @@ test("an Owner opens Billing and sees the plan's credits, then Usage in credits"
   await page.getByRole("button", { name: /^Ana Lima Acme/ }).click();
   const me = await page.evaluate(async () => (await fetch("/api/me")).json());
   const workspaceId: string = me.workspace.id;
-  // ADR-0149: the operator sets the plan; with BILLING_ENFORCEMENT off (the stack's default) nothing is refused.
+  // ADR-0149: the operator sets the plan. The stack runs with BILLING_ENFORCEMENT=on (#1413): the plan's credits are
+  // spent from here on, and this journey starts no Run.
   await setPlan(workspaceId, "starter");
 
   await openSidebarPage(page, "Manage", "Billing");
@@ -45,7 +46,7 @@ test("an Owner on the Trial sees its promotional credits and when it ends", asyn
   await page.goto(stackInfo().webUrl);
   await page.getByRole("button", { name: /^Ana Lima Acme/ }).click();
   const me = await page.evaluate(async () => (await fetch("/api/me")).json());
-  // With BILLING_ENFORCEMENT off (the stack's default) the credits always cover a new Run: the Trial is running.
+  // The Trial's promotional credits cover a new Run with BILLING_ENFORCEMENT=on (the stack's, #1413).
   await setPlan(me.workspace.id, "trial");
 
   await openSidebarPage(page, "Manage", "Billing");

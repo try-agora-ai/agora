@@ -9,6 +9,7 @@ import {
   createWorkspace,
   fetchMe,
   fetchSignInPeople,
+  joinInvitedWorkspace,
   joinWaitlist,
   sendSignInLink,
   signInAsUrl,
@@ -58,6 +59,7 @@ const SignIn = outsideScreen((module) => module.SignIn);
 const AcceptInvite = outsideScreen((module) => module.AcceptInvite);
 const CreateWorkspace = outsideScreen((module) => module.CreateWorkspace);
 const InviteOnly = outsideScreen((module) => module.InviteOnly);
+const JoinWorkspace = outsideScreen((module) => module.JoinWorkspace);
 const SessionFailed = outsideScreen((module) => module.SessionFailed);
 
 const { Area: Work } = work;
@@ -281,6 +283,28 @@ function Screens({
         }}
         onSignOut={endSession}
         onEmailLink={(email) => emailLink(email, INVITE_PATH)}
+      />
+    );
+  }
+
+  // #1413 (ADR-0173): a member invited the person; they join that workspace instead of creating one.
+  if (!me.workspace && me.signUp && me.signUp.invitedTo.length > 0) {
+    return (
+      <JoinWorkspace
+        invitedTo={me.signUp.invitedTo}
+        onJoin={async (workspaceId) => {
+          const result = await joinInvitedWorkspace(client, workspaceId);
+          if (result.ok) {
+            await load();
+            return null;
+          }
+          if (result.failure === "unauthenticated") {
+            setState({ kind: "signed-out" });
+            return null;
+          }
+          return result.failure === "refused" ? result.message : readFailureText(result.failure);
+        }}
+        onSignOut={endSession}
       />
     );
   }

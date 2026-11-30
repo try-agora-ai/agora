@@ -88,6 +88,11 @@ export type Deps = {
    * `open`, anyone signed in.
    */
   signUp: SignUpMode;
+  /**
+   * #1413 (ADR-0173): with open sign-up, how many workspaces one network address may try to create a day, and how many
+   * all of them together: the daily budget of new Trials.
+   */
+  signUpLimits: { perIpPerDay: number; perDay: number };
   /** The web's origin (`https://app.example`): the links in emails point to it. */
   webOrigin: string;
   /**

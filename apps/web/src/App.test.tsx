@@ -103,6 +103,57 @@ it("on the first access without a sign-up invite shows the waitlist instead of t
   expect(writes(api.requests)).toEqual(["POST /api/me/waitlist"]);
 });
 
+// fails if: a person a member invited gets the form to create a workspace of their own, or cannot join the one that
+// invited them without its link (#1413)
+it("on the first access of an invited person, offers to join the inviting workspace and lands in it", async () => {
+  const invited = {
+    status: 200,
+    body: {
+      user: USER,
+      workspace: null,
+      signUp: {
+        status: "workspace_invite_pending",
+        waitlisted: false,
+        invitedTo: [{ workspaceId: WORKSPACE.id, workspaceName: "Acme" }],
+      },
+    },
+  };
+  const { api } = renderApp({
+    "/api/me": [invited, SIGNED_IN],
+    "POST /api/me/join": { status: 200, body: WORKSPACE },
+    "/api/rooms": NO_ROOMS,
+  });
+
+  expect(await screen.findByRole("heading", { level: 2, name: "You've been invited" })).toBeVisible();
+  expect(screen.queryByRole("textbox", { name: "Workspace name" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Join Acme" }));
+
+  expect(await screen.findByRole("list", { name: "Rooms" })).toBeInTheDocument();
+  expect(api.bodies).toEqual([{ workspaceId: WORKSPACE.id }]);
+});
+
+// fails if: the daily limit of open sign-up is shown as a generic failure, so the person does not know to wait (#1413)
+it("a creation past the daily limit shows the API's message", async () => {
+  renderApp({
+    "/api/me": FIRST_ACCESS,
+    "POST /api/workspaces": {
+      status: 429,
+      body: {
+        type: "about:blank",
+        title: "Too many new workspaces from this network today",
+        status: 429,
+        code: "rate_limited",
+        detail: "Try again tomorrow, or ask a teammate to invite you to their workspace.",
+      },
+    },
+  });
+
+  fireEvent.change(await screen.findByRole("textbox", { name: "Workspace name" }), { target: { value: "Acme" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create workspace" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("Try again tomorrow");
+});
+
 // fails if: a blank name is sent to the API, or the person is not told what to fix
 it("a blank workspace name is refused on the page with a clear message, without calling the API", async () => {
   const { api } = renderApp({ "/api/me": FIRST_ACCESS });

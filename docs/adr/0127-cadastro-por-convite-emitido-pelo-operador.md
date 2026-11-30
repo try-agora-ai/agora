@@ -1,6 +1,6 @@
 # ADR-0127: No lançamento, só cria workspace quem tem um convite de cadastro, emitido pelo operador por um comando da API
 
-Status: proposta
+Status: proposta; emendada pelo ADR-0173 (#1413: o cadastro aberto exige endereço confirmado, um Trial por caixa de e-mail, limites de volume e `BILLING_ENFORCEMENT=on`)
 Data: 2026-11-17
 Origem: #1074. Decisão do fundador em 2026-11-17: cadastro por convite no lançamento, porque os Runs gastam modelo na conta do Ágora e não há teto de gasto por workspace.
 

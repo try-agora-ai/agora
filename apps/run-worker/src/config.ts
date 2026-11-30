@@ -110,6 +110,12 @@ const WorkerEnv = z.object({
    * use is still debited, in shadow, and nothing is refused. Turning it on in staging is the founder's decision.
    */
   BILLING_ENFORCEMENT: z.enum(["off", "on"]).default("off"),
+  /**
+   * #1413 (ADR-0173): the API's sign-up mode, read here only to refuse `open` without `BILLING_ENFORCEMENT=on`: the
+   * Trials of strangers run their Runs on this worker, and only enforcement stops them when the credits end. Required in
+   * production (review of #1413): a worker that left it out would run beside an API that opened sign-up.
+   */
+  SIGN_UP: z.enum(["invite", "open"]).optional(),
   /** #1332 (ADR-0151): the credits a Run holds from its admission to its end: about a typical call (discovery §3.3). */
   BILLING_RUN_RESERVE_CREDITS: z.coerce.number().int().min(1).max(1_000).default(5),
   /**
@@ -388,6 +394,12 @@ export function loadConfig(env: Env = process.env) {
     throw new ConfigError(`Invalid environment: ${problems.join("; ")}`);
   }
   const parsed = result.data;
+  if (parsed.SIGN_UP === undefined && parsed.NODE_ENV === "production") {
+    throw new ConfigError("Invalid environment: SIGN_UP is required in production, as on the API (ADR-0173)");
+  }
+  if (parsed.SIGN_UP === "open" && parsed.BILLING_ENFORCEMENT !== "on") {
+    throw new ConfigError("Invalid environment: SIGN_UP=open requires BILLING_ENFORCEMENT=on (ADR-0173)");
+  }
   if (parsed.RESEND_API_KEY !== undefined && parsed.RESEND_FROM === undefined) {
     throw new ConfigError("Invalid environment: RESEND_FROM is invalid (Resend needs a sender)");
   }
