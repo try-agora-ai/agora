@@ -3,6 +3,7 @@ export { agentReturns } from "./agent-return.ts";
 export { listAgentSkillChoices } from "./agent-skill-choices.ts";
 export {
   type AgentToolAccessView,
+  findAgentLevel,
   findOperationAccess,
   findWriteLevel,
   listToolAccessLevels,

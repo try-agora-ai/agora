@@ -272,6 +272,7 @@ export const ATTR_AGORA_ACTION_STATUS = "agora.action.status";
  */
 export const METRIC_TOOL_WRITE_COUNT = "agora.tool.write.count";
 export const ATTR_AGORA_TOOL_WRITE_APPROVED_BY = "agora.tool.write.approved_by";
+export const ATTR_AGORA_TOOL_ACCESS_LEVEL = "agora.tool.access_level";
 export const METRIC_TOOL_OPERATION_CLASSIFIED = "agora.tool.operation.classified";
 export const ATTR_AGORA_TOOL_OPERATION_SOURCE = "agora.tool.operation.source";
 

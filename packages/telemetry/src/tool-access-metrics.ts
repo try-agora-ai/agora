@@ -1,6 +1,7 @@
 import { type Counter, metrics } from "@opentelemetry/api";
 import {
   ATTR_AGORA_ACTION_STATUS,
+  ATTR_AGORA_TOOL_ACCESS_LEVEL,
   ATTR_AGORA_TOOL_OPERATION_SOURCE,
   ATTR_AGORA_TOOL_WRITE_APPROVED_BY,
   METRIC_TOOL_OPERATION_CLASSIFIED,
@@ -14,18 +15,23 @@ let classified: Counter | undefined;
 const meter = () => metrics.getMeter("@agora/telemetry");
 
 /**
- * ADR-0168: an approved write of a run's Tool that ended, by what let it run (a person, a standing rule, or the
- * agent's level) and how it ended (executed, failed, interrupted, not allowed).
+ * ADR-0168: an approved write of a run's Tool that ended, by the agent's level on the Tool (`read_only`,
+ * `read_write`, `ask`), what let it run (a person, a standing rule, or the level) and how it ended.
  */
-export function recordToolWrite(
-  approvedBy: "person" | "rule" | "level",
-  status: "executed" | "failed" | "interrupted" | "not_allowed",
-): void {
+export function recordToolWrite(write: {
+  level: "read_only" | "read_write" | "ask";
+  approvedBy: "person" | "rule" | "level";
+  status: "executed" | "failed" | "interrupted" | "not_allowed";
+}): void {
   writes ??= meter().createCounter(METRIC_TOOL_WRITE_COUNT, {
     unit: "{write}",
-    description: "Approved writes of the runs' Tools that ended, by what let them run and how they ended",
+    description: "Approved writes of the runs' Tools that ended, by the agent's level, what let them run and how",
   });
-  writes.add(1, { [ATTR_AGORA_TOOL_WRITE_APPROVED_BY]: approvedBy, [ATTR_AGORA_ACTION_STATUS]: status });
+  writes.add(1, {
+    [ATTR_AGORA_TOOL_ACCESS_LEVEL]: write.level,
+    [ATTR_AGORA_TOOL_WRITE_APPROVED_BY]: write.approvedBy,
+    [ATTR_AGORA_ACTION_STATUS]: write.status,
+  });
 }
 
 /** ADR-0168: `count` operations of Tools classified, by where the class came from. Nothing when none were. */

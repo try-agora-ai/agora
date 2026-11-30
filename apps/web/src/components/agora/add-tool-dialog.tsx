@@ -659,6 +659,7 @@ function SetUpStep({
           failureText={failureText}
           onSignedOut={onSignedOut}
           onDraft={(change) => setLevels((current) => new Map(current).set(change.agentId, change.level))}
+          disabled={submitting}
         />
       </div>
     </FormDialog>

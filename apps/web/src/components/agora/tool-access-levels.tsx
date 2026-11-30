@@ -23,6 +23,8 @@ type Props = {
    * dialog never closes on a level that was not kept. Without it, each change goes to the API at once.
    */
   onDraft?: (change: { agentId: string; toolId: string; level: ToolAccessLevel }) => void;
+  /** While the screen saves what was drafted, nothing changes. */
+  disabled?: boolean;
 };
 
 const CHOICES: Array<{ level: ToolAccessLevel; label: string }> = [
@@ -42,7 +44,7 @@ const EFFECT: Record<ToolAccessLevel, string> = {
  * operation's (Controls / Tab): one of three, so radios to assistive technology. A change goes to the API at once; a
  * refusal goes back to the level kept and says so. For an Owner, who alone manages the Tools.
  */
-export function ToolAccessLevels({ client, by, failureText, onSignedOut, onDraft }: Props) {
+export function ToolAccessLevels({ client, by, failureText, onSignedOut, onDraft, disabled = false }: Props) {
   const [items, setItems] = useState<Item[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [changeError, setChangeError] = useState<string | null>(null);
@@ -153,7 +155,7 @@ export function ToolAccessLevels({ client, by, failureText, onSignedOut, onDraft
                           name={`tool-access-${item.agent.id}-${item.tool.id}`}
                           checked={item.level === choice.level}
                           onChange={() => void change(item, choice.level)}
-                          disabled={changing}
+                          disabled={changing || disabled}
                           className="sr-only"
                         />
                         {choice.label}

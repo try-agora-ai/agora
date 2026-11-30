@@ -20,7 +20,7 @@ Até aqui toda operação de uma Tool nascia "Needs approval", o Owner marcava a
 - **Créditos do juiz (ADR-0154).** Cada chamada grava um evento de uso `tool_judge` no workspace da operação e o débito pela mesma regra; o crédito do workspace é conferido antes de cada chamada (um workspace sem crédito, com `BILLING_ENFORCEMENT` ligado, não é julgado), e cada workspace tem no máximo 5 chamadas por passada. A chave do evento é a da operação e da revisão. O cache não custa nada.
 - **Conta pessoal.** Uma escrita com a conta pessoal de quem pediu continua pedindo o ok do dono da conta (ADR-0078), em qualquer nível, até o fundador decidir outra coisa.
 - **Off continua acima de tudo.** Uma operação `off` não é oferecida nem roda, em nenhum nível.
-- **Observabilidade.** `agora.tool.write.count` conta cada escrita aprovada que terminou, por `approved_by` (`person`, `rule`, `level`) e pelo desfecho (`agora.action.status`); `agora.tool.operation.classified` por origem; o log `approval requested` leva `byLevel`. Nunca o workspace, a Tool, a operação ou um argumento na telemetria.
+- **Observabilidade.** `agora.tool.write.count` conta cada escrita aprovada que terminou, pelo nível do agent (`agora.tool.access_level`), por `approved_by` (`person`, `rule`, `level`) e pelo desfecho (`agora.action.status`); `agora.tool.operation.classified` por origem; o log `approval requested` leva `byLevel`. Nunca o workspace, a Tool, a operação ou um argumento na telemetria.
 
 ## Alternativas rejeitadas
 

@@ -152,3 +152,12 @@ export async function findOperationAccess(
   const operations = await listToolOperationRecords(db, auth, [input.toolId]);
   return operations.find((each) => each.name === input.operation)?.access;
 }
+
+/** ADR-0168: the agent's level on the Tool now: the one set, else `ask`, as a Tool only its version chose. */
+export async function findAgentLevel(
+  db: Db | Tx,
+  auth: AuthContext,
+  input: { agentId: string; toolId: string },
+): Promise<ToolAccessLevel> {
+  return (await findAgentToolAccess(db, auth, input))?.level ?? "ask";
+}

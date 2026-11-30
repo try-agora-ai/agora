@@ -944,8 +944,12 @@ export function createApprovalActivities(deps: ActivityDeps, settings: RunSettin
       }
       if (!executed.ok) throw ApplicationFailure.nonRetryable("The run's action could not run", executed.error.code);
       recordActionEnd(executed.value.status, executed.value.outcome);
-      // ADR-0168: each execution by what let it run (a person, a rule, the agent's level) and how it ended.
-      recordToolWrite(await approvalPathOf(deps, authOf(request), input.approvalId), executed.value.status);
+      // ADR-0168: each execution by the agent's level, what let it run (a person, a rule, the level) and how it ended.
+      const path = await approvalPathOf(deps, authOf(request), {
+        approvalId: input.approvalId,
+        agentId: request.agentId,
+      });
+      recordToolWrite({ ...path, status: executed.value.status });
       return executed.value;
     },
 
@@ -968,7 +972,8 @@ export function createApprovalActivities(deps: ActivityDeps, settings: RunSettin
       }
       if (interrupted.value.status === "interrupted") {
         recordActionEnd("interrupted");
-        recordToolWrite(await approvalPathOf(deps, authOf(request), approvalId), "interrupted");
+        const path = await approvalPathOf(deps, authOf(request), { approvalId, agentId: request.agentId });
+        recordToolWrite({ ...path, status: "interrupted" });
       }
       return interrupted.value;
     },

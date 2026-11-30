@@ -2,8 +2,8 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findActiveRole } from "../identity/index.ts";
-import { findActiveToolNames } from "../library/index.ts";
-import { canManageTools } from "../policy/index.ts";
+import { findActiveToolNames, findAgentLevel } from "../library/index.ts";
+import { canManageTools, type ToolAccessLevel } from "../policy/index.ts";
 import { findApproval, listApprovalsByLevel } from "./approvals.repo.ts";
 
 /** The most recent writes the Tool's page shows. */
@@ -39,15 +39,16 @@ export async function listUnapprovedWrites(
 }
 
 /**
- * ADR-0168: what let the approval's write run, for the count of executions by path and outcome: a person, a standing
- * rule, or the agent's level. Ids only.
+ * ADR-0168: what let the approval's write run (a person, a standing rule, or the agent's level) and the agent's level
+ * on the Tool when it ended, for the count of executions by level and outcome. Ids only.
  */
 export async function approvalPathOf(
   deps: Pick<Deps, "db">,
   auth: AuthContext,
-  approvalId: string,
-): Promise<"person" | "rule" | "level"> {
-  const found = await findApproval(deps.db, auth, approvalId);
-  if (found?.byLevel) return "level";
-  return found?.ruleId ? "rule" : "person";
+  input: { approvalId: string; agentId: string },
+): Promise<{ approvedBy: "person" | "rule" | "level"; level: ToolAccessLevel }> {
+  const found = await findApproval(deps.db, auth, input.approvalId);
+  const approvedBy = found?.byLevel ? "level" : found?.ruleId ? "rule" : "person";
+  const level = found ? await findAgentLevel(deps.db, auth, { agentId: input.agentId, toolId: found.toolId }) : "ask";
+  return { approvedBy, level };
 }
