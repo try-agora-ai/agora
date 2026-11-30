@@ -11,9 +11,10 @@ import {
 } from "../agents/index.ts";
 import { canManageAgents } from "../policy/index.ts";
 import { addRoomAgent, openTeamRoom } from "../rooms/index.ts";
-import { findOnboarding, recordTeamTemplate } from "./onboarding.repo.ts";
+import { findOnboarding, lockTeamChoice, writeTeamChoice } from "./onboarding.repo.ts";
 import {
   findTeamTemplate,
+  SCRATCH_TEMPLATE_ID,
   TEAM_TEMPLATES,
   type TeamTemplate,
   type TeamTemplateAgent,
@@ -46,6 +47,11 @@ export type CreatedTeam = {
   roomId: string | null;
   /** #1410: the template's first tasks, each with the agent it is for, by the name it has now. */
   firstTasks: Array<{ agent: TeamAgent; text: string }>;
+  /**
+   * #1412 (ADR-0172): how this application ended the first run's team step, counted once: `skipped` by "Start from
+   * scratch", `done` by a team; `null` when the step had already ended, or the workspace has no first run.
+   */
+  endedTeamStep: "done" | "skipped" | null;
 };
 
 /** How many times a template agent is tried again when another click takes the name it chose at the same time. */
@@ -90,7 +96,7 @@ export async function createTeamFromTemplate(
   const seen = team.filter((agent): agent is TeamAgent => agent !== null);
 
   const room = seen.length === 0 ? null : await joinTeamRoom(deps, auth, template, seen);
-  await recordTeamTemplate(deps.db, auth, template.id, deps.clock.now());
+  const endedTeamStep = await recordTeamTemplate(deps, auth, template.id);
   // #1411 (ADR-0171): the team's lead greets whoever made the Room, once; applying again recovers a lost welcome.
   if (room !== null) await welcomeTeamRoomCreator(deps, auth, room.roomId);
   // Counts and the template's id only: the names and the tasks are Room content (ADR-0014).
@@ -113,7 +119,27 @@ export async function createTeamFromTemplate(
     return agent ? [{ agent, text: task.text }] : [];
   });
   const agents = seen.map((agent) => ({ ...agent, inRoom: room?.inRoom.has(agent.id) ?? false }));
-  return ok({ agents, roomId: room?.roomId ?? null, firstTasks });
+  return ok({ agents, roomId: room?.roomId ?? null, firstTasks, endedTeamStep });
+}
+
+/**
+ * The first template applied is the team's; a second one adds agents without changing what the step recorded. #1412
+ * (ADR-0172): the first template and the end of the step are written together under the row's lock, so two
+ * applications at once end the step once, with the outcome of the template that stays recorded.
+ */
+async function recordTeamTemplate(
+  deps: Pick<TeamDeps, "db" | "clock">,
+  auth: AuthContext,
+  templateId: string,
+): Promise<"done" | "skipped" | null> {
+  return deps.db.transaction(async (tx) => {
+    const row = await lockTeamChoice(tx, auth);
+    if (!row) return null;
+    const teamTemplate = row.teamTemplate ?? templateId;
+    await writeTeamChoice(tx, auth, { teamTemplate, teamChosenAt: row.teamChosenAt ?? deps.clock.now() });
+    if (row.teamChosenAt !== null) return null;
+    return teamTemplate === SCRATCH_TEMPLATE_ID ? "skipped" : "done";
+  });
 }
 
 /**

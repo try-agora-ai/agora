@@ -570,6 +570,11 @@ export const ATTR_AGORA_LIFECYCLE_EMAIL_KIND = "agora.onboarding.lifecycle_email
 export const ATTR_AGORA_LIFECYCLE_EMAIL_OUTCOME = "agora.onboarding.lifecycle_email.outcome";
 export const METRIC_ONBOARDING_FIRST_VALUE = "agora.onboarding.first_value";
 export const METRIC_ONBOARDING_ACTIVATED = "agora.onboarding.activated";
+// #1412 (ADR-0172): each step of the first run an Owner left, by step and whether it was done or skipped; never the
+// workspace, the person or what they wrote.
+export const METRIC_ONBOARDING_STEP_COUNT = "agora.onboarding.step.count";
+export const ATTR_AGORA_ONBOARDING_STEP = "agora.onboarding.step";
+export const ATTR_AGORA_ONBOARDING_STEP_OUTCOME = "agora.onboarding.step_outcome";
 
 /**
  * #1413 (ADR-0173): the people who got a workspace at sign-up, by path: `new`, their own on the Trial, or `invite`, the

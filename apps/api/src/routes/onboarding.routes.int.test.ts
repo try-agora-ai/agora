@@ -8,6 +8,7 @@ import {
   WorkspaceResponse,
 } from "@agora/contracts";
 import { makeTestDeps, signIn } from "@agora/domain/testing";
+import { recordMetricsInMemory } from "@agora/telemetry/testing/metrics";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
@@ -145,6 +146,62 @@ it("each workspace has its own onboarding, and an unknown template is not found"
 
   expect([theirs.step, theirs.companyDescription]).toEqual(["company", null]);
   expect((await expectJson(unknown, 404, Problem)).code).toBe("not_found");
+});
+
+// fails if: a skipped step is not kept by the server, the end of the first run has no Room to open, or a step is not
+// counted by step and outcome, or is counted with what the Owner wrote (#1412, ADR-0172)
+it("the Owner skips every step, lands in General, and each step is counted done or skipped", async () => {
+  const counted = recordMetricsInMemory();
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+
+  const company = await send(app, owner, "PUT", "/onboarding/company", {
+    description: "We sell anvils.",
+    area: "sales",
+    name: "Acme Anvils",
+  });
+  await send(app, owner, "POST", "/team-templates/scratch/team");
+  const knowledge = await send(app, owner, "POST", "/onboarding/knowledge/done");
+  const invite = await send(app, owner, "POST", "/onboarding/invite/done");
+  const plan = await send(app, owner, "POST", "/onboarding/plan/done", { choice: "trial" });
+  const done = await expectJson(plan, 200, OnboardingResponse);
+  const me = await expectJson(await app.request("/me", { headers: owner }), 200, MeResponse);
+  const general = await expectJson(
+    await app.request(`/rooms/${done.landingRoomId}`, { headers: owner }),
+    200,
+    RoomResponse,
+  );
+
+  expect((await expectJson(company, 200, OnboardingResponse)).companyArea).toBe("sales");
+  expect((await expectJson(knowledge, 200, OnboardingResponse)).step).toBe("invite");
+  expect((await expectJson(invite, 200, OnboardingResponse)).step).toBe("plan");
+  expect(done.step).toBe("done");
+  expect(me.workspace?.name).toBe("Acme Anvils");
+  expect(general.name).toBe("General");
+  expect((await counted("agora.onboarding.step.count")).flatMap((metric) => metric.points)).toEqual([
+    { attributes: { "agora.onboarding.step": "company", "agora.onboarding.step_outcome": "done" }, value: 1 },
+    { attributes: { "agora.onboarding.step": "team", "agora.onboarding.step_outcome": "skipped" }, value: 1 },
+    { attributes: { "agora.onboarding.step": "knowledge", "agora.onboarding.step_outcome": "skipped" }, value: 1 },
+    { attributes: { "agora.onboarding.step": "invite", "agora.onboarding.step_outcome": "skipped" }, value: 1 },
+    { attributes: { "agora.onboarding.step": "plan", "agora.onboarding.step_outcome": "skipped" }, value: 1 },
+  ]);
+});
+
+// fails if: a member, or the Owner of another workspace, leaves a step of the first run that is not theirs
+it("a member gets 404 for the knowledge and plan steps, and an unknown plan choice is refused", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const member = await memberOf(app, deps, owner, bea);
+
+  const knowledge = await send(app, member, "POST", "/onboarding/knowledge/done");
+  const plan = await send(app, member, "POST", "/onboarding/plan/done", { choice: "trial" });
+  const unknown = await send(app, owner, "POST", "/onboarding/plan/done", { choice: "free" });
+
+  expect((await expectJson(knowledge, 404, Problem)).code).toBe("not_found");
+  expect((await expectJson(plan, 404, Problem)).code).toBe("not_found");
+  expect((await expectJson(unknown, 400, Problem)).code).toBe("validation_failed");
 });
 
 // fails if: a description over the limit or on several lines is kept

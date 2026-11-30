@@ -2,7 +2,7 @@
 
 Status: proposta (launch pack, aprovado pelo fundador em 2026-11-13)
 Data: 2026-11-13
-Origem: launch pack inspirado no agentes.chat; #647 (estados vazios), #649 ("Try it in a Room"), #116 (agent guia, ainda aberta). Emendado pelo [ADR-0175](0175-time-e-uma-room-marcada-pelo-modelo-com-agent-principal.md) (#1410, 2026-11-30): o time entra numa Room própria, não na General, e o agent do modelo é reencontrado pela identidade do modelo, não pelo nome.
+Origem: launch pack inspirado no agentes.chat; #647 (estados vazios), #649 ("Try it in a Room"), #116 (agent guia, ainda aberta). Emendado pelo [ADR-0175](0175-time-e-uma-room-marcada-pelo-modelo-com-agent-principal.md) (#1410, 2026-11-30): o time entra numa Room própria, não na General, e o agent do modelo é reencontrado pela identidade do modelo, não pelo nome. Emendado pelo [ADR-0172](0172-primeiro-acesso-em-pagina-inteira-com-plano-e-volta-do-checkout-ligada.md) (#1412, 2026-11-30): o primeiro uso vira página inteira de cinco passos (com conhecimento e plano), sem fechar, e termina na Room do primeiro time.
 
 ## Contexto
 

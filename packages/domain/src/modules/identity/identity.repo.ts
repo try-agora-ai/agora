@@ -156,6 +156,11 @@ export async function holdWorkspaceRoomMemory(tx: Tx, auth: WorkspaceScope) {
   return row?.enabled ?? false;
 }
 
+/** #1412 (ADR-0172): the Owner names the workspace again in the first run's workspace step. */
+export async function updateWorkspaceName(db: Db | Tx, auth: AuthContext, name: string): Promise<void> {
+  await db.update(workspace).set({ name }).where(inWorkspace(workspace.id, auth));
+}
+
 export async function updateWorkspaceRoomMemory(tx: Tx, auth: AuthContext, enabled: boolean) {
   await tx.update(workspace).set({ roomMemoryEnabled: enabled }).where(inWorkspace(workspace.id, auth));
 }

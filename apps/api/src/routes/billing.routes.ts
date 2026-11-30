@@ -19,6 +19,7 @@ import {
   toPublicId,
 } from "@agora/contracts";
 import {
+  type CheckoutDestination,
   changeWorkspacePlan,
   type Deps,
   findAutoTopUp,
@@ -29,6 +30,7 @@ import {
   openBillingPortal,
   releaseSpendPause,
   removeAutoTopUp,
+  resolveCheckoutReturn,
   setAgentCreditCap,
   setAutoTopUp,
   startPlanCheckout,
@@ -40,9 +42,20 @@ import { requireSession, requireWorkspace } from "../http/middlewares/session.ts
 import { problem } from "../http/problem.ts";
 import { validate } from "../http/validate.ts";
 
-/** Where the provider sends the browser back; the web calls the API under /api on its own origin. */
-const returnUrl = (deps: Pick<Deps, "webOrigin">, outcome: "success" | "canceled") =>
-  `${deps.webOrigin}/api/billing/checkout/return?outcome=${outcome}`;
+/**
+ * Where the provider sends the browser back; the web calls the API under /api on its own origin. #1412 (ADR-0172): with
+ * the reference of the checkout's return, which the return reads back.
+ */
+const returnUrls =
+  (deps: Pick<Deps, "webOrigin">) =>
+  (ref: string): { successUrl: string; cancelUrl: string } => {
+    const url = (outcome: "success" | "canceled") =>
+      `${deps.webOrigin}/api/billing/checkout/return?${new URLSearchParams({ outcome, ref })}`;
+    return { successUrl: url("success"), cancelUrl: url("canceled") };
+  };
+
+/** #1412 (ADR-0172): the web's page of each destination of a checkout's return. */
+const DESTINATION_PATHS: Record<CheckoutDestination, string> = { billing: "/manage/billing", onboarding: "/" };
 
 /** #1340: where the portal and the checkout send the browser back: Manage → Billing in the web. */
 const billingPage = (deps: Pick<Deps, "webOrigin">) => `${deps.webOrigin}/manage/billing`;
@@ -196,10 +209,12 @@ export const billingRoutes = (deps: Deps) =>
       return c.body(null, 204);
     })
     .post("/checkout", validate("json", PlanCheckoutBody), async (c) => {
+      const { plan, returnTo } = c.req.valid("json");
       const started = await startPlanCheckout(deps, c.get("auth"), {
-        plan: c.req.valid("json").plan,
-        successUrl: returnUrl(deps, "success"),
-        cancelUrl: returnUrl(deps, "canceled"),
+        plan,
+        returnTo: returnTo ?? "billing",
+        returnUrls: returnUrls(deps),
+        sessionId: c.get("viewer").sessionId,
       });
       if (!started.ok) return problem(c, { status: 404, code: "not_found", title: "Not found" });
       const body: PlanCheckoutResponse = { url: started.value.url };
@@ -220,8 +235,8 @@ export const billingRoutes = (deps: Deps) =>
     .post("/top-ups/checkout", validate("json", TopUpCheckoutBody), async (c) => {
       const started = await startTopUpCheckout(deps, c.get("auth"), {
         credits: c.req.valid("json").credits,
-        successUrl: returnUrl(deps, "success"),
-        cancelUrl: returnUrl(deps, "canceled"),
+        returnUrls: returnUrls(deps),
+        sessionId: c.get("viewer").sessionId,
       });
       if (!started.ok) return topUpRefused(c, started.error.code);
       const body: TopUpCheckoutResponse = { url: started.value.url };
@@ -243,6 +258,11 @@ export const billingRoutes = (deps: Deps) =>
       return c.body(null, 204);
     })
     // The browser coming back from the provider goes to the web; what it paid for arrives by the webhook.
-    .get("/checkout/return", validate("query", CheckoutReturnQuery), (c) =>
-      c.redirect(`${billingPage(deps)}?checkout=${c.req.valid("query").outcome}`, 303),
-    );
+    // #1412 (ADR-0172): the destination is the one the checkout was opened with, for its session, person and workspace
+    // only; any other return lands in Work, without a checkout result.
+    .get("/checkout/return", validate("query", CheckoutReturnQuery), async (c) => {
+      const { outcome, ref } = c.req.valid("query");
+      const to = await resolveCheckoutReturn(deps, c.get("auth"), { ref, sessionId: c.get("viewer").sessionId });
+      if (to === null) return c.redirect(`${deps.webOrigin}/`, 303);
+      return c.redirect(`${deps.webOrigin}${DESTINATION_PATHS[to]}?checkout=${outcome}`, 303);
+    });

@@ -35,6 +35,11 @@ async function sessionOf(deps: TestDeps, userId: string): Promise<Headers> {
   return new Headers({ cookie: cookiesOf(opened ?? new Response()), origin: deps.webOrigin });
 }
 
+/** #1412: the same person in another browser: a session of their own, acting in the same workspace. */
+export async function anotherSessionOf(deps: TestDeps, person: Person): Promise<Person> {
+  return { headers: await sessionOf(deps, person.auth.userId), auth: person.auth };
+}
+
 /** A person, signed in, creates a workspace, of which they are the Owner, with its default Room. */
 export async function ownerOfNewWorkspace(deps: TestDeps, account: FakeAccount, name = "Acme"): Promise<Person> {
   const userId = await writtenPerson(deps, account);

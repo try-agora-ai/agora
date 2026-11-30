@@ -199,7 +199,7 @@
         "^packages/contracts/src/(billing|workspace-usage)",
         "^packages/domain/src/modules/billing/(billing-overview|credit-usage)"
       ],
-      "specs": ["billing.spec.ts"]
+      "specs": ["billing.spec.ts", "first-access-checkout.spec.ts"]
     }
   ]
 }

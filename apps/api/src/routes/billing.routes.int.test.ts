@@ -18,6 +18,7 @@ import {
   setWorkspacePlan,
 } from "@agora/domain";
 import {
+  anotherSessionOf,
   FAKE_PAYMENT_SIGNATURE,
   FakePaymentProvider,
   makeTestDeps,
@@ -53,8 +54,21 @@ const asJson = (headers: Headers) => {
   return json;
 };
 
-const checkout = ({ app }: Setup, headers: Headers, plan: string) =>
-  app.request("/billing/checkout", { method: "POST", headers: asJson(headers), body: JSON.stringify({ plan }) });
+const checkout = ({ app }: Setup, headers: Headers, plan: string, returnTo?: string) =>
+  app.request("/billing/checkout", {
+    method: "POST",
+    headers: asJson(headers),
+    body: JSON.stringify(returnTo === undefined ? { plan } : { plan, returnTo }),
+  });
+
+/** #1412 (ADR-0172): the browser coming back from the provider by the address the checkout gave it. */
+const comeBack = ({ app }: Setup, headers: Headers, url: string, outcome: "success" | "canceled" = "success") => {
+  const back = new URL(url);
+  back.searchParams.set("outcome", outcome);
+  return app.request(`${back.pathname.replace(/^\/api/, "")}${back.search}`, { headers });
+};
+
+const lastReturnUrl = ({ payments }: Setup) => payments.checkouts.at(-1)?.successUrl ?? "";
 
 /** The provider's webhook telling that `invoiceId` was paid, signed with `signature`. */
 const webhook = ({ app, payments }: Setup, invoiceId: string, signature = FAKE_PAYMENT_SIGNATURE) =>
@@ -97,7 +111,9 @@ it("an Owner opens the checkout of a paid plan and gets the provider's page", as
       customerId: "cus_fake_1",
       plan: "growth",
       workspaceRef: toPublicId("workspace", owner.auth.workspaceId),
-      successUrl: "http://web.test/api/billing/checkout/return?outcome=success",
+      successUrl: expect.stringMatching(
+        /^http:\/\/web\.test\/api\/billing\/checkout\/return\?outcome=success&ref=[\w-]{22}$/,
+      ),
     },
   ]);
 });
@@ -127,15 +143,66 @@ it("refuses a plan that is not sold by checkout", async () => {
   expect(s.payments.checkouts).toEqual([]);
 });
 
-// fails if: the browser's return is not sent on to the web with how the checkout ended
-it("the browser coming back from the provider goes on to the web", async () => {
+// fails if: the browser's return is not sent on to where the checkout was opened, with how it ended (#1412)
+it("the browser coming back from the provider goes on to where the checkout was opened", async () => {
   const s = setup();
   const owner = await ownerOfNewWorkspace(s.deps, ada);
 
-  const back = await s.app.request("/billing/checkout/return?outcome=canceled", { headers: owner.headers });
+  await checkout(s, owner.headers, "starter");
+  const toBilling = await comeBack(s, owner.headers, lastReturnUrl(s), "canceled");
+  await checkout(s, owner.headers, "growth", "onboarding");
+  const toFirstRun = await comeBack(s, owner.headers, lastReturnUrl(s));
+  await checkout(s, owner.headers, "growth", "onboarding");
+  const canceled = await comeBack(s, owner.headers, lastReturnUrl(s), "canceled");
 
-  expect(back.status).toBe(303);
-  expect(back.headers.get("location")).toBe("http://web.test/manage/billing?checkout=canceled");
+  expect([toBilling.status, toFirstRun.status, canceled.status]).toEqual([303, 303, 303]);
+  expect(toBilling.headers.get("location")).toBe("http://web.test/manage/billing?checkout=canceled");
+  expect(toFirstRun.headers.get("location")).toBe("http://web.test/?checkout=success");
+  expect(canceled.headers.get("location")).toBe("http://web.test/?checkout=canceled");
+});
+
+// fails if: a return reaches a checkout's destination from another session, person or workspace, a second time or
+// without the reference the server gave; a refused return spends the reference; or the browser picks the destination
+// (#1412, ADR-0172)
+it("a return counts only once, for the session, person and workspace that opened the checkout", async () => {
+  const s = setup();
+  const owner = await ownerOfNewWorkspace(s.deps, ada);
+  const otherBrowser = await anotherSessionOf(s.deps, owner);
+  const coOwner = await personIn(s.deps, owner.auth.workspaceId, grace, "owner");
+  const outsider = await ownerOfNewWorkspace(s.deps, linus, "Globex");
+
+  await checkout(s, owner.headers, "growth", "onboarding");
+  const url = lastReturnUrl(s);
+  const refused = await Promise.all(
+    [otherBrowser, coOwner, outsider].map((person) => comeBack(s, person.headers, url)),
+  );
+  const once = await comeBack(s, owner.headers, url);
+  const twice = await comeBack(s, owner.headers, url);
+  const noRef = await s.app.request("/billing/checkout/return?outcome=success", { headers: owner.headers });
+  const chosen = await s.app.request("/billing/checkout/return?outcome=success&to=https://evil.test", {
+    headers: owner.headers,
+  });
+
+  expect([...refused, twice, noRef].map((res) => [res.status, res.headers.get("location")])).toEqual([
+    [303, "http://web.test/"],
+    [303, "http://web.test/"],
+    [303, "http://web.test/"],
+    [303, "http://web.test/"],
+    [303, "http://web.test/"],
+  ]);
+  expect(once.headers.get("location")).toBe("http://web.test/?checkout=success");
+  expect(chosen.status).toBe(400);
+});
+
+// fails if: a destination outside the closed list reaches the provider
+it("refuses a checkout return the server does not know", async () => {
+  const s = setup();
+  const owner = await ownerOfNewWorkspace(s.deps, ada);
+
+  const refused = await checkout(s, owner.headers, "growth", "https://evil.test");
+
+  expect(refused.status).toBe(400);
+  expect(s.payments.checkouts).toEqual([]);
 });
 
 // fails if: a paid invoice's webhook does not activate the plan and grant once, or one repeated grants again

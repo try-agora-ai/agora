@@ -108,6 +108,8 @@ const ApiEnv = DatabaseEnv.extend({
   STRIPE_PRICE_STARTER: z.string().startsWith("price_").optional(),
   STRIPE_PRICE_GROWTH: z.string().startsWith("price_").optional(),
   STRIPE_PRICE_SCALE: z.string().startsWith("price_").optional(),
+  /** #1412: the fake Stripe of the end-to-end stack, in place of Stripe's API; never in production. */
+  STRIPE_API_URL: z.url().optional(),
   /**
    * #1043 (F8): calendar invites by email. The domain of the agents' invite addresses, and the secret the email
    * worker signs each invite with. Both or none; without them the invite route answers 404.
@@ -276,6 +278,10 @@ const ApiEnv = DatabaseEnv.extend({
   .refine((env) => env.PORT !== 0 || env.NODE_ENV === "development", {
     path: ["PORT"],
     message: "PORT=0 requires NODE_ENV=development",
+  })
+  .refine((env) => env.STRIPE_API_URL === undefined || env.NODE_ENV !== "production", {
+    path: ["STRIPE_API_URL"],
+    message: "another Stripe address is for the end-to-end tests only",
   })
   .refine((env) => env.TOOL_SERVER_ALLOWED_HOSTS.length === 0 || env.NODE_ENV !== "production", {
     path: ["TOOL_SERVER_ALLOWED_HOSTS"],
@@ -486,6 +492,7 @@ export function loadConfig(env: Env = process.env) {
               growth: parsed.STRIPE_PRICE_GROWTH,
               scale: parsed.STRIPE_PRICE_SCALE,
             },
+            ...(parsed.STRIPE_API_URL && { baseUrl: parsed.STRIPE_API_URL }),
           }
         : undefined,
     // ADR-0124: "development" asks for the derived pair, only there; elsewhere, no keys means no notifications.

@@ -15,6 +15,7 @@ import {
 } from "@/lib/api.ts";
 import { creditsText, formatCredits } from "@/lib/credits.ts";
 import { formatDate } from "@/lib/date-format.ts";
+import { PLAN_NAME } from "@/lib/plan-names.ts";
 import { readFailureText } from "@/lib/read-failure.ts";
 import { AgentCreditCaps } from "./agent-credit-caps.tsx";
 import { LibraryHeading } from "./library-heading.tsx";
@@ -42,15 +43,6 @@ type Loaded = { kind: "loading" } | { kind: "loaded"; overview: Overview } | { k
 const LOADING: Loaded = {
   // Stryker disable next-line StringLiteral: any kind but "loaded" and "failed" draws the same loading state.
   kind: "loading",
-};
-
-const PLAN_NAME: Record<Overview["plan"], string> = {
-  trial: "Trial",
-  starter: "Starter",
-  growth: "Growth",
-  scale: "Scale",
-  enterprise: "Enterprise",
-  internal: "No plan",
 };
 
 const STATUS_NAME: Record<Overview["status"], string> = {

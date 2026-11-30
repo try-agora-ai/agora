@@ -329,7 +329,7 @@ it("an unknown template is not found, and Start from scratch writes no agent nor
   });
   expect(await createTeamFromTemplate(deps, owner, { templateId: "scratch" })).toEqual({
     ok: true,
-    value: { agents: [], roomId: null, firstTasks: [] },
+    value: { agents: [], roomId: null, firstTasks: [], endedTeamStep: "skipped" },
   });
   expect((await listAgents(deps, owner)).agents).toEqual([]);
   expect((await listRooms(deps, owner)).map((room) => room.name)).toEqual(["General"]);

@@ -1,11 +1,13 @@
 import type { Deps } from "@agora/domain";
 
 // #1413 (ADR-0173): the people of the open sign-up walkthrough, who signed in once and belong to no workspace yet:
-// one creates their own, the other is invited by Northwind's Owner. Made up, as the sample data of #133.
+// one creates their own, the other is invited by Northwind's Owner; #1412: the third subscribes to a plan at the end of
+// their first run. Made up, as the sample data of #133.
 
 const NEWCOMERS = [
   { name: "Nora Novak", email: "nora@newcomer.test" },
   { name: "Otto Ortiz", email: "otto@newcomer.test" },
+  { name: "Paula Pires", email: "paula@newcomer.test" },
 ];
 
 /**

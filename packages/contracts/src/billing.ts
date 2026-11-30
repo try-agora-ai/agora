@@ -8,7 +8,14 @@ import { AgentId } from "./ids.ts";
 const PaidPlanName = z.enum(["starter", "growth", "scale"]);
 
 /** Body of `POST /billing/checkout`. */
-export const PlanCheckoutBody = z.strictObject({ plan: PaidPlanName });
+export const PlanCheckoutBody = z.strictObject({
+  plan: PaidPlanName,
+  /**
+   * #1412 (ADR-0172): where the browser comes back to, from the server's closed list: Manage → Billing (the default) or
+   * the end of the first run. Never an address.
+   */
+  returnTo: z.enum(["billing", "onboarding"]).optional(),
+});
 export type PlanCheckoutBody = z.infer<typeof PlanCheckoutBody>;
 
 /** Response of `POST /billing/checkout`: the provider's page, where the browser goes next. */
@@ -16,7 +23,11 @@ export const PlanCheckoutResponse = z.strictObject({ url: z.url() });
 export type PlanCheckoutResponse = z.infer<typeof PlanCheckoutResponse>;
 
 /** Query of `GET /billing/checkout/return`, where the provider sends the browser back. */
-export const CheckoutReturnQuery = z.strictObject({ outcome: z.enum(["success", "canceled"]) });
+export const CheckoutReturnQuery = z.strictObject({
+  outcome: z.enum(["success", "canceled"]),
+  /** #1412 (ADR-0172): the reference the server gave the checkout, bound to its workspace, person and destination. */
+  ref: z.string().max(64).optional(),
+});
 
 /** ADR-0152: response of `POST /billing/portal`: the provider's portal (card, invoices, cancellation). */
 export const BillingPortalResponse = z.strictObject({ url: z.url() });

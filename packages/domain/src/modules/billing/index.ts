@@ -10,6 +10,7 @@ export {
   listCallUsageEvents,
   recordCallWindowUsage,
 } from "./call-usage.ts";
+export { type CheckoutDestination, resolveCheckoutReturn } from "./checkout-return.ts";
 export { checkCreditBalances, expireDueCredits, findCreditBalance } from "./credit-balance.ts";
 export { adjustCredits, grantCredits } from "./credit-ledger.ts";
 export { runHasUsageEvents } from "./credit-usage.repo.ts";

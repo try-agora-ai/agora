@@ -16,7 +16,6 @@ import { LoadError } from "@/components/agora/load-error.tsx";
 import { MessageSearch } from "@/components/agora/message-search.tsx";
 import { NewRoomDialog } from "@/components/agora/new-room-dialog.tsx";
 import { Notice } from "@/components/agora/notice.tsx";
-import { OnboardingDialog } from "@/components/agora/onboarding-dialog.tsx";
 import { PinnedList } from "@/components/agora/pinned-list.tsx";
 import { NotificationsDialog, PushPrompt } from "@/components/agora/push-prompt.tsx";
 import { CONVERSATION_ID } from "@/components/agora/room-conversation.tsx";
@@ -120,6 +119,11 @@ const { Area: LibraryArea } = library;
 // #1287: Send feedback opens only from the profile menu, so its dialog downloads the first time it opens.
 const { Area: FeedbackDialog } = lazyArea("feedback-dialog", () =>
   import("@/components/agora/feedback-dialog.tsx").then((module) => module.FeedbackDialog),
+);
+
+// #1412 (ADR-0172): the first run's page is seen once per workspace, so it downloads only when it shows.
+const { Area: FirstAccess } = lazyArea("first-access", () =>
+  import("@/components/agora/first-access.tsx").then((module) => module.FirstAccess),
 );
 
 // ADR-0126: a decision sent from "Waiting on you" that finds the approval decided, expired or gone: nothing to say.
@@ -312,7 +316,10 @@ export function Work({
   // click or its link.
   const chatHome = route.kind === "home" || route.kind === "new-conversation";
   // Launch pack (ADR-0121): the first run of a new workspace, for its Owner, read again each time the home opens.
-  const setup = useOnboarding(client, workspace.role === "owner", chatHome ? path : null);
+  const setup = useOnboarding(client, workspace.role === "owner", chatHome ? path : null, {
+    path: initialPath,
+    search: initialSearch,
+  });
   // Bumped when the first run creates a team, so "Create your first agent" reads the workspace's agents again.
   const [agentsCreated, setAgentsCreated] = useState(0);
   // #475: the tab's name and, on a move to another page, the focus, from what `main` shows.
@@ -855,6 +862,32 @@ export function Work({
         : undefined;
   const readingId = !roomSuspended && !answered ? roomId : null;
 
+  // #1412 (ADR-0172): the first run is a page of its own, before Work, while it is not done; at its end Work opens in
+  // the Room the server names (the first team's, else General).
+  if (chatHome && setup.onboarding !== null && setup.step !== null) {
+    const teamOnly = setup.onboarding.step === "done";
+    return (
+      <Suspense fallback={<AreaLoading className="m-7 h-13 animate-pulse rounded-md bg-muted" />}>
+        <FirstAccess
+          key={setup.step}
+          client={client}
+          onboarding={{ ...setup.onboarding, step: setup.step }}
+          workspaceName={workspace.name}
+          onAnswered={(next) => {
+            setup.answered(next);
+            if (next.step === "done" && !teamOnly && next.landingRoomId !== null) go(roomPath(next.landingRoomId));
+          }}
+          onTeamCreated={() => setAgentsCreated((count) => count + 1)}
+          onRenamed={onSessionChanged}
+          onSignedOut={onSignedOut}
+          go={go}
+          checkoutOutcome={setup.checkoutOutcome}
+          {...(teamOnly ? { teamOnly: { onLeave: setup.close } } : {})}
+        />
+      </Suspense>
+    );
+  }
+
   return (
     <SidebarProvider className="min-h-svh">
       <WorkShortcuts
@@ -1158,6 +1191,7 @@ export function Work({
               setup.onboarding !== null &&
               !setup.onboarding.checklist.dismissed && (
                 <SetupChecklist
+                  client={client}
                   checklist={setup.onboarding.checklist}
                   go={go}
                   onCreateTeam={setup.openTeam}
@@ -1242,16 +1276,6 @@ export function Work({
         </Suspense>
       )}
       <NewRoomDialog open={creatingRoom} onClose={() => setCreatingRoom(false)} onCreate={addRoom} />
-      {setup.step !== null && (
-        <OnboardingDialog
-          key={setup.step}
-          client={client}
-          step={setup.step}
-          onAnswered={setup.answered}
-          onTeamCreated={() => setAgentsCreated((count) => count + 1)}
-          onClose={setup.close}
-        />
-      )}
     </SidebarProvider>
   );
 }
