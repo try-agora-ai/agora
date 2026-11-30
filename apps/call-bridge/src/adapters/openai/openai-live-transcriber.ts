@@ -196,6 +196,8 @@ export function createOpenAiLiveTranscriber(options: {
       } finally {
         signal?.removeEventListener("abort", onAbort);
       }
+      // #1394: gpt-live-transcribe rejects the whole session when a keyword holds `<`, `>` or a line break.
+      const keywords = vocabulary.filter((name) => name.length > 0 && !/[<>\r\n]/.test(name));
       socket.send(
         JSON.stringify({
           type: "session.update",
@@ -210,6 +212,9 @@ export function createOpenAiLiveTranscriber(options: {
                   languages: options.languages,
                   // #1219: the names as the model's prompt; measured on pt-BR, it then hears "Atlas" every time.
                   ...(vocabulary.length === 0 ? {} : { prompt: vocabulary.join(", ") }),
+                  // #1394: `prompt` is free-form setting, so a short name opening a line is still heard as an ordinary
+                  // word ("Caio" as "Hi", "Bia" as "Ia"). `keywords` are the literal terms this model boosts.
+                  ...(keywords.length === 0 ? {} : { keywords }),
                 },
                 // gpt-live-transcribe has no server or semantic VAD: the caller commits each turn.
                 turn_detection: null,
