@@ -175,7 +175,9 @@ test("a change to Manage → Runs maps to every journey that opens it", () => {
   for (const file of [
     "apps/web/src/components/agora/workspace-runs.tsx",
     "apps/web/src/components/agora/pending-tool-requests.tsx",
+    "apps/web/src/screens/ManageArea.tsx",
     "apps/web/src/screens/Manage.runs.test.tsx",
+    "apps/web/src/lib/api.ts",
   ]) {
     const journeys = new Set([...SMOKE, ...journeysFor(file)]);
     for (const spec of [
