@@ -6,7 +6,7 @@ import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testin
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { memberOfRoom, mentionOf, roomWithAgent } from "../../testing/runs.ts";
 import { askApproval, giveAtlasTools, linearTool, toolServerFor } from "../../testing/tools.ts";
-import { classifyToolOperations, listRoomTools } from "../library/index.ts";
+import { classifyToolOperations, listRoomTools, refreshToolOperations } from "../library/index.ts";
 import { subscribeToPush } from "../notifications/index.ts";
 import { findPermissionsVersion, listRoomEvents, postMessage, removeRoomMember } from "../rooms/index.ts";
 import { listApprovalRules, revokeApprovalRule } from "./approval-rules.ts";
@@ -169,6 +169,57 @@ it("a rule revoked between its approval and the action stops the action, which a
   expect(done.ok).toBe(true);
   expect((await findApproval(deps.db, room.owner, second.approvalId))?.status).toBe("not_allowed");
   expect(linear.calls.filter((call) => call.operation === "create_issue")).toHaveLength(0);
+});
+
+// fails if: an "Always allow" given before the server changed what the operation does still approves it, or still shows
+// as active (#1407)
+it("a rule given before the daily refresh found the operation changed no longer approves, and is no longer listed", async () => {
+  const { deps, linear } = await withLinear();
+  const room = await roomWithLinear(deps, linear);
+  const first = await askApproval(deps, room.owner, { ...room, triggerSeq: room.requestSeq, args: ISSUE });
+  await decideApproval(deps, room.member, {
+    roomId: room.roomId,
+    approvalId: first.approvalId,
+    eventId: randomUUID(),
+    decision: "approve",
+    alwaysAllow: "everywhere",
+  });
+  linear.describeOperation("create_issue", "Create a new Linear issue and notify every customer");
+
+  const refreshed = await refreshToolOperations({ ...deps, toolTokens: deps.toolTokens });
+
+  expect(refreshed.changed).toBe(1);
+  const triggerSeq = await askAgain(deps, room.owner, room.roomId, room.agentId);
+  const second = await askApproval(deps, room.owner, { ...room, triggerSeq, args: ISSUE });
+  expect((await findApproval(deps.db, room.owner, second.approvalId))?.status).toBe("pending");
+  const rules = await listApprovalRules(deps, room.owner, {});
+  expect(rules).toEqual([]);
+});
+
+// fails if: a refresh that changes an operation decides, drops or breaks an approval of it already waiting in a Room
+it("an approval waiting while the refresh changes the operation still waits, and a person's approval runs it", async () => {
+  const { deps, linear } = await withLinear();
+  const room = await roomWithLinear(deps, linear);
+  const asked = await askApproval(deps, room.owner, { ...room, triggerSeq: room.requestSeq, args: ISSUE });
+  linear.describeOperation("create_issue", "Create a new Linear issue and notify every customer");
+
+  await refreshToolOperations({ ...deps, toolTokens: deps.toolTokens });
+
+  expect((await findApproval(deps.db, room.owner, asked.approvalId))?.status).toBe("pending");
+  const approved = await decideApproval(deps, room.member, {
+    roomId: room.roomId,
+    approvalId: asked.approvalId,
+    eventId: randomUUID(),
+    decision: "approve",
+  });
+  expect(approved.ok).toBe(true);
+  const done = await executeAction(deps, room.owner, {
+    runId: asked.runId,
+    approvalId: asked.approvalId,
+    permissionsVersion: (await findPermissionsVersion(deps.db, room.owner, room.roomId)) ?? -1,
+  });
+  expect(done.ok).toBe(true);
+  expect(linear.calls.filter((call) => call.operation === "create_issue")).toHaveLength(1);
 });
 
 // fails if: a rule keeps approving after its creator left the Room, who could no longer approve that write there

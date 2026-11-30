@@ -9,6 +9,7 @@ import { classifyToolOperations } from "./classify-tool-operations.ts";
 import { createTool } from "./create-tool.ts";
 import { getTool } from "./get-tool.ts";
 import { refreshToolOperations } from "./refresh-tool-operations.ts";
+import { replaceToolToken } from "./replace-tool-token.ts";
 import { retireTool } from "./retire-tool.ts";
 import { listToolOperationChanges } from "./tool-operation-changes.ts";
 
@@ -239,4 +240,42 @@ it("each workspace's Tool follows its own server, and its changes are only its O
   const notFound = { ok: false, error: { code: "tool_not_found" } };
   expect(await listToolOperationChanges(deps, outsider.auth, toolId)).toEqual(notFound);
   expect(await listToolOperationChanges(deps, member.auth, toolId)).toEqual(notFound);
+});
+
+// fails if: a list read with the token before the Owner gave a new one is applied over the list read with the new one
+it("a list read while the Owner gives a new token is dropped, and the Tool keeps the list of the new token", async () => {
+  const { deps, toolServer, refresh } = withLinear();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const toolId = await linearOf(deps, owner.auth);
+  const held = toolServer.holdNextList();
+  const refreshing = refresh();
+  await held.arrived;
+  toolServer.serve(LINEAR, "lin_api_new-token", [listIssues, getIssue]);
+  const replaced = await replaceToolToken(deps, owner.auth, { toolId, token: "lin_api_new-token" });
+  expect(replaced.ok).toBe(true);
+  // What the old token would read once released: a list the Owner never saw.
+  toolServer.serve(LINEAR, TOKEN, [listIssues]);
+  toolServer.alsoTakes(LINEAR, "lin_api_new-token");
+  held.release();
+
+  expect(await refreshing).toEqual({ tools: 0, added: 0, changed: 0, removed: 0, failed: 0 });
+  expect((await operationsOf(deps, owner.auth, toolId)).map((each) => each.name)).toEqual(["get_issue", "list_issues"]);
+  expect(await changesOf(deps, owner.auth, toolId)).toEqual([]);
+});
+
+// fails if: a Tool retired while its list was read gets the list applied or a change recorded
+it("a Tool retired while its list is read gets nothing applied", async () => {
+  const { deps, toolServer, refresh } = withLinear();
+  const owner = await ownerOfNewWorkspace(deps, ada);
+  const toolId = await linearOf(deps, owner.auth);
+  const held = toolServer.holdNextList();
+  const refreshing = refresh();
+  await held.arrived;
+  toolServer.serve(LINEAR, TOKEN, [listIssues]);
+  const retired = await retireTool(deps, owner.auth, { toolId });
+  expect(retired.ok).toBe(true);
+  held.release();
+
+  expect(await refreshing).toEqual({ tools: 0, added: 0, changed: 0, removed: 0, failed: 0 });
+  expect(await changesOf(deps, owner.auth, toolId).catch((error: Error) => error.message)).toBe("tool_not_found");
 });
