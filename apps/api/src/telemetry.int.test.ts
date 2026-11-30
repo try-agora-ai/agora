@@ -409,7 +409,12 @@ it(
 
     const lists = api.receiver.spans.filter((span) => span.name === "tool_server.list");
     expect(lists.map((span) => span.attributes)).toEqual([
-      { "agora.tool_server.outcome": "ok", "agora.tool_server.operation_count": 3 },
+      {
+        "agora.tool_server.outcome": "ok",
+        "agora.tool_server.operation_count": 3,
+        // #1402: how many of them no run can be offered.
+        "agora.tool_server.invalid_operation_count": 0,
+      },
       { "agora.tool_server.outcome": "token_refused" },
     ]);
     const metrics = api.receiver.raw

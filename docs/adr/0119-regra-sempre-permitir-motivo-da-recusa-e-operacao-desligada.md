@@ -1,6 +1,6 @@
 # ADR-0119: "Always allow" é uma regra permanente de um agent para uma operação de uma Tool, aprovada pelo gate e só enquanto quem a criou ainda poderia aprovar; a recusa leva o motivo ao run; uma operação pode ser desligada
 
-Status: proposta, emendada pelo ADR-0136 (launch pack, aprovado pelo fundador em 2026-11-13 para o lançamento)
+Status: proposta, emendada pelo ADR-0136 e pelo ADR-0168 (nível por agent e Tool; "Always allow" nunca aprova operação sensível) (launch pack, aprovado pelo fundador em 2026-11-13 para o lançamento)
 Data: 2026-11-13
 Origem: launch pack, fatia "aprovações mais ricas e nível de acesso por operação". Emenda o ADR-0069 (que pedia rever "Quando houver 'Always approve'") e o ADR-0064 (operações oferecidas ao run).
 

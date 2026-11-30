@@ -15,6 +15,7 @@ export { createMcpToolServer } from "./adapters/mcp/mcp-tool-server.ts";
 export { createOpenAiMeetingNotesWriter } from "./adapters/openai/openai-meeting-notes.ts";
 export { createOpenAiModels } from "./adapters/openai/openai-models.ts";
 export { createOpenAiOutputChecker } from "./adapters/openai/openai-output-checker.ts";
+export { createOpenAiToolOperationJudge } from "./adapters/openai/openai-tool-operation-judge.ts";
 export { createOpenAiTurnJudge } from "./adapters/openai/openai-turn-judge.ts";
 export { createPiAgentRuntime } from "./adapters/pi/pi-agent-runtime.ts";
 export { checkSubscriptionAuth } from "./adapters/pi/subscription-auth.ts";
@@ -164,6 +165,7 @@ export {
   type WorkspaceView,
 } from "./modules/identity/index.ts";
 export {
+  type AgentToolAccessView,
   addGroupMember,
   agentReturns,
   archiveSkill,
@@ -219,12 +221,14 @@ export {
   listRoomSettingsTools,
   listRoomToolRequests,
   listSkills,
+  listToolAccessLevels,
   listToolCatalog,
   listToolOperationChanges,
   listTools,
   listToolUsers,
   mayCreateSkills,
   openCitedFile,
+  operationSchemaProblem,
   previewAgentKnowledgeImpact,
   previewCollectionAudience,
   previewGroupRemoval,
@@ -254,6 +258,7 @@ export {
   type SkillView,
   type SourceConnectionView,
   selectConnectionRoots,
+  setAgentToolAccess,
   setCollectionItems,
   setGovernance,
   startConnection,
@@ -404,10 +409,12 @@ export {
   type ActionResult,
   type ApprovalRuleView,
   afterWork,
+  approvalPathOf,
   archiveRoomStoppingRuns,
   beginGeneration,
   changeRunState,
   checkRunReply,
+  classifyPendingOperations,
   completeToolReturn,
   type Decision,
   decideApproval,
@@ -430,6 +437,7 @@ export {
   listReplyRuns,
   listRoomsWithApprovals,
   listRunsNeedingAttention,
+  listUnapprovedWrites,
   listWaitingOnYou,
   listWorkspaceRuns,
   type PendingAction,

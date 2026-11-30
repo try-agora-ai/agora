@@ -29,4 +29,10 @@ export function collectionChanges(
   };
 }
 
-export const CollectionForm = CreateCollectionBody.required();
+// #1409: the groups stay optional; the editor adds them only to a restricted Collection.
+export const CollectionForm = CreateCollectionBody.required({
+  name: true,
+  items: true,
+  audience: true,
+  description: true,
+});

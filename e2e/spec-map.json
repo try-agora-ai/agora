@@ -119,10 +119,10 @@
       ]
     },
     {
-      "area": "the shell's reads in the fake-API journeys",
-      "why": "#1366: library-reflow and web-chunks answer the API themselves and fail on any read they do not script; #1351 added one in Work's shell and only the night caught it",
-      "paths": ["^apps/web/src/screens/Work\\.tsx$", "^apps/web/src/lib/api\\.ts$", "^apps/web/src/hooks/"],
-      "specs": ["library-reflow.spec.ts", "web-chunks.spec.ts"]
+      "area": "the web's API client and the shell's reads in the fake-API journeys",
+      "why": "#1366: library-reflow and web-chunks answer the API themselves and fail on any read they do not script; #1351 added one in Work's shell, #1405 one in Manage → Runs and #1406 two in the Tool and agent pages, and only the push caught each; #1430: any file of the client (apps/web/src/lib) selects them, and reflow-320 measures the same pages at 320 px; check:fake-api-reads catches the unscripted read in every pull request",
+      "paths": ["^apps/web/src/screens/Work\\.tsx$", "^apps/web/src/lib/", "^apps/web/src/hooks/"],
+      "specs": ["library-reflow.spec.ts", "web-chunks.spec.ts", "reflow-320.spec.ts"]
     },
     {
       "area": "Manage → Runs",

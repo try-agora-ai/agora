@@ -18,7 +18,15 @@ const ENDED_EARLIER = (status: ActionStatus) => `This action already ended (${st
 export type ActDeps = Pick<Deps, "db" | "redis" | "clock" | "logger">;
 
 /** What the approved action did, and what the model reads of it. */
-export type ActionResult = { status: ActionStatus; result: string };
+/**
+ * #1402: `outcome`, how the call of the Tool ended when the server refused it in a way the run tells apart (403, 429,
+ * an operation it no longer has); the Run Worker puts it on its span as `agora.tool.outcome`.
+ */
+export type ActionResult = {
+  status: ActionStatus;
+  result: string;
+  outcome?: "forbidden" | "rate_limited" | "operation_missing";
+};
 
 /** The run's own approval, which it acts on. */
 export async function requireApproval(

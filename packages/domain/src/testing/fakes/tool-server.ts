@@ -17,7 +17,7 @@ type Server = { tokens: Set<string>; operations: ToolServerOperation[]; results:
 export class FakeToolServer implements ToolServer {
   readonly requests: Array<{ url: string; kind: "list" | "call"; operation?: string; args?: unknown }> = [];
   private readonly servers = new Map<string, Server>();
-  private readonly failures: ToolServerError["code"][] = [];
+  private readonly failures: ToolServerError[] = [];
   private held: { arrived: () => void; released: Promise<void> } | undefined;
 
   /** A server at `url` that takes `token` and offers `operations`. Declared again, it offers the new list. */
@@ -47,9 +47,14 @@ export class FakeToolServer implements ToolServer {
     this.declared(url).results.set(operation, result);
   }
 
-  /** The next request fails with `code`, before reaching any server, as the real one fails for an address it refuses. */
-  failNext(code: ToolServerError["code"]): void {
-    this.failures.push(code);
+  /**
+   * The next request fails with `failure`, before reaching any server, as the real one fails for an address it refuses;
+   * a bare `rate_limited` gave no `Retry-After`.
+   */
+  failNext(failure: ToolServerError["code"] | ToolServerError): void {
+    if (typeof failure !== "string") this.failures.push(failure);
+    else
+      this.failures.push(failure === "rate_limited" ? { code: failure, retryAfterSeconds: null } : { code: failure });
   }
 
   private declared(url: string): Server {
@@ -60,7 +65,7 @@ export class FakeToolServer implements ToolServer {
 
   private reach(access: ToolServerAccess): Server | ToolServerError {
     const failure = this.failures.shift();
-    if (failure) return { code: failure };
+    if (failure) return failure;
     const server = this.declared(access.url);
     return server.tokens.has(access.token) ? server : { code: "token_refused" };
   }

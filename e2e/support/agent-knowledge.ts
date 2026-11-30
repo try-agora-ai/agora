@@ -13,7 +13,10 @@ export async function addKnowledge(page: Page, form: Locator, collections: strin
   for (const name of collections) await expect(form.getByRole("listitem", { name, exact: true })).toBeVisible();
 }
 
-/** Creates the agent `name` that knows `collections`, in Library → Agents → the editor of a new agent. */
+/**
+ * Creates the agent `name` that knows exactly `collections`, in Library → Agents → the editor of a new agent. #1409
+ * (ADR-0170): a new agent starts with the Company, ticked once the Collections are read; it is taken out unless asked.
+ */
 export async function createAgentKnowing(page: Page, name: string, description: string, collections: string[]) {
   await page.goto("/library/agents/new");
   const form = page.getByRole("form", { name: "Create new agent", exact: true });
@@ -23,6 +26,11 @@ export async function createAgentKnowing(page: Page, name: string, description: 
   // The model the other journeys give their agents; the stack's fake provider answers for it.
   await form.getByRole("combobox", { name: "Model", exact: true }).selectOption({ label: "GPT-6 Luna" });
   await addKnowledge(page, form, collections);
+  if (!collections.includes("Company")) {
+    // Add knowledge needed the Collections read, so the Company was ticked before it.
+    await form.getByRole("button", { name: "Remove Company", exact: true }).click();
+    await expect(form.getByRole("listitem", { name: "Company", exact: true })).toHaveCount(0);
+  }
   await form.getByRole("button", { name: "Review configuration", exact: true }).click();
   await page
     .getByRole("dialog", { name: "Review agent", exact: true })

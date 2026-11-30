@@ -15,6 +15,7 @@ import {
   AgentResponse,
   AgentRoomsResponse,
   AgentSkillChoiceListResponse,
+  AgentToolAccessResponse,
   AgentToolChoiceListResponse,
   AllRoomsResponse,
   ApprovalRuleListResponse,
@@ -121,12 +122,14 @@ import {
   StartConnectionResponse,
   StopRunResponse,
   TeamTemplateListResponse,
+  type ToolAccessLevel,
   ToolCatalogResponse,
   ToolListResponse,
   ToolOperationChangesResponse,
   ToolRequestDecisionResponse,
   ToolResponse,
   ToolUsersResponse,
+  UnapprovedWritesResponse,
   type UpdateRoutineBody,
   WaitingOnYouResponse,
   WaitlistResponse,
@@ -1550,7 +1553,15 @@ type ItemBody = { dataSourceId: string; nodeId?: string };
 
 export const createCollection = (
   client: ApiClient,
-  body: { name: string; items: ItemBody[]; audience?: "open" | "restricted"; description?: string },
+  body: {
+    name: string;
+    items: ItemBody[];
+    audience?: "open" | "restricted";
+    description?: string;
+    /** #1409: groups and people that read a restricted one from its creation. */
+    groupIds?: string[];
+    userIds?: string[];
+  },
 ) => collectionChange(() => client.collections.$post({ json: body }), answer([201], CollectionResponse));
 
 export const renameCollection = (client: ApiClient, collectionId: string, name: string, description?: string) =>
@@ -1999,13 +2010,44 @@ export const changeToolAudience = (client: ApiClient, toolId: string, audience: 
 export const classifyToolOperations = (
   client: ApiClient,
   toolId: string,
-  operations: Array<{ name: string; access: "read" | "write" | "off" }>,
+  operations: Array<{ name: string; access: "read" | "write" | "sensitive" | "off" }>,
 ) =>
   decided(
     () => client.library.tools[":toolId"].operations.$put({ param: { toolId }, json: { operations } }),
     200,
     ToolResponse,
     [400, 403, 404, 422],
+  );
+
+/** ADR-0168: each active agent's level on the Tool (`null`: its version does not have the Tool); for an Owner. */
+export const fetchToolAccess = (client: ApiClient, toolId: string, signal?: AbortSignal) =>
+  read(
+    () => client.library.tools[":toolId"].access.$get({ param: { toolId } }, { init: { signal } }),
+    200,
+    AgentToolAccessResponse,
+  );
+
+/** ADR-0168: the agent's level on each active Tool, for its editor; for an Owner. */
+export const fetchAgentToolAccess = (client: ApiClient, agentId: string, signal?: AbortSignal) =>
+  read(
+    () => client.library.tools.access.$get({ query: { agentId } }, { init: { signal } }),
+    200,
+    AgentToolAccessResponse,
+  );
+
+/** ADR-0168: an Owner sets an agent's level on a Tool its version has. */
+export const setAgentToolAccess = (client: ApiClient, toolId: string, agentId: string, level: ToolAccessLevel) =>
+  act(
+    () => client.library.tools[":toolId"].access[":agentId"].$put({ param: { toolId, agentId }, json: { level } }),
+    noContent,
+  );
+
+/** ADR-0168: the Tool's writes that ran without a person's approval, the most recent first; for an Owner. */
+export const fetchUnapprovedWrites = (client: ApiClient, toolId: string, signal?: AbortSignal) =>
+  read(
+    () => client.library.tools[":toolId"]["unapproved-writes"].$get({ param: { toolId } }, { init: { signal } }),
+    200,
+    UnapprovedWritesResponse,
   );
 
 /** "Replace token" and "Update list" (ADR-0063): the operations are read again with the token sent, which then stays. */

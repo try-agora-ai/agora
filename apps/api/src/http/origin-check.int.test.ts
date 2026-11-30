@@ -322,6 +322,7 @@ const WRITE_ROUTES = [
   "DELETE /library/connections/:connectionId",
   "DELETE /library/files/:fileId",
   "POST /library/tools",
+  "PUT /library/tools/:toolId/access/:agentId",
   "PUT /library/tools/:toolId/audience",
   "PUT /library/tools/:toolId/operations",
   "POST /library/tools/:toolId/token",

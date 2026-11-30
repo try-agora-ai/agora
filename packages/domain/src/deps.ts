@@ -23,6 +23,7 @@ import type { ModelProvider } from "./ports/model-provider.ts";
 import type { PaymentProvider } from "./ports/payment-provider.ts";
 import type { RoutineScheduler } from "./ports/routine-scheduler.ts";
 import type { RunLauncher } from "./ports/run-launcher.ts";
+import type { ToolOperationJudge } from "./ports/tool-operation-judge.ts";
 import type { ToolOperations } from "./ports/tool-operations.ts";
 import type { ToolServer } from "./ports/tool-server.ts";
 import type { TurnJudge } from "./ports/turn-judge.ts";
@@ -111,6 +112,11 @@ export type Deps = {
    * call (two or more people, no agent named); unset, such a line stays between the people.
    */
   turnJudge?: TurnJudge;
+  /**
+   * ADR-0168, on the Run Worker only: the cheap model that classifies the operations of the Tools no rule classified.
+   * Absent, they stay `sensitive` until an Owner classifies them.
+   */
+  operationJudge?: ToolOperationJudge;
   /**
    * #1328, on the API only: starts on the Run Worker the turn of a Room's agents after a person's message that
    * @mentions none; absent, only a mention calls an agent in the chat.

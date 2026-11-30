@@ -180,6 +180,14 @@ const WorkerEnv = z.object({
     .string()
     .regex(/^[\w.\-:/]+$/)
     .default("gpt-6-luna"),
+  /**
+   * ADR-0168: the model that classifies an operation of a Tool no rule classified (read, write or sensitive). Small
+   * and cheap: it reads one name and one description, and its answer is cached.
+   */
+  TOOL_OPERATION_JUDGE_MODEL: z
+    .string()
+    .regex(/^[\w.\-:/]+$/)
+    .default("gpt-6-luna"),
   /** #1043: the model that writes a call's notes (summary, decisions, tasks, open questions) when it ends. */
   CALL_NOTES_MODEL: z
     .string()
@@ -468,6 +476,7 @@ export function loadConfig(env: Env = process.env) {
     },
     memoryMaintenanceModel: parsed.MEMORY_MAINTENANCE_MODEL,
     turnJudgeModel: parsed.TURN_JUDGE_MODEL,
+    toolOperationJudgeModel: parsed.TOOL_OPERATION_JUDGE_MODEL,
     outputCheckerModel: parsed.OUTPUT_CHECKER_MODEL,
     calls:
       parsed.CALLS === "on"

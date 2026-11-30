@@ -89,14 +89,15 @@ async function setUp() {
     url: "https://mcp.linear.test/mcp",
     count: 300,
   });
-  await giveAtlasTools(deps, owner, agentId, [linearId]);
   const githubId = await toolWith(deps, server, owner, {
     name: "GitHub",
     url: "https://mcp.github.test/mcp",
     count: 3,
   });
+  // ADR-0168: a Tool connected is every active agent's; the editor leaves Atlas with Linear only.
+  await giveAtlasTools(deps, owner, agentId, [linearId]);
   await enableWorkspaceFeature(deps, owner, "operation_search");
-  return { deps, server, owner, roomId, agentId, githubId };
+  return { deps, server, owner, roomId, agentId, githubId, linearId };
 }
 
 /** `person` asks in the Room; their run of Atlas works its first generation with `runtime`. */
@@ -436,8 +437,10 @@ it("the card is only for an active member while the Tool is for the whole worksp
 
 // fails if: of two Tools with the same name, the request reaches the wrong one, or one's request answers for the other
 it("two Tools with the same name are asked for apart, by the id the search gives each", async () => {
-  const { deps, server, owner, roomId, agentId } = await setUp();
+  const { deps, server, owner, roomId, agentId, linearId } = await setUp();
   const second = await toolWith(deps, server, owner, { name: "GitHub", url: "https://mcp.github2.test/mcp", count: 2 });
+  // ADR-0168: the second GitHub came to Atlas too; the editor leaves it with Linear only.
+  await giveAtlasTools(deps, owner, agentId, [linearId]);
   const ask = await requestToolOf(deps, owner, roomId, agentId);
 
   const first = await ask("github_acme");

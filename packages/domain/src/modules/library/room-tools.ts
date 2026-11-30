@@ -2,8 +2,10 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
-import { toolRefusalInRoom } from "../policy/index.ts";
+import { canOfferToolOperation, type ToolAccessLevel, toolRefusalInRoom } from "../policy/index.ts";
 import { findRoomAgentStatus } from "../rooms/index.ts";
+import { type AgentToolAccessRecord, listAgentToolAccess } from "./agent-tool-access.repo.ts";
+import { operationSchemaProblem } from "./operation-schema.ts";
 import { listCollectionsReachedBy } from "./room-collections.repo.ts";
 import {
   listOwnToolAccounts,
@@ -45,6 +47,10 @@ export type RoomTool = {
    */
   accountMissing: boolean;
   audience: { collectionId: string; name: string } | null;
+  /** ADR-0168: the run's agent's level on the Tool: `ask` for a Tool only its version chose, as before ADR-0168. */
+  level: ToolAccessLevel;
+  /** ADR-0168: the Owner who set the level, in whose name a write runs without approval; null at the default `ask`. */
+  levelGrantedBy: string | null;
   operations: Array<{
     name: string;
     description: string | null;
@@ -95,9 +101,10 @@ export async function listRoomTools(
     auth,
     applying.map((record) => record.id),
   );
+  const levels = new Map((await listAgentToolAccess(tx, auth, { agentId })).map((each) => [each.toolId, each]));
   const names = new Map(linked.map((each) => [each.collectionId, each.name]));
   return applying.map((record) => {
-    const shared = toRoomTool(record, names, operations);
+    const shared = toRoomTool(record, names, operations, levels.get(record.id));
     const account = accounts.get(record.id);
     if (refusals.get(record.id) === "no_own_account") {
       return { ...shared, credentialId: "", accountOwner: auth.userId, accountMissing: true };
@@ -117,8 +124,10 @@ function toRoomTool(
   record: ToolRecord,
   collectionNames: Map<string, string>,
   operations: Awaited<ReturnType<typeof listToolOperationRecords>>,
+  granted: AgentToolAccessRecord | undefined,
 ): RoomTool {
   const { audienceCollectionId } = record;
+  const level = granted?.level ?? "ask";
   return {
     id: record.id,
     name: record.name,
@@ -135,9 +144,17 @@ function toRoomTool(
       audienceCollectionId === null
         ? null
         : { collectionId: audienceCollectionId, name: collectionNames.get(audienceCollectionId) ?? "" },
-    // ADR-0119: an operation the Owner turned off is never offered to a run, nor callable by one.
+    level,
+    levelGrantedBy: granted?.grantedBy ?? null,
+    // ADR-0119: an operation the Owner turned off is never offered to a run, nor callable by one. #1402: nor one whose
+    // schema the run cannot offer, which the Tool's page shows with why. ADR-0168: nor a write at "Read only".
     operations: operations.flatMap(({ toolId, name, description, inputSchema, access }) =>
-      toolId === record.id && access !== "off" ? [{ name, description, inputSchema, access }] : [],
+      toolId === record.id &&
+      access !== "off" &&
+      canOfferToolOperation(level, access) &&
+      operationSchemaProblem(inputSchema) === null
+        ? [{ name, description, inputSchema, access }]
+        : [],
     ),
   };
 }

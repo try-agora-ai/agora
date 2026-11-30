@@ -9,7 +9,7 @@ import { LoadError } from "./load-error.tsx";
 type Change = ToolOperationChangesResponse["changes"][number];
 type State = NonNullable<Change["after"]>;
 
-const ACCESS: Record<State["access"], string> = { read: "Read", write: "Needs approval", off: "Off" };
+const ACCESS: Record<State["access"], string> = { read: "Read", write: "Write", sensitive: "Sensitive", off: "Off" };
 const CHANGE: Record<Change["change"], string> = { added: "Added", changed: "Changed", removed: "Removed" };
 
 /**

@@ -4,6 +4,7 @@ import {
   AgentListResponse,
   AgentResponse,
   AgentToolChoiceListResponse,
+  CollectionListResponse,
   CollectionResponse,
   InviteSentResponse,
   MemberResponse,
@@ -155,7 +156,8 @@ it("an Owner creates an agent and it is listed in the catalog", async () => {
     canManage: true,
     tools: [],
     skills: [],
-    collections: [],
+    // #1409 (ADR-0170): created without Collections, it reads the workspace's Company.
+    collections: [{ id: expect.stringMatching(/^collection_/), name: "Company" }],
     hiddenCollectionCount: 0,
     // #1043 (F8): no calendar invites are configured in the tests.
     inviteEmail: null,
@@ -624,4 +626,21 @@ it("past 20 requests for an agent's Collections in an hour, a person gets 429 wi
     detail: "You asked for access too many times in the last hour. Wait before asking again.",
   });
   expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(3500);
+});
+
+// fails if: POST /agents without Collections leaves the agent without the Company, or one with an empty choice gets it
+// (#1409, ADR-0170)
+it("an agent created through the API without Collections reads the Company; an empty choice keeps none", async () => {
+  const deps = makeTestDeps();
+  const app = createApp(deps);
+  const owner = await ownerOf(app, deps, ada, "Acme");
+  const listed = await expectJson(
+    await app.request("/collections", { headers: owner.session }),
+    200,
+    CollectionListResponse,
+  );
+  const company = listed.collections.find((collection) => collection.isCompany);
+
+  expect((await created(app, owner.session)).collections).toEqual([{ id: company?.id, name: "Company" }]);
+  expect((await created(app, owner.session, { ...atlas, name: "Scout", collectionIds: [] })).collections).toEqual([]);
 });

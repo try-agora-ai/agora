@@ -42,6 +42,11 @@ export async function createAgent(
     WithAgentCreators,
   auth: AuthContext,
   fields: AgentFields,
+  /**
+   * #1409 (ADR-0170): whether an agent created without Collections reads the Company, as one a person creates through
+   * the API or the onboarding does. Seeds and fixtures leave it out and get exactly the Collections they name.
+   */
+  options: { readsCompanyByDefault?: boolean } = {},
 ): Promise<Result<AgentView, CreateAgentError>> {
   // Outside the transaction: a provider may answer slowly, and nothing is locked yet.
   const catalog = await listSupportedModels(deps, auth);
@@ -67,11 +72,16 @@ export async function createAgent(
       if (!tools.ok) return tools;
       const skills = await versionSkills(tx, deps.agentSkills, auth, fields.skillIds, []);
       if (!skills.ok) return skills;
-      // #753 (ADR-0082): the Collections chosen, each an active one of the workspace the creator reads.
+      // #753 (ADR-0082): the Collections chosen, each an active one of the workspace the creator reads. #1409
+      // (ADR-0170): none chosen, the agent reads the Company, written in its version as any other Collection.
+      const company =
+        options.readsCompanyByDefault === true &&
+        fields.collectionIds === undefined &&
+        (await deps.agentCollections.companyCollectionId(tx, auth));
       const collections = await versionCollections(tx, deps.agentCollections, auth, {
         actor,
         agent: undefined,
-        requested: fields.collectionIds,
+        requested: company ? [company] : fields.collectionIds,
         current: [],
       });
       if (!collections.ok) return collections;

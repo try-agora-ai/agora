@@ -56,7 +56,8 @@ async function createAgent(app: App, session: Headers, name: string): Promise<st
   const res = await app.request("/agents", {
     method: "POST",
     headers: json(session),
-    body: JSON.stringify({ name, description: "", instructions: "Be brief.", model: "test-small" }),
+    // #1409: without Collections; left out, the API gives it the Company.
+    body: JSON.stringify({ name, description: "", instructions: "Be brief.", model: "test-small", collectionIds: [] }),
   });
   return (await expectJson(res, 201, AgentResponse)).id;
 }

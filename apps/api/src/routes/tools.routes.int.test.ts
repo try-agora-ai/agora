@@ -93,9 +93,9 @@ async function createdTool(app: App, session: Headers, url: string) {
   return expectJson(await send(app, session, "POST", "/library/tools", linearBody(url)), 201, ToolResponse);
 }
 
-// fails if: the Tool is not created through the API, its operations do not start Needs approval with the hint apart,
-// or the answer is not the contract's, with whether the Tool needs reconnecting (#390)
-it("an Owner creates a Tool and reads it with its operations, all Needs approval and the hint apart", async () => {
+// fails if: the Tool is not created through the API, its operations are not classified by the hint and the verb
+// (ADR-0168) with the hint apart, or the answer is not the contract's, with whether the Tool needs reconnecting (#390)
+it("an Owner creates a Tool and reads it with its operations classified and the hint apart", async () => {
   const { deps, app, linear } = await withLinear();
   const owner = await ownerOf(app, deps, ada, "Acme");
 
@@ -113,8 +113,8 @@ it("an Owner creates a Tool and reads it with its operations, all Needs approval
 
   expect(read.operations.map(({ name, access, readOnlyHint }) => [name, access, readOnlyHint])).toEqual([
     ["create_issue", "write", false],
-    ["get_issue", "write", true],
-    ["list_issues", "write", true],
+    ["get_issue", "read", true],
+    ["list_issues", "read", true],
   ]);
   expect(read).toMatchObject({
     name: "Linear",
@@ -180,15 +180,15 @@ it("a Tool whose token was refused reads Needs reconnecting with the moment of t
   expect(read).toMatchObject({ needsReconnecting: true, needsReconnectingSince: "2026-01-01T00:00:00.000Z" });
 });
 
-// fails if: the Owner's "Read" is not kept, or an operation the server starts offering arrives anything but Needs
-// approval after "Update list"
-it("Read on list_issues persists, and a new operation arrives Needs approval after Update list", async () => {
+// fails if: the Owner's class is not kept, or an operation the server starts offering with a sensitive verb arrives
+// anything but sensitive after "Update list", whatever its hint (ADR-0168)
+it("the Owner's class of list_issues persists, and a new delete_issue arrives sensitive after Update list", async () => {
   const { deps, app, linear } = await withLinear();
   const owner = await ownerOf(app, deps, ada, "Acme");
   const tool = await createdTool(app, owner.session, linear.url);
 
   const marked = await send(app, owner.session, "PUT", `/library/tools/${tool.id}/operations`, {
-    operations: [{ name: "list_issues", access: "read" }],
+    operations: [{ name: "list_issues", access: "write" }],
   });
   await expectJson(marked, 200, ToolResponse);
   linear.addOperation("delete_issue", true);
@@ -200,9 +200,9 @@ it("Read on list_issues persists, and a new operation arrives Needs approval aft
 
   expect(Object.fromEntries(updated.operations.map((each) => [each.name, each.access]))).toEqual({
     create_issue: "write",
-    delete_issue: "write",
-    get_issue: "write",
-    list_issues: "read",
+    delete_issue: "sensitive",
+    get_issue: "read",
+    list_issues: "write",
   });
 });
 
@@ -288,7 +288,7 @@ const routesOf = (toolId: string) =>
     ["GET", `/library/tools/${toolId}/agents`, undefined],
     ["GET", `/library/tools/${toolId}/changes`, undefined],
     ["PUT", `/library/tools/${toolId}/audience`, { audience: null }],
-    ["PUT", `/library/tools/${toolId}/operations`, { operations: [{ name: "list_issues", access: "read" }] }],
+    ["PUT", `/library/tools/${toolId}/operations`, { operations: [{ name: "list_issues", access: "off" }] }],
     ["POST", `/library/tools/${toolId}/token`, { token: TOKEN }],
     ["DELETE", `/library/tools/${toolId}`, undefined],
   ] as const;
@@ -336,7 +336,8 @@ it("an Owner reads the operation the daily refresh found new on the server", asy
       operation: "archive_issue",
       change: "added",
       before: null,
-      after: expect.objectContaining({ access: "write" }),
+      // ADR-0168: archive is a sensitive verb.
+      after: expect.objectContaining({ access: "sensitive" }),
       at: "2026-01-01T00:00:00.000Z",
     },
   ]);
@@ -372,7 +373,7 @@ it("a member gets 404 from every route of the Tools, and the Tool stays as it wa
     200,
     ToolResponse,
   );
-  expect(read.operations.every((each) => each.access === "write")).toBe(true);
+  expect(read.operations.find((each) => each.name === "list_issues")?.access).toBe("read");
 });
 
 // fails if: an Owner of another workspace sees or changes a Tool that is not theirs
@@ -398,7 +399,7 @@ it("an Owner of another workspace neither sees nor changes the Tool", async () =
     200,
     ToolResponse,
   );
-  expect(read.operations.every((each) => each.access === "write")).toBe(true);
+  expect(read.operations.find((each) => each.name === "list_issues")?.access).toBe("read");
 });
 
 // fails if: the audience takes a Collection of another workspace, or refuses one of the workspace

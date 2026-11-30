@@ -26,6 +26,19 @@ function accessText(people: number | null): string | null {
   return people === 1 ? "1 person" : `${people} people`;
 }
 
+/**
+ * Who reads the Collection: the whole company for the Company, everyone for an open one and, for a restricted one, how
+ * many people when the API says (#1409); a Collection from before ADR-0101 by its grants.
+ */
+function accessCell(collection: Props["collection"]): string {
+  const people = collection.peopleWithAccess;
+  if (collection.isCompany === true) return "Whole company";
+  if (collection.audience === "open") return "Open to everyone";
+  if (collection.audience === "restricted")
+    return people !== null && people > 0 ? `Restricted · ${accessText(people)}` : "Restricted";
+  return accessText(people) ?? (collection.canManage ? "" : "Shared with you");
+}
+
 /** "2 Rooms", or that no Room uses it (#241); `null` when the API did not say. */
 function usedByText(rooms: number | null): string | null {
   if (rooms === null) return null;
@@ -42,14 +55,7 @@ export function CollectionCatalogItem({ collection, dataSources, onOpen, onEdit,
   const [menuOpen, setMenuOpen] = useState(false);
   const cells = [
     ["Sources", countOf(collection.items)],
-    [
-      "Access",
-      collection.audience === "open"
-        ? "Open to everyone"
-        : collection.audience === "restricted"
-          ? "Restricted"
-          : (accessText(collection.peopleWithAccess) ?? (collection.canManage ? "" : "Shared with you")),
-    ],
+    ["Access", accessCell(collection)],
     ["Used by", usedByText(collection.roomCount) ?? ""],
   ] as const;
   return (

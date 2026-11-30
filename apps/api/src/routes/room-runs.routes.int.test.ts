@@ -61,6 +61,8 @@ async function scenario(app: App, deps: TestDeps) {
       description: "",
       instructions: "Be brief.",
       model: "test-small",
+      // #1409: without Collections; left out, the API gives it the Company.
+      collectionIds: [],
     }),
     201,
     AgentResponse,

@@ -10,6 +10,7 @@ export function recordUsageEvent(
     | "run"
     | "memory"
     | "turn_judge"
+    | "tool_judge"
     | "call_notes"
     | "output_checker"
     | "assist"

@@ -152,6 +152,7 @@ export function LibraryArea({
           {...common}
           collectionId={null}
           fromConnectionId={route.fromConnectionId}
+          creatorId={user.id}
           onCancel={() => go(COLLECTIONS_PATH)}
           onSaved={(id) => go(collectionPath(id))}
         />

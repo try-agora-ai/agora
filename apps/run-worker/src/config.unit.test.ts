@@ -16,6 +16,13 @@ it("configures the turn's judge model and defaults to Luna", () => {
   expect(loadConfig({ ...required, TURN_JUDGE_MODEL: "gpt-6.1-sol" }).turnJudgeModel).toBe("gpt-6.1-sol");
 });
 
+// fails if: the judge of the Tools' operations does not default to the cheap model, or cannot be chosen (ADR-0168)
+it("configures the operation judge's model and defaults to Luna", () => {
+  expect(loadConfig(required).toolOperationJudgeModel).toBe("gpt-6-luna");
+  const chosen = loadConfig({ ...required, TOOL_OPERATION_JUDGE_MODEL: "gpt-6.1-sol" });
+  expect(chosen.toolOperationJudgeModel).toBe("gpt-6.1-sol");
+});
+
 // fails if: the credit warnings (ADR-0160) cannot reach Resend, or a key without a sender starts a worker that sends nothing
 it("reads Resend's key and sender for the credit warnings, and refuses a key without a sender", () => {
   expect(loadConfig(required).resend).toBeUndefined();
@@ -83,6 +90,7 @@ it("with only the required variables, a run uses the starting values of #18, #20
     billing: { multipliers: { text: 3, voice: 3, meeting: 3 } },
     memoryMaintenanceModel: "gpt-6-luna",
     turnJudgeModel: "gpt-6-luna",
+    toolOperationJudgeModel: "gpt-6-luna",
     logLevel: "info",
     maxHeartbeatThrottleMs: 2_000,
     shutdownGraceMs: 0,
