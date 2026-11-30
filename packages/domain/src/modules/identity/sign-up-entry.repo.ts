@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, sql } from "drizzle-orm";
 import type { Db } from "../../platform/db/create-db.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
@@ -28,6 +28,19 @@ export async function dangerouslyClaimTrial(
     .onConflictDoNothing({ target: trialClaim.email })
     .returning({ id: trialClaim.id });
   return rows.length > 0;
+}
+
+/**
+ * Holds the daily budget of new Trials until the transaction ends: creations that reach it wait for each other, so
+ * the count of the Trials given and the one this creation takes are read and written as one step.
+ */
+export async function dangerouslyLockTrialBudget(tx: Tx): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('agora.trial_claim.budget'))`);
+}
+
+/** How many Trials were given from `since` on, every address together. */
+export async function dangerouslyCountTrialClaimsSince(tx: Tx, since: Date): Promise<number> {
+  return tx.$count(trialClaim, gte(trialClaim.createdAt, since));
 }
 
 export type PendingInviteFor = { inviteId: string; workspaceId: string; workspaceName: string };

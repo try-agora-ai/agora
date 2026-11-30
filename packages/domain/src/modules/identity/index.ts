@@ -66,6 +66,7 @@ export {
   listSignupInvites,
   listWaitlist,
   revokeSignupInvite,
+  type SignUpGate,
   signUpRefusalOf,
   signUpStateOf,
 } from "./signup-invite.ts";

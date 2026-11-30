@@ -8,8 +8,10 @@ import type { Viewer } from "./resolve-viewer.ts";
 import { sendEmail } from "./send-email.ts";
 import {
   dangerouslyClaimTrial,
+  dangerouslyCountTrialClaimsSince,
   dangerouslyHasTrialClaim,
   dangerouslyListPendingInvitesFor,
+  dangerouslyLockTrialBudget,
   type PendingInviteFor,
 } from "./sign-up-entry.repo.ts";
 import {
@@ -147,25 +149,40 @@ async function signUpFactsOf(
 }
 
 /**
+ * How the web's creation is gated: the sign-up mode and, with open sign-up, how many Trials all addresses together
+ * take a day (ADR-0173).
+ */
+export type SignUpGate = { mode: SignUpMode; trialsPerDay: number };
+
+type BudgetExhausted = { code: "signup_budget_exhausted" };
+
+/**
  * Inside the transaction that creates the workspace: whether `userId` may create it and, when it took a sign-up
  * invite, that invite marked used. The invite is locked first, so two creations at once use it once. The address is
  * the one the login library keeps, read here rather than taken from the caller. #1413 (ADR-0173): the address takes
- * its one Trial here too; the unique `trial_claim` refuses a second one, under concurrency too.
+ * its one Trial here too; the unique `trial_claim` refuses a second one, under concurrency too. With open sign-up the
+ * daily budget counts the Trials given, under a lock all creations share, so an attempt refused, or one that loses the
+ * race for its mailbox, spends none of it.
  */
 export async function takeSignUp(
   tx: Tx,
-  signUp: SignUpMode,
+  gate: SignUpGate,
   userId: string,
   now: Date,
-): Promise<Result<{ signupInviteId: string | null }, SignUpRefusal>> {
+): Promise<Result<{ signupInviteId: string | null }, SignUpRefusal | BudgetExhausted>> {
   const person = await dangerouslyFindEmailOfUser(tx, userId);
   if (!person) throw new Error("the person creating a workspace disappeared");
-  const { email, invite, refusal } = await signUpFactsOf(tx, signUp, person, now, { lock: true });
+  const { email, invite, refusal } = await signUpFactsOf(tx, gate.mode, person, now, { lock: true });
   if (refusal) return err(refusal);
+  if (gate.mode === "open") {
+    await dangerouslyLockTrialBudget(tx);
+    const given = await dangerouslyCountTrialClaimsSince(tx, new Date(now.getTime() - DAY_MS));
+    if (given >= gate.trialsPerDay) return err({ code: "signup_budget_exhausted" });
+  }
   if (!(await dangerouslyClaimTrial(tx, { email: trialIdentityOf(email), userId, now }))) {
     return err({ code: "trial_already_used" });
   }
-  if (signUp === "open") return ok({ signupInviteId: null });
+  if (gate.mode === "open") return ok({ signupInviteId: null });
   if (!invite) throw new Error("canCreateWorkspace allowed a sign-up by invitation without an invite");
   await dangerouslyUseSignupInvite(tx, invite.id, userId, now);
   return ok({ signupInviteId: invite.id });

@@ -5,7 +5,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import type { SignUpMode, SignUpRefusal } from "../policy/index.ts";
+import type { SignUpRefusal } from "../policy/index.ts";
 import {
   dangerouslyFindMembershipOfUser,
   insertWorkspace,
@@ -15,9 +15,13 @@ import {
 import { isSecondWorkspaceRefusal } from "./invite.repo.ts";
 import { insertOwner } from "./member.repo.ts";
 import type { Viewer } from "./resolve-viewer.ts";
-import { takeSignUp } from "./signup-invite.ts";
+import { type SignUpGate, takeSignUp } from "./signup-invite.ts";
 
-type CreateWorkspaceError = { code: "workspace_name_required" } | { code: "already_in_workspace" } | SignUpRefusal;
+type CreateWorkspaceError =
+  | { code: "workspace_name_required" }
+  | { code: "already_in_workspace" }
+  | { code: "signup_budget_exhausted" }
+  | SignUpRefusal;
 
 /** `"Acme Ltda."` → `"acme-ltda-3f9a1c"`: readable, and unique without asking the database first. */
 function slugFor(name: string): string {
@@ -47,8 +51,8 @@ export async function createWorkspace<T>(
   input: { name: string },
   startRooms: (tx: Tx, auth: AuthContext) => Promise<T>,
   // #1074 (ADR-0127): the web's creation passes the sign-up mode, and by invitation it takes a sign-up invite. The
-  // operator's sample and demo workspaces pass none.
-  signUp?: SignUpMode,
+  // operator's sample and demo workspaces pass none. #1413 (ADR-0173): with the daily budget of open sign-up.
+  signUp?: SignUpGate,
 ): Promise<Result<{ workspace: WorkspaceView; started: T }, CreateWorkspaceError>> {
   const name = input.name.trim();
   if (name === "") return err({ code: "workspace_name_required" });
@@ -58,7 +62,10 @@ export async function createWorkspace<T>(
   const now = deps.clock.now();
   const auth: AuthContext = { userId: viewer.user.id, workspaceId: uuidv7(now), role: "owner" };
   const slug = slugFor(name);
-  let outcome: Result<{ started: T; signupInviteId: string | null }, SignUpRefusal>;
+  let outcome: Result<
+    { started: T; signupInviteId: string | null },
+    SignUpRefusal | { code: "signup_budget_exhausted" }
+  >;
   try {
     outcome = await deps.db.transaction(async (tx) => {
       const taken = signUp ? await takeSignUp(tx, signUp, viewer.user.id, now) : ok({ signupInviteId: null });

@@ -224,3 +224,27 @@ it("an attempt refused by sign-up does not spend the daily budget", async () => 
   expect(await create(deps, invited.viewer, "203.0.113.7")).toBe("workspace_invite_pending");
   expect(await create(deps, eligible.viewer, "198.51.100.4")).toBe("created");
 });
+
+// fails if: the creation that loses the race for a mailbox's Trial spends a place of the daily budget, so a third person
+// who may create one is refused with one Trial given out of two (second review of #1413)
+it("only Trials given count in the daily budget, also after a race for one mailbox", async () => {
+  const deps = makeTestDeps({ signUpLimits: { perIpPerDay: 5, perDay: 2 } });
+  const first = await newcomer(deps, { subject: "google-n1", email: "nora+one@newcomer.test", name: "Nora" });
+  const second = await newcomer(deps, { subject: "google-n2", email: "nora+two@newcomer.test", name: "Nora" });
+  const third = await newcomer(deps, otto);
+
+  const raced = await Promise.all([create(deps, first.viewer), create(deps, second.viewer)]);
+  expect(raced.sort()).toEqual(["created", "trial_already_used"]);
+
+  expect(await create(deps, third.viewer)).toBe("created");
+});
+
+// fails if: the daily budget lets more Trials through than its limit when the creations come at once
+it("creations at once never give more Trials than the daily budget", async () => {
+  const deps = makeTestDeps({ signUpLimits: { perIpPerDay: 5, perDay: 1 } });
+  const people = await Promise.all([newcomer(deps, nora), newcomer(deps, otto), newcomer(deps, linus)]);
+
+  const outcomes = await Promise.all(people.map((each) => create(deps, each.viewer)));
+
+  expect(outcomes.sort()).toEqual(["created", "signup_budget_exhausted", "signup_budget_exhausted"]);
+});

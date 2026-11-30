@@ -30,8 +30,9 @@ type OnboardingNotFound = { code: "onboarding_not_found" };
  * Only the web's creation starts it; the sample and demo workspaces have none, and show no steps. #1074 (ADR-0127): it
  * is also the creation that sign-up by invitation gates. #1352 (ADR-0157): it also starts the workspace's Trial, with
  * its promotional credits; `trial` is what the caller counts. #1413 (ADR-0173): with open sign-up, each network
- * address the request came from tries at most `signUpLimits.perIpPerDay` creations a day, and all of them together
- * `signUpLimits.perDay`, the budget of new Trials; both are counted in Valkey, the address by a hash.
+ * address the request came from tries at most `signUpLimits.perIpPerDay` creations a day, counted in Valkey by a hash of
+ * the address; and all addresses together take at most `signUpLimits.perDay` Trials, counted in the database by
+ * `takeSignUp`.
  */
 export async function createWorkspaceWithOnboarding(
   deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "signUp" | "signUpLimits">,
@@ -57,7 +58,7 @@ export async function createWorkspaceWithOnboarding(
       await insertOnboarding(tx, auth, deps.clock.now());
       trial = await startTrialIn(tx, deps, auth);
     },
-    deps.signUp,
+    { mode: deps.signUp, trialsPerDay: deps.signUpLimits.perDay },
   );
   if (!created.ok) return created;
   if (trial === undefined) throw new Error("the workspace was created without its trial");
@@ -150,30 +151,21 @@ export const dismissChecklist = (deps: Pick<Deps, "db" | "clock" | "logger">, au
 const DAY_SECONDS = 24 * 60 * 60;
 
 /**
- * Which daily limit of open sign-up stops this attempt, or why sign-up refuses it, if either. The address is counted
- * first, so that one address spends at most its own limit of the shared budget; then the readable refusal, so that an
- * attempt sign-up would refuse spends none of the budget of new Trials (review of #1413). Without an address (a request
- * that did not come through the proxy, as in development) only the budget counts.
+ * Whether the address's daily limit stops this attempt, or why sign-up refuses it, if either. The readable refusal comes
+ * after the address is counted, so that an address trying again and again is held whatever the answer; the budget of
+ * new Trials is counted in the creation's transaction, by the Trials given. Without an address (a request that did not
+ * come through the proxy, as in development) only the refusal is read.
  */
 async function overSignUpLimits(
   deps: Pick<Deps, "redis" | "signUpLimits">,
   clientIp: string | undefined,
   refusalOf: () => Promise<SignUpRefusal | { code: "already_in_workspace" } | undefined>,
-): Promise<
-  | SignUpRefusal
-  | { code: "already_in_workspace" }
-  | { code: "signup_rate_limited" }
-  | { code: "signup_budget_exhausted" }
-  | undefined
-> {
+): Promise<SignUpRefusal | { code: "already_in_workspace" } | { code: "signup_rate_limited" } | undefined> {
   if (clientIp) {
     // The hash keeps the network address out of Valkey's keys; the day is a window from the first attempt.
     const ip = createHash("sha256").update(clientIp).digest("hex");
     const attempts = await deps.redis.countInWindow(`signup-ip-limit:${ip}`, DAY_SECONDS);
     if (attempts.count > deps.signUpLimits.perIpPerDay) return { code: "signup_rate_limited" };
   }
-  const refusal = await refusalOf();
-  if (refusal) return refusal;
-  const all = await deps.redis.countInWindow("signup-daily-budget", DAY_SECONDS);
-  return all.count > deps.signUpLimits.perDay ? { code: "signup_budget_exhausted" } : undefined;
+  return refusalOf();
 }
