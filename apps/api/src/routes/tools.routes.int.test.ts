@@ -336,7 +336,8 @@ it("an Owner reads the operation the daily refresh found new on the server", asy
       operation: "archive_issue",
       change: "added",
       before: null,
-      after: expect.objectContaining({ access: "write" }),
+      // ADR-0168: archive is a sensitive verb.
+      after: expect.objectContaining({ access: "sensitive" }),
       at: "2026-01-01T00:00:00.000Z",
     },
   ]);

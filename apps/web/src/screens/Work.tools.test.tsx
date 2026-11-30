@@ -805,8 +805,8 @@ it("a Tool's Changes shows what the daily refresh found on the server, with how 
       .getAllByRole("listitem")
       .map((row) => row.textContent),
   ).toEqual([
-    "archive_issueAdded · Mar 2, 8:00 AMArchive an issueNeeds approval",
-    "list_issuesChanged · Mar 2, 8:00 AMBefore: List issues · ReadAfter: List and archive issues · Needs approval",
+    "archive_issueAdded · Mar 2, 8:00 AMArchive an issueWrite",
+    "list_issuesChanged · Mar 2, 8:00 AMBefore: List issues · ReadAfter: List and archive issues · Write",
     "create_issueRemoved · Mar 2, 8:00 AMCreate an issue",
   ]);
 });
