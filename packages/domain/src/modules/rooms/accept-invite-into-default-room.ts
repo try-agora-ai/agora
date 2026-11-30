@@ -23,8 +23,8 @@ export type Entered = {
  * the default Room, has the person `join` the workspace, then writes their membership and `member.added`, which
  * they author. #303 (P7): a person who lacks a Collection of the Room's entry requirement is then suspended in it, in
  * the same transaction and by the suspension of #304 (ADR-0054), and the acceptance goes on. `undefined` when `join`
- * changed nothing (the person was already in) or the workspace predates default Rooms. #1413: joining at sign-up, by
- * a member's invite or a verified domain, enters the same way.
+ * changed nothing (the person was already in) or the workspace predates default Rooms. #1413: joining at sign-up by a
+ * member's invite, without its link, enters the same way.
  */
 export async function enterDefaultRoom(
   tx: Tx,

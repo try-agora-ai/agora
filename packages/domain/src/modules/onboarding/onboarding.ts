@@ -5,9 +5,9 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { countActiveAgents } from "../agents/index.ts";
 import { startTrialIn, type TrialStarted } from "../billing/index.ts";
-import { hasTeammates, type Viewer } from "../identity/index.ts";
+import { hasTeammates, signUpRefusalOf, type Viewer } from "../identity/index.ts";
 import { createWorkspaceWithDefaultRoom, hasActiveTool, hasKnowledgeConnection } from "../library/index.ts";
-import { canSetUpWorkspace } from "../policy/index.ts";
+import { canSetUpWorkspace, type SignUpRefusal } from "../policy/index.ts";
 import { hasRequestedRun } from "../runs/index.ts";
 import { findOnboarding, insertOnboarding, type OnboardingRecord, updateOnboarding } from "./onboarding.repo.ts";
 
@@ -40,8 +40,8 @@ export async function createWorkspaceWithOnboarding(
   origin: { clientIp?: string | undefined } = {},
 ) {
   if (deps.signUp === "open") {
-    const limited = await overSignUpLimits(deps, origin.clientIp);
-    if (limited) return err({ code: limited });
+    const limited = await overSignUpLimits(deps, origin.clientIp, () => signUpRefusalOf(deps, viewer.user.id));
+    if (limited) return err(limited);
   }
   let trial: TrialStarted | undefined;
   const created = await createWorkspaceWithDefaultRoom(
@@ -145,20 +145,24 @@ export const dismissChecklist = (deps: Pick<Deps, "db" | "clock" | "logger">, au
 const DAY_SECONDS = 24 * 60 * 60;
 
 /**
- * Which daily limit of open sign-up this attempt passes, if any. The address is counted first, so that one address
- * spends at most its own limit of the shared budget. Without an address (a request that did not come through the
- * proxy, as in development) only the budget counts.
+ * Which daily limit of open sign-up stops this attempt, or why sign-up refuses it, if either. The address is counted
+ * first, so that one address spends at most its own limit of the shared budget; then the readable refusal, so that an
+ * attempt sign-up would refuse spends none of the budget of new Trials (review of #1413). Without an address (a request
+ * that did not come through the proxy, as in development) only the budget counts.
  */
 async function overSignUpLimits(
   deps: Pick<Deps, "redis" | "signUpLimits">,
   clientIp: string | undefined,
-): Promise<"signup_rate_limited" | "signup_budget_exhausted" | undefined> {
+  refusalOf: () => Promise<SignUpRefusal | undefined>,
+): Promise<SignUpRefusal | { code: "signup_rate_limited" } | { code: "signup_budget_exhausted" } | undefined> {
   if (clientIp) {
     // The hash keeps the network address out of Valkey's keys; the day is a window from the first attempt.
     const ip = createHash("sha256").update(clientIp).digest("hex");
     const attempts = await deps.redis.countInWindow(`signup-ip-limit:${ip}`, DAY_SECONDS);
-    if (attempts.count > deps.signUpLimits.perIpPerDay) return "signup_rate_limited";
+    if (attempts.count > deps.signUpLimits.perIpPerDay) return { code: "signup_rate_limited" };
   }
+  const refusal = await refusalOf();
+  if (refusal) return refusal;
   const all = await deps.redis.countInWindow("signup-daily-budget", DAY_SECONDS);
-  return all.count > deps.signUpLimits.perDay ? "signup_budget_exhausted" : undefined;
+  return all.count > deps.signUpLimits.perDay ? { code: "signup_budget_exhausted" } : undefined;
 }

@@ -194,3 +194,33 @@ it("the limits of open sign-up do not apply to sign-up by invitation", async () 
 
   expect(await create(deps, viewer, "203.0.113.7")).toBe("signup_invite_required");
 });
+
+// fails if: the workspaces that invited an address are shown before the provider confirmed it is the person's, or not
+// shown once it did (review of #1413)
+it("the invites to an address are shown only once it is confirmed", async () => {
+  const deps = makeTestDeps();
+  const acme = await ownerOfNewWorkspace(deps, ada);
+  await invite(deps, acme.auth, otto.email);
+  const { viewer } = await newcomer(deps, otto);
+  const unconfirmed: Viewer = { ...viewer, user: { ...viewer.user, emailVerified: false } };
+
+  expect(await signUpStateOf(deps, unconfirmed)).toEqual({
+    status: "email_unverified",
+    waitlisted: false,
+    invitedTo: [],
+  });
+  expect((await signUpStateOf(deps, viewer)).invitedTo.map((each) => each.workspaceName)).toEqual(["Acme"]);
+});
+
+// fails if: an attempt refused by sign-up spends the daily budget of new Trials, so the next person who may create one
+// is refused with no Trial given (review of #1413)
+it("an attempt refused by sign-up does not spend the daily budget", async () => {
+  const deps = makeTestDeps({ signUpLimits: { perIpPerDay: 5, perDay: 1 } });
+  const acme = await ownerOfNewWorkspace(deps, ada);
+  await invite(deps, acme.auth, otto.email);
+  const invited = await newcomer(deps, otto);
+  const eligible = await newcomer(deps, nora);
+
+  expect(await create(deps, invited.viewer, "203.0.113.7")).toBe("workspace_invite_pending");
+  expect(await create(deps, eligible.viewer, "198.51.100.4")).toBe("created");
+});

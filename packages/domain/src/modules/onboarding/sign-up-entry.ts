@@ -14,9 +14,8 @@ import {
   type Viewer,
   type WorkspaceView,
 } from "../identity/index.ts";
+import { canJoinInvitedWorkspace, type InvitedJoinRefusal } from "../policy/index.ts";
 import { announceEntered, type EntryAccess, enterDefaultRoom } from "../rooms/index.ts";
-
-type JoinRefusal = { code: "workspace_not_found" } | { code: "email_unverified" } | { code: "already_in_workspace" };
 
 /**
  * #1413 (ADR-0173): a person without a workspace, whose confirmed address a member invited, joins that workspace as a
@@ -30,19 +29,27 @@ export async function joinInvitedWorkspace(
   viewer: Viewer,
   input: { workspaceId: string },
   entry: EntryAccess,
-): Promise<Result<WorkspaceView, JoinRefusal>> {
-  // #9: a person belongs to one workspace.
-  if (viewer.auth) return err({ code: "already_in_workspace" });
-  // An address the provider did not confirm could be someone else's (ADR-0026).
-  if (!viewer.user.emailVerified) return err({ code: "email_unverified" });
+): Promise<Result<WorkspaceView, InvitedJoinRefusal>> {
+  // Refused before the invite is read, so an unconfirmed address learns nothing of the workspace.
+  const early = canJoinInvitedWorkspace({
+    inWorkspace: viewer.auth !== null,
+    emailVerified: viewer.user.emailVerified,
+    inviteOpen: true,
+  });
+  if (early) return err(early);
   const email = viewer.user.email.trim().toLowerCase();
   const now = deps.clock.now();
   const auth: AuthContext = { userId: viewer.user.id, workspaceId: input.workspaceId, role: "member" };
-  let outcome: Result<{ inviteId: string; entered: Awaited<ReturnType<typeof enterDefaultRoom>> }, JoinRefusal>;
+  let outcome: Result<{ inviteId: string; entered: Awaited<ReturnType<typeof enterDefaultRoom>> }, InvitedJoinRefusal>;
   try {
     outcome = await deps.db.transaction(async (tx) => {
       const invite = await dangerouslyLockPendingInviteFor(tx, email, input.workspaceId, now);
-      if (!invite) return err({ code: "workspace_not_found" as const });
+      const refusal = canJoinInvitedWorkspace({
+        inWorkspace: false,
+        emailVerified: viewer.user.emailVerified,
+        inviteOpen: invite !== undefined,
+      });
+      if (refusal || !invite) return err(refusal ?? { code: "workspace_not_found" as const });
       await holdWorkspace(tx, auth);
       // Before the Room's event, which carries the person's name; an account from the email link has none (#1080).
       await nameUnnamedUserByEmail(tx, auth.userId);

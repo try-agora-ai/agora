@@ -19,7 +19,12 @@ const testWorkflows = async () => {
 };
 
 const defaults = () =>
-  loadConfig({ API_DATABASE_URL: "postgres://unused", REDIS_URL: "redis://unused", OPENAI_API_KEY: "unused" });
+  loadConfig({
+    API_DATABASE_URL: "postgres://unused",
+    REDIS_URL: "redis://unused",
+    OPENAI_API_KEY: "unused",
+    SIGN_UP: "invite",
+  });
 
 /** The configuration with the Output Checker on (#302). */
 const withChecker = () =>
@@ -27,6 +32,7 @@ const withChecker = () =>
     API_DATABASE_URL: "postgres://unused",
     REDIS_URL: "redis://unused",
     OPENAI_API_KEY: "unused",
+    SIGN_UP: "invite",
     OUTPUT_CHECKER_MODEL: "gpt-4.1-mini",
   });
 

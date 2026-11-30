@@ -66,6 +66,7 @@ export {
   listSignupInvites,
   listWaitlist,
   revokeSignupInvite,
+  signUpRefusalOf,
   signUpStateOf,
 } from "./signup-invite.ts";
 export { holdWorkspaceRow } from "./workspace-feature.repo.ts";

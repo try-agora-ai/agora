@@ -25,6 +25,7 @@ export { canDismissRun } from "./can-dismiss-run.ts";
 export { canEditAgentKnowledge } from "./can-edit-agent-knowledge.ts";
 export { agentsAreIdleInCall, spendVelocityReached } from "./can-fire-routine.ts";
 export { canJoin, type JoinPerson } from "./can-join.ts";
+export { canJoinInvitedWorkspace, type InvitedJoinRefusal } from "./can-join-invited-workspace.ts";
 export { canJoinThemself } from "./can-join-themself.ts";
 export { canMaintainCollection } from "./can-maintain-collection.ts";
 export { canMakeApprovalRule, canRevokeApprovalRule } from "./can-make-approval-rule.ts";

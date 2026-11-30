@@ -6,6 +6,8 @@ const required = {
   API_DATABASE_URL: "postgres://user:pass@db.internal:5432/agora_api",
   REDIS_URL: "redis://cache.internal:6379",
   OPENAI_API_KEY: "sk-test",
+  // #1413 (ADR-0173): required in production, which NODE_ENV defaults to.
+  SIGN_UP: "invite",
 };
 
 // fails if: the turn's judge of the chat and the call does not default to the cheap model, or cannot be chosen (#1328)
@@ -515,6 +517,15 @@ it("refuses open sign-up without billing enforcement", () => {
   );
   expect(() => loadConfig({ ...required, SIGN_UP: "true" })).toThrow(ConfigError);
   expect(loadConfig({ ...required, BILLING_ENFORCEMENT: "off" }).billingEnforcement.enforcement).toBe("off");
+});
+
+// fails if: a production worker starts without saying the sign-up mode, so it could run open sign-up's Trials with
+// enforcement off beside an API that opened it (review of #1413); or development needs it
+it("in production, SIGN_UP is required; in development it defaults to invite", () => {
+  const { SIGN_UP: _, ...withoutSignUp } = required;
+  expect(() => loadConfig(withoutSignUp)).toThrow("SIGN_UP is required in production");
+  expect(() => loadConfig({ ...withoutSignUp, NODE_ENV: "production" })).toThrow(ConfigError);
+  expect(loadConfig({ ...withoutSignUp, NODE_ENV: "development" }).billingEnforcement.enforcement).toBe("off");
 });
 
 // fails if: the limit of Runs working at once per workspace is not read, or a limit of none is accepted (ADR-0164)

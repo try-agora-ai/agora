@@ -1,5 +1,6 @@
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
+import type { Db } from "../../platform/db/create-db.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { canCreateWorkspace, type SignUpMode, type SignUpRefusal } from "../policy/index.ts";
@@ -98,23 +99,52 @@ export async function signUpStateOf(
   deps: Pick<Deps, "db" | "clock" | "signUp">,
   viewer: Pick<Viewer, "user">,
 ): Promise<SignUpState> {
-  const email = normalized(viewer.user.email);
-  const now = deps.clock.now();
-  const [invite, invitedTo, trialUsed, waitlisted] = await Promise.all([
-    deps.signUp === "open" ? undefined : dangerouslyFindSignupInvite(deps.db, email),
-    dangerouslyListPendingInvitesFor(deps.db, email, now),
-    dangerouslyHasTrialClaim(deps.db, trialIdentityOf(email)),
+  const [{ refusal, invitedTo }, waitlisted] = await Promise.all([
+    signUpFactsOf(deps.db, deps.signUp, viewer.user, deps.clock.now()),
     dangerouslyIsOnWaitlist(deps.db, viewer.user.id),
   ]);
+  return { status: refusal?.code ?? "allowed", waitlisted, invitedTo };
+}
+
+/**
+ * #1413 (ADR-0173): why `userId` may not create a workspace from the web, read before the creation spends anything of
+ * open sign-up's daily budget; the creation decides again under its locks (`takeSignUp`).
+ */
+export async function signUpRefusalOf(
+  deps: Pick<Deps, "db" | "clock" | "signUp">,
+  userId: string,
+): Promise<SignUpRefusal | undefined> {
+  const person = await dangerouslyFindEmailOfUser(deps.db, userId);
+  if (!person) throw new Error("the person creating a workspace disappeared");
+  return (await signUpFactsOf(deps.db, deps.signUp, person, deps.clock.now())).refusal;
+}
+
+/**
+ * The facts of a person's sign-up and the decision on them. #1413 (review): the workspaces that invited the address
+ * are read only once the provider confirmed it, so an address that could be someone else's learns none of them.
+ */
+async function signUpFactsOf(
+  db: Db | Tx,
+  signUp: SignUpMode,
+  person: { email: string; emailVerified: boolean },
+  now: Date,
+  options: { lock?: boolean } = {},
+) {
+  const email = normalized(person.email);
+  const [invite, invitedTo, trialUsed] = await Promise.all([
+    signUp === "open" ? undefined : dangerouslyFindSignupInvite(db, email, options),
+    person.emailVerified ? dangerouslyListPendingInvitesFor(db, email, now) : [],
+    dangerouslyHasTrialClaim(db, trialIdentityOf(email)),
+  ]);
   const refusal = canCreateWorkspace({
-    signUp: deps.signUp,
+    signUp,
     invite,
-    emailVerified: viewer.user.emailVerified,
+    emailVerified: person.emailVerified,
     memberInvitePending: invitedTo.length > 0,
     trialUsed,
     now,
   });
-  return { status: refusal?.code ?? "allowed", waitlisted, invitedTo };
+  return { email, invite, invitedTo, refusal };
 }
 
 /**
@@ -131,16 +161,7 @@ export async function takeSignUp(
 ): Promise<Result<{ signupInviteId: string | null }, SignUpRefusal>> {
   const person = await dangerouslyFindEmailOfUser(tx, userId);
   if (!person) throw new Error("the person creating a workspace disappeared");
-  const email = normalized(person.email);
-  const invite = signUp === "open" ? undefined : await dangerouslyFindSignupInvite(tx, email, { lock: true });
-  const refusal = canCreateWorkspace({
-    signUp,
-    invite,
-    emailVerified: person.emailVerified,
-    memberInvitePending: (await dangerouslyListPendingInvitesFor(tx, email, now)).length > 0,
-    trialUsed: await dangerouslyHasTrialClaim(tx, trialIdentityOf(email)),
-    now,
-  });
+  const { email, invite, refusal } = await signUpFactsOf(tx, signUp, person, now, { lock: true });
   if (refusal) return err(refusal);
   if (!(await dangerouslyClaimTrial(tx, { email: trialIdentityOf(email), userId, now }))) {
     return err({ code: "trial_already_used" });

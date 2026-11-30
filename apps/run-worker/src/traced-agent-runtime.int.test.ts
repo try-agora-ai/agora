@@ -43,6 +43,7 @@ it("traces API and both configured subscription providers without credentials in
         API_DATABASE_URL: "unused",
         REDIS_URL: "unused",
         OPENAI_API_KEY: "unused",
+        SIGN_UP: "invite",
         CODEX_OAUTH_CREDENTIAL: "bad-canary",
         SUBSCRIPTION_WORKSPACE_IDS: "internal",
         SUBSCRIPTION_CREDENTIALS_DIR: "/unused",

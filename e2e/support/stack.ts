@@ -355,6 +355,9 @@ export async function startStack(
         TOOL_SERVER_ALLOWED_HOSTS: linear.host,
         CREDENTIALS_URL: vaultUrl,
         CREDENTIALS_RUN_WORKER_TOKEN: TOKENS.vaultRunWorker,
+        // #1413 (ADR-0173): the API's sign-up mode, with the enforcement it requires, on the worker as well.
+        SIGN_UP: "open",
+        BILLING_ENFORCEMENT: "on",
         // The test waits for the line "run worker started", at level info.
         LOG_LEVEL: "info",
         API_DATABASE_URL: databaseUrl,
