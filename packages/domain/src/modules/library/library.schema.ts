@@ -1106,6 +1106,58 @@ export const agentVersionSkill = pgTable(
 );
 
 /**
+ * ADR-0169: a person or a group chosen to talk to an agent in a personal conversation, when its `talk_audience` is
+ * `chosen`. Taking one out marks the row (ADR-0024); a removed group, or a person out of the group, stops counting at
+ * once, because every read joins the active `workspace_group` and `workspace_group_member`.
+ */
+export const agentTalker = pgTable(
+  "agent_talker",
+  // Stryker disable next-line ObjectLiteral: An empty column shape makes Drizzle read undefined.name in its index builder when the schema loads, before any test runs, as for workspace_group (#951).
+  {
+    id: uuid().primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    agentId: uuid("agent_id").notNull(),
+    userId: uuid("user_id"),
+    groupId: uuid("group_id"),
+    chosenBy: uuid("chosen_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    status: text().notNull(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (table) => [
+    foreignKey({
+      name: "agent_talker_agent_fk",
+      columns: [table.workspaceId, table.agentId],
+      foreignColumns: [agent.workspaceId, agent.id],
+    }),
+    foreignKey({
+      name: "agent_talker_user_fk",
+      columns: [table.workspaceId, table.userId],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    foreignKey({
+      name: "agent_talker_group_fk",
+      columns: [table.workspaceId, table.groupId],
+      foreignColumns: [workspaceGroup.workspaceId, workspaceGroup.id],
+    }),
+    foreignKey({
+      name: "agent_talker_chosen_by_fk",
+      columns: [table.workspaceId, table.chosenBy],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    uniqueIndex("agent_talker_agent_id_user_id_active_key")
+      .on(table.agentId, table.userId)
+      .where(sql`${table.status} = 'active' and ${table.userId} is not null`),
+    uniqueIndex("agent_talker_agent_id_group_id_active_key")
+      .on(table.agentId, table.groupId)
+      .where(sql`${table.status} = 'active' and ${table.groupId} is not null`),
+    check("agent_talker_subject_check", sql`(${table.userId} is null) <> (${table.groupId} is null)`),
+    check("agent_talker_status_check", sql`${table.status} in ('active', 'removed')`),
+    check("agent_talker_removed_at_check", sql`(${table.status} = 'removed') = (${table.removedAt} is not null)`),
+  ],
+);
+
+/**
  * ADR-0168: an agent's access level on a Tool, the same in every Room where the Tool applies: `read_only`, its reads
  * only; `read_write`, reads and plain writes run, a sensitive one asks; `ask`, every write asks. A row also gives the
  * agent the Tool, beside the Tools its version chose: a Tool connected after ADR-0168 gets one per active agent, at

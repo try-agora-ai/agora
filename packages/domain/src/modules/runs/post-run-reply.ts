@@ -5,7 +5,7 @@ import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findAgentVersionById, isAgoraAgent } from "../agents/index.ts";
 import { holdWorkspaceRoomMemory } from "../identity/index.ts";
-import { countOutsideRoomSlices, listSkillMetisTools } from "../library/index.ts";
+import { countOutsideRoomSlices, holdTalkAudience, listSkillMetisTools } from "../library/index.ts";
 import { countInvalidMemorySources, matchesMemorySource } from "../memory/index.ts";
 import { canReadConversation } from "../policy/index.ts";
 import {
@@ -14,6 +14,7 @@ import {
   appendEvent,
   clearConversationReplyBuffers,
   endAgentStep,
+  findConversationAgentId,
   findEventByEventId,
   findPermissionsVersion,
   isRoomArchived,
@@ -109,6 +110,7 @@ export async function postRunReply(
   const marked = markedSources(input.text, input.sources ?? []);
   const origins = originsOf(marked);
   const personal = await isAgoraAgent(deps.db, auth, run.agentId);
+  const conversationAgentId = await findConversationAgentId(deps.db, auth, run.roomId);
   if (run.status === "working") {
     const version = await agentVersionOf(deps, auth, run);
     let reacted = false;
@@ -170,6 +172,8 @@ export async function postRunReply(
       posted = await appendEvent<PostRefusal>(deps, auth, output, {
         // ADR-0026: hold the memory switch before the Room, as admission and workspace disabling do.
         before: async (tx) => {
+          // ADR-0169: the conversation's audience is held before the Room, and `runMayAnswer` reads it under the lock.
+          if (conversationAgentId !== undefined) await holdTalkAudience(tx, auth, conversationAgentId);
           if (marked.some((source) => source.sourceKind === "room_memory")) {
             await holdWorkspaceRoomMemory(tx, auth);
             // ADR-0112: source membership and validity cannot change between G4 and commit.

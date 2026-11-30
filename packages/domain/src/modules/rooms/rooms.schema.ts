@@ -82,14 +82,26 @@ export const room = pgTable(
      */
     teamTemplate: text("team_template"),
     /**
-     * #1410 (ADR-0175): the team's lead agent, the first of the template; when it leaves the Room, the next agent of
-     * the Room takes over, and with none left it is `null`. Readers check it is still in the Room.
+     * #1410 (ADR-0175): the team's lead agent, the first agent that entered the Room; when it leaves, the next agent of
+     * the Room takes over, and with none left it is `null` until one enters. Readers check it is still in the Room.
      */
     leadAgentId: uuid("lead_agent_id"),
+    /**
+     * ADR-0169: the catalog agent a personal conversation was opened with, who answers its messages in place of Metis;
+     * `null` for a conversation with Metis and for any other kind.
+     */
+    agentId: uuid("agent_id"),
   },
   (table) => [
     // The target of room_member's composite foreign key: a member row always sits in its Room's workspace.
     unique("room_workspace_id_id_key").on(table.workspaceId, table.id),
+    // ADR-0169: the conversation's agent is of its workspace, and only a personal conversation has one.
+    foreignKey({
+      name: "room_agent_id_fk",
+      columns: [table.workspaceId, table.agentId],
+      foreignColumns: [agent.workspaceId, agent.id],
+    }),
+    check("room_agent_id_check", sql`${table.agentId} is null or ${table.kind} = 'personal'`),
     // One default Room per workspace, also when two transactions try at once.
     uniqueIndex("room_workspace_id_default_key").on(table.workspaceId).where(sql`${table.isDefault}`),
     // #439 (decision 4 of epic #437): the default Room is never archived.

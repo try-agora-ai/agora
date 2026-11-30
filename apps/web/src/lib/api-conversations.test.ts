@@ -13,7 +13,7 @@ import {
 
 const ID = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1";
 const OTHER = "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d2";
-const SUMMARY = { id: ID, title: "Plan", createdAt: "2026-10-05T10:00:00.000Z" };
+const SUMMARY = { id: ID, title: "Plan", createdAt: "2026-10-05T10:00:00.000Z", agentId: null };
 const client = (routes: Parameters<typeof fakeApiFetch>[0]) => {
   const api = fakeApiFetch(routes);
   return { api, client: createApiClient({ fetch: api.fetch }) };

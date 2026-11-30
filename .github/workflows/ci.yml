@@ -208,13 +208,13 @@ jobs:
       # the command, so no test spends a download in its own time.
       - name: Restore Temporal's binaries
         id: temporal
-        if: matrix.name == 'test:scripts' || matrix.name == 'test apps/run-worker' || matrix.name == 'test apps/connectors'
+        if: matrix.name == 'test:scripts' || matrix.name == 'test apps/run-worker' || matrix.name == 'start apps/run-worker' || matrix.name == 'test apps/connectors'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/agora/temporal
           key: temporal-${{ runner.os }}-${{ steps.versions.outputs.temporal }}
       - name: Prepare Temporal's binaries
-        if: matrix.name == 'test:scripts' || matrix.name == 'test apps/run-worker' || matrix.name == 'test apps/connectors'
+        if: matrix.name == 'test:scripts' || matrix.name == 'test apps/run-worker' || matrix.name == 'start apps/run-worker' || matrix.name == 'test apps/connectors'
         run: bun run temporal:prepare
       - name: Save Temporal's binaries
         if: env.SEED_CACHES == 'true' && steps.temporal.outcome == 'success' && steps.temporal.outputs.cache-hit != 'true'

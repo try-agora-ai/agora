@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AgentId, CollectionId, EventId, RoomId, SkillId, ToolId, UserId } from "./ids.ts";
+import { AgentId, CollectionId, EventId, GroupId, RoomId, SkillId, ToolId, UserId } from "./ids.ts";
 
 // The catalog of agents of the workspace (#16): Library → Agents.
 
@@ -313,3 +313,38 @@ export type AgentAccessRequestBody = z.infer<typeof AgentAccessRequestBody>;
  */
 export const AgentAccessRequestResponse = z.strictObject({ hiddenCollectionCount: z.number().int().positive() });
 export type AgentAccessRequestResponse = z.infer<typeof AgentAccessRequestResponse>;
+
+/**
+ * ADR-0169: who talks to the agent in a personal conversation: `workspace`, anyone of the workspace (the default); or
+ * `chosen`, the people and groups named, besides who manages the agent.
+ */
+const TalkAudienceKind = z.enum(["workspace", "chosen"]);
+
+/** Body of `PUT /agents/:agentId/talk-audience`; with `workspace`, no one is named. */
+export const TalkAudienceBody = z
+  .strictObject({
+    kind: TalkAudienceKind,
+    userIds: z.array(UserId).max(200),
+    groupIds: z.array(GroupId).max(100),
+  })
+  .refine((body) => body.kind === "chosen" || (body.userIds.length === 0 && body.groupIds.length === 0), {
+    error: "Name people and groups only for chosen people and groups.",
+    path: ["kind"],
+  });
+export type TalkAudienceBody = z.infer<typeof TalkAudienceBody>;
+
+/** Response of `GET` and `PUT /agents/:agentId/talk-audience`: the people (a name `null` once gone) and the groups. */
+export const TalkAudienceResponse = z.strictObject({
+  kind: TalkAudienceKind,
+  people: z.array(z.strictObject({ id: UserId, name: z.string().nullable() })),
+  groups: z.array(z.strictObject({ id: GroupId, name: z.string() })),
+  canChange: z.boolean(),
+  /** For who may change it: the people and the groups of the workspace to choose from; `null` for anyone else. */
+  choices: z
+    .strictObject({
+      people: z.array(z.strictObject({ id: UserId, name: z.string() })),
+      groups: z.array(z.strictObject({ id: GroupId, name: z.string() })),
+    })
+    .nullable(),
+});
+export type TalkAudienceResponse = z.infer<typeof TalkAudienceResponse>;

@@ -7,6 +7,7 @@ import { useReadRetry } from "@/hooks/use-read-retry.ts";
 import { type ApiClient, type ApiFailure, fetchAgent, fetchAgentRooms, requestAgentAccess } from "@/lib/api.ts";
 import { fetchAgentReplyRatings } from "@/lib/reply-ratings.ts";
 import { AgentBadge } from "./agent-badge.tsx";
+import { AgentTalkAudience } from "./agent-talk-audience.tsx";
 import { ApprovalRuleList } from "./approval-rule-list.tsx";
 import { Avatar } from "./avatar.tsx";
 import { LibraryHeading } from "./library-heading.tsx";
@@ -232,6 +233,17 @@ export function AgentPage({
                   )}
                 </div>,
               )}
+            {/* ADR-0169: who may open a conversation of the personal chat with it; the Rooms are in Used by. */}
+            {section(
+              "Who can talk to this agent",
+              <AgentTalkAudience
+                client={client}
+                agentId={agent.id}
+                agentName={agent.name}
+                failureText={failureText}
+                onSignedOut={onSignedOut}
+              />,
+            )}
             {section("Instructions", <p className="text-sm whitespace-pre-line">{agent.instructions}</p>)}
             {agent.tools.length > 0 &&
               section("Tools", named(<Wrench aria-hidden className="size-4 text-muted-foreground" />, agent.tools))}

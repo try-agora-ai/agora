@@ -1,4 +1,5 @@
 import {
+  AgentResponse,
   ConversationListResponse,
   ConversationResponse,
   ConversationSummary,
@@ -8,11 +9,20 @@ import {
   RoomEvent,
   RoomEventsResponse,
   RoomListResponse,
+  TalkAudienceResponse,
+  TalkableAgentsResponse,
   toPublicId,
   WorkspaceResponse,
 } from "@agora/contracts";
 import { changeRunState, endRunWithoutReply } from "@agora/domain";
-import { holdingWorkspace, joinWorkspace, makeTestDeps, signIn, startAndWait } from "@agora/domain/testing";
+import {
+  FakeModelProvider,
+  holdingWorkspace,
+  joinWorkspace,
+  makeTestDeps,
+  signIn,
+  startAndWait,
+} from "@agora/domain/testing";
 import { expect, it } from "vitest";
 import { createApp } from "../app.ts";
 import { expectJson } from "../testing/expect-json.ts";
@@ -103,7 +113,7 @@ it("the owner creates, lists, opens, writes in, renames and deletes a conversati
   const invalid = await send(app, bea, "PATCH", `/conversations/${id}`, { title: "" });
   expect((await expectJson(invalid, 400, Problem)).code).toBe("validation_failed");
   const listed = await expectJson(await app.request("/conversations", { headers: bea }), 200, ConversationListResponse);
-  expect(listed).toEqual({ conversations: [{ id, title: "Launch", createdAt: created.createdAt }] });
+  expect(listed).toEqual({ conversations: [{ id, title: "Launch", createdAt: created.createdAt, agentId: null }] });
 
   expect((await send(app, bea, "DELETE", `/conversations/${id}`)).status).toBe(204);
   expect((await app.request(`/conversations/${id}`, { headers: bea })).status).toBe(404);
@@ -306,4 +316,79 @@ it("Metis reports an unavailable model without persisting the message or a retry
   });
   expect(deps.runLauncher.launched).toHaveLength(1);
   for (const other of [owner, outsider]) expect((await send(app, other, "POST", retryPath)).status).toBe(404);
+});
+
+// fails if: the routes let a member left out of an agent's audience open, list or write in a conversation with it, or
+// keep a chosen member out; or another workspace reads or changes the audience (ADR-0169)
+it("a conversation with an agent answers 404 to whoever is out of its audience, and the audience to who sees the agent", async () => {
+  // Founder's rule for agents in tests and seeds: GPT-6 Luna.
+  const deps = makeTestDeps({
+    modelProviders: [new FakeModelProvider([{ id: "gpt-6-luna", name: "GPT-6 Luna", provider: "openai" }])],
+  });
+  const app = createApp(deps);
+  const { owner, bea, outsider } = await scenario(app, deps);
+  const oracle = { name: "Oracle", description: "Answers", instructions: "Be brief.", model: "gpt-6-luna" };
+  const agent = await expectJson(await send(app, owner, "POST", "/agents", oracle), 201, AgentResponse);
+  const me = await expectJson(await app.request("/me", { headers: bea }), 200, MeResponse);
+
+  const talkable = await expectJson(
+    await app.request("/conversations/agents", { headers: bea }),
+    200,
+    TalkableAgentsResponse,
+  );
+  expect(talkable).toEqual({ agents: [{ id: agent.id, name: "Oracle" }] });
+  const created = await send(app, bea, "POST", "/conversations", { agentId: agent.id });
+  const { id } = await expectJson(created, 201, ConversationSummary);
+  const message = await send(app, bea, "POST", `/rooms/${id}/messages`, { eventId: nextEventId(), text: "Hi" });
+  expect(message.status).toBe(201);
+  expect(deps.runLauncher.launched.at(-1)?.agentId).toBe(fromPublicId("agent", agent.id));
+
+  const audience = { kind: "chosen", userIds: [], groupIds: [] };
+  expect((await send(app, bea, "PUT", `/agents/${agent.id}/talk-audience`, audience)).status).toBe(403);
+  const narrowed = await send(app, owner, "PUT", `/agents/${agent.id}/talk-audience`, audience);
+  expect(await expectJson(narrowed, 200, TalkAudienceResponse)).toEqual({
+    kind: "chosen",
+    people: [],
+    groups: [],
+    canChange: true,
+    choices: {
+      people: [expect.objectContaining({ name: "Ada" }), { id: me.user.id, name: "Bea" }],
+      groups: [],
+    },
+  });
+  const answers = [
+    await send(app, bea, "POST", "/conversations", { agentId: agent.id }),
+    await app.request(`/conversations/${id}`, { headers: bea }),
+    await send(app, bea, "POST", `/rooms/${id}/messages`, { eventId: nextEventId(), text: "Still there?" }),
+    await app.request(`/rooms/${id}`, { headers: bea }),
+    await app.request(`/rooms/${id}/events`, { headers: bea }),
+    await app.request(`/realtime?room=${id}`, { headers: bea }),
+  ];
+  for (const answer of answers) expect((await expectJson(answer, 404, Problem)).code).toBe("not_found");
+  const listed = await expectJson(await app.request("/conversations", { headers: bea }), 200, ConversationListResponse);
+  expect(listed.conversations).toEqual([]);
+
+  const chosen = { kind: "chosen", userIds: [me.user.id], groupIds: [] };
+  const reopened = await send(app, owner, "PUT", `/agents/${agent.id}/talk-audience`, chosen);
+  expect((await expectJson(reopened, 200, TalkAudienceResponse)).people).toEqual([{ id: me.user.id, name: "Bea" }]);
+  expect((await app.request(`/conversations/${id}`, { headers: bea })).status).toBe(200);
+  const history = await app.request(`/rooms/${id}/events`, { headers: bea });
+  expect((await expectJson(history, 200, RoomEventsResponse)).events.map((event) => event.type)).toContain(
+    "message.posted",
+  );
+  const again = await send(app, bea, "POST", `/rooms/${id}/messages`, { eventId: nextEventId(), text: "Back" });
+  expect(again.status).toBe(201);
+  // The Owner manages the agent and talks to it, yet Bea's conversation with it is hers alone.
+  for (const answer of [
+    await app.request(`/conversations/${id}`, { headers: owner }),
+    await app.request(`/rooms/${id}/events`, { headers: owner }),
+  ])
+    expect((await expectJson(answer, 404, Problem)).code).toBe("not_found");
+
+  for (const answer of [
+    await app.request(`/agents/${agent.id}/talk-audience`, { headers: outsider }),
+    await send(app, outsider, "PUT", `/agents/${agent.id}/talk-audience`, audience),
+    await send(app, outsider, "POST", "/conversations", { agentId: agent.id }),
+  ])
+    expect((await expectJson(answer, 404, Problem)).code).toBe("not_found");
 });

@@ -29,7 +29,7 @@ O fundador decidiu em 2026-11-28 "uma Room por time, e o agent do time dá oi a 
 
 ## Consequências
 
-- Duas colunas na Room e uma no agent, anuláveis, numa migration aditiva (0124). Workspaces que aplicaram um modelo antes desta versão têm agents sem `template_agent`: aplicar de novo escreve agents novos com sufixo (`PM2`) numa Room nova, em vez de tomar os antigos pelo nome.
+- Duas colunas na Room e uma no agent, anuláveis, numa migration aditiva (0125). Workspaces que aplicaram um modelo antes desta versão têm agents sem `template_agent`: aplicar de novo escreve agents novos com sufixo (`PM2`) numa Room nova, em vez de tomar os antigos pelo nome.
 - O mesmo agent pode estar em duas Rooms de time, por adição manual; o principal é por Room.
 
 ## O que reabre

@@ -3,7 +3,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { errorFields } from "../../platform/logger.ts";
 import { ok, type Result } from "../../platform/result.ts";
-import { openRoomForReading } from "./owner-opening.ts";
+import { conversationTalkRefused, openRoomForReading, type WithConversationTalk } from "./owner-opening.ts";
 import type { RoomNotFound } from "./require-room-access.ts";
 import { parseRoomNotice, roomChannel } from "./room-channel.ts";
 import type { RoomEvent } from "./room-event.ts";
@@ -60,10 +60,11 @@ export type RoomFollow = {
  * them off without waiting for a new event. The initial nonempty live state is also sent as change frames for older clients; later changes are compared to ready's snapshot or the last frame.
  */
 export async function followRoom(
-  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "ownerOpeningWindowMs" | "roomReaders"> & {
-    toolAccountLabels?: ToolAccountLabels;
-    readableCollections?: ReadableCollections;
-  },
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "ownerOpeningWindowMs" | "roomReaders"> &
+    WithConversationTalk & {
+      toolAccountLabels?: ToolAccountLabels;
+      readableCollections?: ReadableCollections;
+    },
   auth: AuthContext,
   input: { roomId: string; lastSeenSeq?: number | undefined; streamId?: string | undefined },
 ): Promise<Result<RoomFollow, RoomNotFound>> {
@@ -74,6 +75,7 @@ export async function followRoom(
     return access;
   }
 
+  const opened = access.value;
   let sink: RoomFollowSink | undefined;
   let delivered = 0;
   let stopped = false;
@@ -89,6 +91,16 @@ export async function followRoom(
       again = false;
       let count = 0;
       for (;;) {
+        // ADR-0169: before every page too, a conversation with an agent its owner was taken out of the audience of
+        // ends as for someone no longer in it.
+        if (await conversationTalkRefused(deps, auth, opened)) {
+          if (stopped) return;
+          stopped = true;
+          deps.logger.info("room subscription ended", { ...ids, reason: "not_a_member" });
+          await target.end(input.roomId, "not_a_member");
+          await leave();
+          return;
+        }
         // Before every page, not once per read: a replay spans several pages, and a person removed while it runs
         // must not receive what comes after the removal. The check and the page share one snapshot, read by the
         // Room's reader of this instance together with the other follows at the same seq (#517).

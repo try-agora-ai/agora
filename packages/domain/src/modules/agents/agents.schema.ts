@@ -42,6 +42,12 @@ export const agent = pgTable(
      * Applying the template again finds the agent by it, whatever its name now, and never takes a namesake.
      */
     templateAgent: text("template_agent"),
+    /**
+     * ADR-0169: who talks to it in a personal conversation: `workspace`, anyone of the workspace (the default, also for
+     * the agents created before it); `chosen`, the people and groups of `agent_talker`. Not versioned: it is access,
+     * not configuration, and a change applies to the conversations already open.
+     */
+    talkAudience: text("talk_audience").notNull().default("workspace"),
   },
   // Typed: the agent and its versions reference each other, and inferring the type would go around in a circle.
   (table): PgTableExtraConfigValue[] => [
@@ -70,6 +76,7 @@ export const agent = pgTable(
       .where(sql`${table.templateAgent} is not null and ${table.status} = 'active'`),
     uniqueIndex("agent_workspace_id_agora_key").on(table.workspaceId).where(sql`${table.origin} = 'agora'`),
     check("agent_origin_check", sql`${table.origin} in ('workspace', 'agora')`),
+    check("agent_talk_audience_check", sql`${table.talkAudience} in ('workspace', 'chosen')`),
     check("agent_status_check", sql`${table.status} in ('active', 'archived')`),
     check("agent_archived_at_check", sql`(${table.status} = 'archived') = (${table.archivedAt} is not null)`),
   ],

@@ -21,6 +21,7 @@ import {
   followMentions,
   followRoom,
   markActiveInApp,
+  mayTalkToAgent,
   type RoomFollow,
   type RoomLiveState,
   readableCollections,
@@ -112,12 +113,16 @@ export const realtimeRoutes = (deps: Deps, options: RealtimeOptions) =>
       for (const subscription of subscriptions) {
         // The browser's own reconnection sends the last id it saw; it is a seq only when one Room is followed.
         const lastSeenSeq = subscription.lastSeenSeq ?? (subscriptions.length === 1 ? lastEventId : undefined);
-        const followed = await followRoom({ ...deps, toolAccountLabels, readableCollections, logger }, c.get("auth"), {
-          // The schema already checked the prefix; the conversion cannot fail here.
-          roomId: fromPublicId("room", subscription.roomId) ?? "",
-          lastSeenSeq,
-          streamId,
-        }).catch(async (error: unknown) => {
+        const followed = await followRoom(
+          { ...deps, toolAccountLabels, readableCollections, conversationTalk: mayTalkToAgent, logger },
+          c.get("auth"),
+          {
+            // The schema already checked the prefix; the conversion cannot fail here.
+            roomId: fromPublicId("room", subscription.roomId) ?? "",
+            lastSeenSeq,
+            streamId,
+          },
+        ).catch(async (error: unknown) => {
           // ADR-0005: earlier follows still belong to the opening request until every Room has opened.
           await stopOpening();
           throw error;

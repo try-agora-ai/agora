@@ -69,7 +69,13 @@ export async function listRunsNeedingAttention(
     return (
       agent !== undefined &&
       !agent.archived &&
-      canAgentAnswer(auth, { kind: access.value.kind, origin: agent.origin, inRoom: inRoom.includes(agentId) })
+      canAgentAnswer(auth, {
+        kind: access.value.kind,
+        origin: agent.origin,
+        // ADR-0169: in a personal conversation, the agent it was opened with.
+        inRoom:
+          access.value.kind === "personal" ? access.value.conversationAgentId === agentId : inRoom.includes(agentId),
+      })
     );
   };
   const mayEdit = (agentId: string) => {

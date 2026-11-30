@@ -12,6 +12,7 @@ import {
   ModelSettingsResponse,
   RoomAgentEntryResponse,
   RoomAgentKnowledgeResponse,
+  TalkAudienceBody,
 } from "./agents.ts";
 
 const valid = { name: "Atlas", description: "Summarizes the Room", instructions: "Be brief.", model: "gpt-5" };
@@ -284,4 +285,15 @@ it("a provider of Manage → Models without a status, from an API of before #122
   });
 
   expect(parsed.providers[0]?.status).toBeUndefined();
+});
+
+// fails if: the whole workspace takes named people or groups, or chosen people take an id of another kind (ADR-0169)
+it.each([
+  { body: { kind: "workspace", userIds: [], groupIds: [] }, ok: true },
+  { body: { kind: "chosen", userIds: [], groupIds: [] }, ok: true },
+  { body: { kind: "chosen", userIds: ["user_0199e5c2-7f3a-7b4c-8d5e-000000000003"], groupIds: [] }, ok: true },
+  { body: { kind: "workspace", userIds: ["user_0199e5c2-7f3a-7b4c-8d5e-000000000003"], groupIds: [] }, ok: false },
+  { body: { kind: "chosen", userIds: [], groupIds: ["user_0199e5c2-7f3a-7b4c-8d5e-000000000003"] }, ok: false },
+])("talk audience $body.kind with $body.userIds and $body.groupIds is valid: $ok", ({ body, ok }) => {
+  expect(TalkAudienceBody.safeParse(body).success).toBe(ok);
 });

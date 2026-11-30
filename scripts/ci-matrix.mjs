@@ -60,6 +60,36 @@ export function contractConsumers(files, root, baseVersion) {
 }
 
 /**
+ * #1436: what the run worker checks before it starts (config.ts, main.ts) refused it without SIGN_UP in production, and
+ * only the full suite of the push started it as its image does: development turned red and staging lost its worker. A
+ * pull request whose diff touches those files runs the tests that start the worker in production, at the push's budget
+ * (ADR-0130, #1436 amendment).
+ */
+const WORKER_START = /^apps\/run-worker\/src\/(config|main)\.ts$/;
+export const WORKER_START_TESTS = {
+  name: "start apps/run-worker",
+  command: [
+    "bun",
+    "run",
+    "--filter",
+    "@agora/run-worker",
+    "test",
+    "src/bundled-subscription-auth.int.test.ts",
+    "src/telemetry.int.test.ts",
+  ],
+  phase: "tests",
+};
+
+/**
+ * The job of the tests that start the run worker in production, when the diff touches what it checks at start.
+ *
+ * @param {string[]} files what the diff changed
+ */
+export function workerStartSteps(files) {
+  return files.some((file) => WORKER_START.test(file)) ? [WORKER_START_TESTS] : [];
+}
+
+/**
  * #1280: a diff that changes a package plans its whole suite, which takes the place of the package's readers in the
  * plan; when that suite is not among the jobs a pull request runs, the pull request runs the package's guards instead,
  * the readers that use no database, at the pull request's budget (ADR-0130, #1280 amendment). Without them a change to
@@ -94,7 +124,7 @@ const BUDGETS = {
   rust: 3,
   images: 4,
 };
-const FULL_SUITE_BUDGETS = { "test:scripts": 5, readers: 5, test: 5, rust: 5 };
+const FULL_SUITE_BUDGETS = { "test:scripts": 5, readers: 5, test: 5, start: 5, rust: 5 };
 /**
  * #1243: the meeting gateway's image installs Google Chrome from Google's repository, which the other images do not;
  * not measured on Actions yet, so it gets twice the images' budget until it is.
@@ -177,8 +207,11 @@ export function planFor({ event, files, root }) {
  */
 export function matrixFor({ event, files, root, baseVersion }) {
   if (event !== "pull_request") return forEvent(githubJobs(fullPlan(root)), event);
-  const consumers = contractConsumers(files, root, baseVersion);
-  const plan = ciPlan(files, root, baseVersion);
+  const consumers = [
+    ...contractConsumers(files, root, baseVersion),
+    ...workerStartSteps(files).map(({ name }) => name),
+  ];
+  const plan = [...ciPlan(files, root, baseVersion), ...workerStartSteps(files)];
   const guards = packageGuards(plan, root, [...PULL_REQUEST_JOBS, ...consumers]);
   // Every job of guards with no database fits the pull request's budget, whichever diff brought it.
   const light = [...plan, ...guards].filter(({ name, phase }) => name.startsWith("readers ") && phase === "checks");

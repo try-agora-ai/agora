@@ -14,9 +14,14 @@ export {
   findAgentRecord,
   findAgentSummaries,
   findAgentVersionById,
+  findTalkAudiences,
   holdAgentRow,
   isAgoraAgent,
   listAgentNames,
+  listAgentRecords,
+  lockAgentRecord,
+  type TalkAudienceKind,
+  updateTalkAudience,
 } from "./agents.repo.ts";
 export { agent, agentVersion } from "./agents.schema.ts";
 export { archiveAgent } from "./archive-agent.ts";

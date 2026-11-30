@@ -36,6 +36,7 @@ import {
   SkillListResponse,
   SkillResponse,
   StartToolOAuthBody,
+  TalkAudienceResponse,
   ToolCatalogResponse,
   ToolListResponse,
   ToolResponse,
@@ -85,6 +86,7 @@ export const schemas = {
   SkillListResponse,
   SkillResponse,
   StartToolOAuthBody,
+  TalkAudienceResponse,
   ToolCatalogResponse,
   ToolListResponse,
   ToolResponse,
@@ -417,6 +419,14 @@ export function routesFor(surface: LibraryCase): Record<string, Reply> {
   get(`/agents/${ids.agent}/rooms`, "AgentRoomsResponse", {
     rooms: [{ id: ids.room, name: names.room }],
     otherRooms: 0,
+  });
+  // ADR-0169: the editor of a saved agent shows who can talk to it; the whole workspace here.
+  get(`/agents/${ids.agent}/talk-audience`, "TalkAudienceResponse", {
+    kind: "workspace",
+    people: [],
+    groups: [],
+    canChange: true,
+    choices: { people: [], groups: [] },
   });
   get("/agents/models", "ModelListResponse", { models: [{ id: "gpt-5", name: "GPT-5", provider: "openai" }] });
   get("/agents/tools", "AgentToolChoiceListResponse", {

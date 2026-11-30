@@ -9,18 +9,21 @@ import {
   CreateConversationBody,
   ProposalParam,
   RenameConversationBody,
+  type TalkableAgentsResponse,
   toPublicId,
 } from "@agora/contracts";
 import {
   acceptCreationProposal,
   type ConversationView,
-  createConversation,
   type Deps,
   declineCreationProposal,
   deleteConversation,
-  getConversation,
-  listConversations,
+  listOwnConversations,
+  listTalkableAgents,
+  mayTalkToAgent,
+  openConversation,
   renameConversation,
+  startConversation,
 } from "@agora/domain";
 import { factory } from "../http/factory.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
@@ -49,6 +52,7 @@ const toSummaryDto = (conversation: ConversationView): ConversationSummary => ({
   id: toPublicId("room", conversation.id),
   title: conversation.title,
   createdAt: conversation.createdAt.toISOString(),
+  agentId: conversation.agentId === null ? null : toPublicId("agent", conversation.agentId),
 });
 
 /**
@@ -61,14 +65,30 @@ export const conversationRoutes = (deps: Deps) =>
     .use(requireSession(deps), requireWorkspace)
     // "" and "/" are the same path for Hono: `/conversations` itself.
     .post("", validate("json", CreateConversationBody), async (c) => {
-      const result = await createConversation({ ...deps, logger: c.get("logger") }, c.get("auth"), c.req.valid("json"));
-      // Removed from the workspace while the request ran: the same answer as their next request gets.
-      if (!result.ok) return problem(c, { status: 401, code: "unauthorized", title: "Sign in to continue" });
+      const { title, agentId } = c.req.valid("json");
+      const result = await startConversation({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+        title,
+        agentId: agentId?.slice("agent_".length),
+      });
+      if (!result.ok) {
+        // ADR-0169: an agent the person does not talk to reads as one that does not exist.
+        if (result.error.code === "agent_not_found") return problem(c, NOT_FOUND);
+        // Removed from the workspace while the request ran: the same answer as their next request gets.
+        return problem(c, { status: 401, code: "unauthorized", title: "Sign in to continue" });
+      }
       return c.json(toSummaryDto(result.value), 201);
+    })
+    // ADR-0169: the agents the person may open a conversation with. A literal path, before `/:conversationId`.
+    .get("/agents", async (c) => {
+      const agents = await listTalkableAgents(deps, c.get("auth"));
+      const body: TalkableAgentsResponse = {
+        agents: agents.map((agent) => ({ id: toPublicId("agent", agent.id), name: agent.name })),
+      };
+      return c.json(body, 200);
     })
     .get("", validate("query", ConversationListQuery), async (c) => {
       const { before, limit } = c.req.valid("query");
-      const page = await listConversations(deps, c.get("auth"), {
+      const page = await listOwnConversations(deps, c.get("auth"), {
         before: before?.slice("room_".length),
         limit,
       });
@@ -80,7 +100,7 @@ export const conversationRoutes = (deps: Deps) =>
     })
     .get("/:conversationId", validate("param", ConversationParam), async (c) => {
       const conversationId = bareId(c.req.valid("param").conversationId);
-      const result = await getConversation({ ...deps, logger: c.get("logger") }, c.get("auth"), conversationId);
+      const result = await openConversation({ ...deps, logger: c.get("logger") }, c.get("auth"), conversationId);
       if (!result.ok) return problem(c, NOT_FOUND);
       const body: ConversationResponse = { ...toSummaryDto(result.value), lastSeq: result.value.lastSeq };
       return c.json(body, 200);
@@ -90,10 +110,14 @@ export const conversationRoutes = (deps: Deps) =>
       validate("param", ConversationParam),
       validate("json", RenameConversationBody),
       async (c) => {
-        const result = await renameConversation({ ...deps, logger: c.get("logger") }, c.get("auth"), {
-          conversationId: bareId(c.req.valid("param").conversationId),
-          title: c.req.valid("json").title,
-        });
+        const result = await renameConversation(
+          { ...deps, conversationTalk: mayTalkToAgent, logger: c.get("logger") },
+          c.get("auth"),
+          {
+            conversationId: bareId(c.req.valid("param").conversationId),
+            title: c.req.valid("json").title,
+          },
+        );
         if (!result.ok) return problem(c, NOT_FOUND);
         return c.json(toSummaryDto(result.value), 200);
       },

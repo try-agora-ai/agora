@@ -41,7 +41,7 @@ it("a page brings 30 conversations by default, from 1 to 50, before a Room's id"
 
 // fails if: the list answers without the title's null, or `next` becomes required on the last page
 it("the list takes untitled conversations and no next page", () => {
-  const conversation = { id: room, title: null, createdAt: "2026-03-01T10:00:00.000Z" };
+  const conversation = { id: room, title: null, createdAt: "2026-03-01T10:00:00.000Z", agentId: null };
   expect(ConversationListResponse.parse({ conversations: [conversation] })).toEqual({ conversations: [conversation] });
 });
 
@@ -52,9 +52,16 @@ it("a conversation is addressed by a Room's id and opens with its last seq", () 
   expect(ConversationParam.safeParse({ conversationId: "agent_0199e5c2-7f3a-7b4c-8d5e-000000000001" }).success).toBe(
     false,
   );
-  const opened = { id: room, title: "Launch", createdAt: "2026-03-01T10:00:00.000Z" };
+  const opened = { id: room, title: "Launch", createdAt: "2026-03-01T10:00:00.000Z", agentId: null };
   expect(ConversationResponse.parse({ ...opened, lastSeq: 0 })).toEqual({ ...opened, lastSeq: 0 });
   expect(ConversationResponse.safeParse(opened).success).toBe(false);
   expect(ConversationResponse.safeParse({ ...opened, lastSeq: -1 }).success).toBe(false);
   expect(ConversationResponse.safeParse({ ...opened, lastSeq: 1.5 }).success).toBe(false);
+});
+
+// fails if: a conversation cannot be started with an agent's id, or takes the id of something else (ADR-0169)
+it("a conversation starts with an agent by its agent_ id", () => {
+  const agentId = "agent_0199e5c2-7f3a-7b4c-8d5e-000000000002";
+  expect(CreateConversationBody.parse({ agentId })).toEqual({ agentId });
+  expect(CreateConversationBody.safeParse({ agentId: room }).success).toBe(false);
 });

@@ -34,10 +34,12 @@ it.each<{ name: string; facts: RoomReadFacts; expected: boolean }>([
   expect(canRunAnswerFor(requester, facts)).toBe(expected);
 });
 
-// fails if: Metis answers a shared Room or catalog agents enter personal conversations
+// fails if: Metis answers a shared Room, or a catalog agent answers a personal conversation not opened with it
+// (ADR-0169: one opened with it, it answers)
 it.each([
   { kind: "personal" as const, origin: "agora", inRoom: false, allowed: true },
-  { kind: "personal" as const, origin: "workspace", inRoom: true, allowed: false },
+  { kind: "personal" as const, origin: "workspace", inRoom: true, allowed: true },
+  { kind: "personal" as const, origin: "workspace", inRoom: false, allowed: false },
   { kind: "room" as const, origin: "agora", inRoom: true, allowed: false },
   { kind: "room" as const, origin: "workspace", inRoom: true, allowed: true },
   { kind: "room" as const, origin: "workspace", inRoom: false, allowed: false },

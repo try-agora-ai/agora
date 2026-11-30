@@ -27,6 +27,7 @@
   "sign-in-page.spec.ts": 10,
   "sign-up.spec.ts": 6,
   "skill-proposal.spec.ts": 16,
+  "agent-conversation.spec.ts": 16,
   "stack-startup.spec.ts": 24,
   "suspension-announce.spec.ts": 5,
   "tools-and-agents.spec.ts": 52,

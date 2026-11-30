@@ -1,8 +1,12 @@
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
-import { isAgoraAgent } from "../agents/index.ts";
-import { clearConversationReplyBuffers, conversationReplyBufferPrefix, requireRoomAccess } from "../rooms/index.ts";
+import {
+  clearConversationReplyBuffers,
+  conversationReplyBufferPrefix,
+  isPersonalConversation,
+  requireRoomAccess,
+} from "../rooms/index.ts";
 import { runMayAnswer } from "./run-access.ts";
 import { findRun, hasRunEnded } from "./runs.repo.ts";
 
@@ -20,7 +24,7 @@ export async function storePersonalRunReply(
   const run = await findRun(deps.db, auth, input.runId);
   if (!run) throw new Error("The run was not found");
   // Classification must survive deletion/removal while the model runs: an access refusal must never send text to history.
-  if (!(await isAgoraAgent(deps.db, auth, run.agentId))) return undefined;
+  if (!(await isPersonalConversation(deps.db, auth, run.roomId))) return undefined;
   const replyId = uuidv7(deps.clock.now());
   await deps.redis.putExpiring(keyOf(auth, run, replyId), input.text, REPLY_TTL_SECONDS);
   // ADR-0094: deletion before the SET is caught here; deletion after this read clears the already-existing key.

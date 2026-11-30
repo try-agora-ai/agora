@@ -21,6 +21,8 @@ export {
   RestoreAgentBody,
   RoomAgentEntryResponse,
   RoomAgentKnowledgeResponse,
+  TalkAudienceBody,
+  TalkAudienceResponse,
 } from "./agents.ts";
 export { ApprovalRuleListQuery, ApprovalRuleListResponse, ApprovalRuleParam } from "./approval-rules.ts";
 export { AttachmentKind, StoredAttachmentRefs } from "./attachments.ts";
@@ -126,6 +128,7 @@ export {
   ConversationSummary,
   CreateConversationBody,
   RenameConversationBody,
+  TalkableAgentsResponse,
 } from "./conversations.ts";
 export { CoreContract } from "./core.generated.ts";
 export {

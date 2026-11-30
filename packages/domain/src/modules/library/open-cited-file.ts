@@ -2,6 +2,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { findEventBySeq, openRoomForReading, type RoomNotFound } from "../rooms/index.ts";
+import { mayTalkToAgent } from "./agent-talk.ts";
 
 type OpenCitedFileError = RoomNotFound | { code: "citation_not_found" };
 
@@ -15,7 +16,8 @@ export async function openCitedFile(
   auth: AuthContext,
   input: { roomId: string; seq: number; number: number },
 ): Promise<Result<{ url: string }, OpenCitedFileError>> {
-  const access = await openRoomForReading(deps, auth, input.roomId);
+  // ADR-0169: a conversation with an agent, while its owner talks to the agent.
+  const access = await openRoomForReading({ ...deps, conversationTalk: mayTalkToAgent }, auth, input.roomId);
   if (!access.ok) return access;
   const event = await findEventBySeq(deps.db, auth, input.roomId, input.seq);
   const citation =
