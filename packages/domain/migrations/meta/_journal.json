@@ -883,6 +883,13 @@
       "when": 1796022445496,
       "tag": "0125_team_rooms",
       "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1796025865303,
+      "tag": "0126_first_access_steps",
+      "breakpoints": true
     }
   ]
 }
