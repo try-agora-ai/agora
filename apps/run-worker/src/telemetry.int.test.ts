@@ -32,6 +32,7 @@ import { startOtlpReceiver } from "@agora/telemetry/testing";
 import { WorkflowNotFoundError } from "@temporalio/client";
 import type { TestWorkflowEnvironment } from "@temporalio/testing";
 import { afterAll, afterEach, beforeAll, expect, inject, it } from "vitest";
+import { productionWorkerEnv } from "./testing/production-env.ts";
 import { startTemporal } from "./testing/temporal.ts";
 
 // #173, item 4: a mention's run is one trace from the API's request to the model's call, across Temporal, and
@@ -199,13 +200,13 @@ async function startStackExportingTo(
     startWorker: (env: Record<string, string> = {}) =>
       startService(
         WORKER_DIR,
-        {
+        productionWorkerEnv({
           ...common,
           OPENAI_API_KEY: "test-key",
           OPENAI_BASE_URL: openaiUrl,
           OTEL_SERVICE_NAME: "agora-run-worker-test",
           ...env,
-        },
+        }),
         "run worker started",
       ),
     /**
