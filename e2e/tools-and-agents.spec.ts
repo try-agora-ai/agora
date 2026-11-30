@@ -133,14 +133,17 @@ type Journey = { ana: Person; bruno: Person; owner: Person; path: string; roomId
 async function approveIssueOnce({ ana, bruno, owner, path, roomId }: Journey) {
   const finish = runtime.hold();
   let resumedWithResult = false;
-  model.willAnswer({ kind: "tool_call", name: "linear__create_issue", args: { title: TITLE, team: "ENG" } }, (body) => {
-    resumedWithResult = outputsOf(body).some((text) => text.includes('"id":"ENG-2"'));
-    return {
-      kind: "reply",
-      text: resumedWithResult ? "Created ENG-2 in Linear." : "Missing Linear result.",
-      after: finish.opened,
-    };
-  });
+  model.willAnswer(
+    { kind: "tool_call", name: "linear_northwind__create_issue", args: { title: TITLE, team: "ENG" } },
+    (body) => {
+      resumedWithResult = outputsOf(body).some((text) => text.includes('"id":"ENG-2"'));
+      return {
+        kind: "reply",
+        text: resumedWithResult ? "Created ENG-2 in Linear." : "Missing Linear result.",
+        after: finish.opened,
+      };
+    },
+  );
   await mention(ana.page, ["Atlas"], "Create the checkout handoff issue in ENG.");
   await expect(cards(ana.page)).toHaveAttribute("data-state", "pending");
   await expect(roomLink(bruno.page, path).getByRole("img", { name: "Approval needed", exact: true })).toBeVisible();
@@ -241,7 +244,11 @@ async function expireApproval({ ana, bruno, owner, path }: Journey) {
   await runtime.restartWorker("3000");
   let learnedExpiry = false;
   model.willAnswer(
-    { kind: "tool_call", name: "linear__create_issue", args: { title: "Expired action must not run", team: "ENG" } },
+    {
+      kind: "tool_call",
+      name: "linear_northwind__create_issue",
+      args: { title: "Expired action must not run", team: "ENG" },
+    },
     (body) => {
       learnedExpiry = outputsOf(body).some((text) => text.includes("Nobody decided on this action in time"));
       return {
@@ -382,7 +389,11 @@ async function stopAfterAction({ ana, bruno, owner, path }: Journey) {
   const abandonedBefore = model.abandoned;
   let continuedFromAction = false;
   model.willAnswer(
-    { kind: "tool_call", name: "linear__create_issue", args: { title: "Record the completed handoff", team: "ENG" } },
+    {
+      kind: "tool_call",
+      name: "linear_northwind__create_issue",
+      args: { title: "Record the completed handoff", team: "ENG" },
+    },
     (body) => {
       continuedFromAction = outputsOf(body).some((text) => text.includes('"id":"ENG-2"'));
       return { kind: "reply", text: CANARY, after: draft.opened, streamBeforeHold: true };

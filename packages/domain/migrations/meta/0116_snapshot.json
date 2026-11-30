@@ -1,5 +1,5 @@
 {
-  "id": "3bc84076-8093-42de-980d-2f92b9f24163",
+  "id": "dbb18e33-a805-43b0-a998-18b522f3e39c",
   "prevId": "af89a4e3-9d7e-4770-9331-4184926e3ae9",
   "version": "7",
   "dialect": "postgresql",
@@ -62,13 +62,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "talk_audience": {
-          "name": "talk_audience",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'workspace'"
         }
       },
       "indexes": {
@@ -172,10 +165,6 @@
         "agent_origin_check": {
           "name": "agent_origin_check",
           "value": "\"agent\".\"origin\" in ('workspace', 'agora')"
-        },
-        "agent_talk_audience_check": {
-          "name": "agent_talk_audience_check",
-          "value": "\"agent\".\"talk_audience\" in ('workspace', 'chosen')"
         },
         "agent_status_check": {
           "name": "agent_status_check",
@@ -4028,192 +4017,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.agent_talker": {
-      "name": "agent_talker",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "agent_id": {
-          "name": "agent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "group_id": {
-          "name": "group_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "chosen_by": {
-          "name": "chosen_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "removed_at": {
-          "name": "removed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "agent_talker_agent_id_user_id_active_key": {
-          "name": "agent_talker_agent_id_user_id_active_key",
-          "columns": [
-            {
-              "expression": "agent_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"agent_talker\".\"status\" = 'active' and \"agent_talker\".\"user_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "agent_talker_agent_id_group_id_active_key": {
-          "name": "agent_talker_agent_id_group_id_active_key",
-          "columns": [
-            {
-              "expression": "agent_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "group_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"agent_talker\".\"status\" = 'active' and \"agent_talker\".\"group_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "agent_talker_agent_fk": {
-          "name": "agent_talker_agent_fk",
-          "tableFrom": "agent_talker",
-          "tableTo": "agent",
-          "columnsFrom": [
-            "workspace_id",
-            "agent_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "agent_talker_user_fk": {
-          "name": "agent_talker_user_fk",
-          "tableFrom": "agent_talker",
-          "tableTo": "workspace_member",
-          "columnsFrom": [
-            "workspace_id",
-            "user_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "user_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "agent_talker_group_fk": {
-          "name": "agent_talker_group_fk",
-          "tableFrom": "agent_talker",
-          "tableTo": "workspace_group",
-          "columnsFrom": [
-            "workspace_id",
-            "group_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "agent_talker_chosen_by_fk": {
-          "name": "agent_talker_chosen_by_fk",
-          "tableFrom": "agent_talker",
-          "tableTo": "workspace_member",
-          "columnsFrom": [
-            "workspace_id",
-            "chosen_by"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "user_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "agent_talker_subject_check": {
-          "name": "agent_talker_subject_check",
-          "value": "(\"agent_talker\".\"user_id\" is null) <> (\"agent_talker\".\"group_id\" is null)"
-        },
-        "agent_talker_status_check": {
-          "name": "agent_talker_status_check",
-          "value": "\"agent_talker\".\"status\" in ('active', 'removed')"
-        },
-        "agent_talker_removed_at_check": {
-          "name": "agent_talker_removed_at_check",
-          "value": "(\"agent_talker\".\"status\" = 'removed') = (\"agent_talker\".\"removed_at\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.agent_version_collection": {
       "name": "agent_version_collection",
       "schema": "",
@@ -6605,6 +6408,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'shared'"
+        },
+        "prefix": {
+          "name": "prefix",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
         }
       },
       "indexes": {
@@ -6680,6 +6489,14 @@
           "columns": [
             "workspace_id",
             "id"
+          ]
+        },
+        "tool_workspace_id_prefix_key": {
+          "name": "tool_workspace_id_prefix_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "workspace_id",
+            "prefix"
           ]
         },
         "tool_connection_id_key": {
@@ -9477,12 +9294,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'natural'"
-        },
-        "agent_id": {
-          "name": "agent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -9550,21 +9361,6 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
-        },
-        "room_agent_id_fk": {
-          "name": "room_agent_id_fk",
-          "tableFrom": "room",
-          "tableTo": "agent",
-          "columnsFrom": [
-            "workspace_id",
-            "agent_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -9580,10 +9376,6 @@
       },
       "policies": {},
       "checkConstraints": {
-        "room_agent_id_check": {
-          "name": "room_agent_id_check",
-          "value": "\"room\".\"agent_id\" is null or \"room\".\"kind\" = 'personal'"
-        },
         "room_default_not_archived_check": {
           "name": "room_default_not_archived_check",
           "value": "not (\"room\".\"is_default\" and \"room\".\"archived_at\" is not null)"

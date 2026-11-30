@@ -79,6 +79,7 @@ export { listToolCatalog } from "./list-tool-catalog.ts";
 export { listTools } from "./list-tools.ts";
 export { listMetisChoices, listSkillMetisTools } from "./metis-choices.ts";
 export { openCitedFile } from "./open-cited-file.ts";
+export { type OperationSearchScope, readOperationSearchScope } from "./operation-search-scope.ts";
 export {
   disconnectOwnToolAccount,
   listOwnToolAccountViews,

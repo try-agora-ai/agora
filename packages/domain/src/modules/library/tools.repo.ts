@@ -7,6 +7,7 @@ import { uuidv7 } from "../../platform/ids.ts";
 import type { ToolServerOperation } from "../../ports/tool-server.ts";
 import { agent } from "../agents/index.ts";
 import { agentVersionTool, connection, tool, toolAccount, toolOperation } from "./library.schema.ts";
+import { freeToolPrefix, suggestToolPrefix } from "./tool-prefix.ts";
 
 // #382: the only functions that touch `tool` and `tool_operation`, and the Connections of `kind = 'mcp'`. Each one is
 // limited to the caller's workspace, and no reading sees a retired Tool or a removed operation (ADR-0024).
@@ -39,6 +40,8 @@ export type ToolRecord = {
   needsReconnectingSince: Date | null;
   authMethod: ToolAuthMethod;
   accountMode: ToolAccountMode;
+  /** #1401 (ADR-0166): `<service>_<alias>`, the stable start of the names of the Tool's actions. */
+  prefix: string;
 };
 
 export type ToolOperationRecord = {
@@ -71,6 +74,7 @@ const toolColumns = {
   needsReconnectingSince: connection.needsReconnectingSince,
   authMethod: tool.authMethod,
   accountMode: tool.accountMode,
+  prefix: tool.prefix,
 };
 
 type ToolRow = Omit<
@@ -216,8 +220,14 @@ export async function insertTool(
     now: Date;
     authMethod: ToolAuthMethod;
     accountMode?: ToolAccountMode;
+    /** #1401: the prefix the Owner asked for; suggested from the service and the account when absent. */
+    prefix?: string;
   },
 ): Promise<void> {
+  // #1401 (ADR-0166): the caller holds the workspace row (ADR-0026), so two Tools created at once take turns here. A
+  // retired Tool's prefix stays taken: an old name never reaches another account.
+  const taken = await tx.select({ prefix: tool.prefix }).from(tool).where(inWorkspace(tool.workspaceId, auth));
+  const prefix = freeToolPrefix(row.prefix ?? suggestToolPrefix(row), new Set(taken.map((each) => each.prefix)));
   await tx.insert(connection).values({
     id: row.connectionId,
     workspaceId: auth.workspaceId,
@@ -242,6 +252,7 @@ export async function insertTool(
     status: "active",
     authMethod: row.authMethod,
     accountMode: row.accountMode ?? "shared",
+    prefix,
   });
 }
 

@@ -76,6 +76,11 @@ export type AgentRuntimeInput = {
   /** #250: what the agent may call while it replies; without it, or empty, the model only writes. */
   tools?: AgentTool[] | undefined;
   /**
+   * #1403 (ADR-0167): told how many deferred tools a step loaded, before the call that may use them; only the count
+   * reaches the telemetry.
+   */
+  onToolsLoaded?: ((count: number) => void) | undefined;
+  /**
    * #386: the reply goes on from where it paused (`paused`), with `result` as what the call it paused on gave back:
    * the runtime starts from `transcript`, not from `messages`, and makes the next call to the model.
    *
@@ -105,6 +110,11 @@ export type AgentTranscript = {
   contextSuffixIndex?: number | undefined;
   /** #1121: the text of the calls a steer made go on before the pause, which the reply that goes on posts first. */
   kept?: string[] | undefined;
+  /**
+   * #1403 (ADR-0167): the names of the deferred tools loaded before the pause, which the reply that goes on declares
+   * from its first call. Absent on transcripts from before #1403, and when nothing was loaded.
+   */
+  loaded?: string[] | undefined;
 };
 
 /**
@@ -122,6 +132,17 @@ type AgentToolBase = {
    * name, both of the workspace's configuration. Without it, the tool's `name` is a name of our code (`search_library`).
    */
   trace?: { kind: "mcp"; toolId: string; operation: string } | undefined;
+  /**
+   * #1403 (ADR-0167): not declared to the model until a result's `load` names it; from the call after that one on, it
+   * stays declared for the rest of the Run, a resume included. Nothing loaded is ever withdrawn in a Run.
+   */
+  deferred?: true | undefined;
+  /**
+   * #1404 (ADR-0167): what a call of this deferred tool answers while it is not declared yet, the model having called it
+   * by its exact name from the run's instructions: the runtime answers this instead of an unknown tool, and declares
+   * what its `load` names from the next call on. Without it, such a call answers as for an unknown tool.
+   */
+  whenUndeclared?: (() => Promise<AgentToolOutput>) | undefined;
 };
 
 type TextAgentTool = AgentToolBase & {
@@ -152,7 +173,7 @@ export type AgentToolOutput = {
   resultCount: number;
   search?: { topK: number; cutByTime: boolean } | undefined;
   dropped?: number | undefined;
-  outcome?: ToolCallOutcome | WaitOutcome | undefined;
+  outcome?: ToolCallOutcome | WaitOutcome | OperationSearchOutcome | undefined;
   waitedMs?: number | undefined;
   /** #986: the call read the Room's own history (`agora.memory.recall`), counted by how many messages it gave. */
   recall?: true | undefined;
@@ -160,7 +181,19 @@ export type AgentToolOutput = {
   asOf?: boolean | undefined;
   /** ADR-0112: closed scope only; no source identifiers or content in metrics. */
   recallScope?: "room" | "my_rooms" | undefined;
+  /**
+   * #1403 (ADR-0167): the names of deferred tools of the Run to declare to the model from its next call on; a name of no
+   * deferred tool, or of one already declared, is ignored.
+   */
+  load?: string[] | undefined;
 };
+
+/**
+ * #1404 (ADR-0167): how a search of operations ended: `loaded` (it loaded at least one), `none` (nothing matched),
+ * `limit_reached` (what matched would pass the run's limit of loaded operations, or the run's step limit), or
+ * `not_available` (what matched exists and is not available in the Room, or the Room's permissions changed).
+ */
+export type OperationSearchOutcome = "loaded" | "none" | "limit_reached" | "not_available";
 
 /**
  * #385: how a wait for another run ended: `answered` (its reply was posted), `ended` (it ended without one), `timeout`

@@ -62,6 +62,11 @@ export { canRequestAccess } from "./can-request-access.ts";
 export { canRetryRun } from "./can-retry-run.ts";
 export { canRewriteDraft } from "./can-rewrite-draft.ts";
 export { canAgentAnswer, canRunAnswerFor } from "./can-run-answer-for.ts";
+export {
+  canSuggestToolInRoom,
+  type UnavailableOperationReason,
+  unavailableOperationReason,
+} from "./can-search-tool-operations.ts";
 export { canSeeAgent } from "./can-see-agent.ts";
 export { canSeeAllRooms } from "./can-see-all-rooms.ts";
 export { canManageAgentCaps, canManageBilling, canSeeBilling } from "./can-see-billing.ts";
