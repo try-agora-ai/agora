@@ -23,6 +23,10 @@ test("a newcomer without an invite creates their own workspace, on the Trial", a
   await expect(page.getByRole("navigation", { name: "Sidebar" })).toBeVisible();
   const me = await page.evaluate(async () => (await fetch("/api/me")).json());
   expect(me.workspace).toMatchObject({ name: "Novak Studio", role: "owner" });
+  // ADR-0121: a new workspace opens on its first-run dialog, which covers the sidebar until closed.
+  const wizard = page.getByRole("dialog", { name: "Welcome to Agora" });
+  await wizard.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(wizard).toBeHidden();
   await openSidebarPage(page, "Manage", "Billing");
   await expect(page.getByRole("region", { name: "Plan", exact: true })).toContainText("Trial");
 });
