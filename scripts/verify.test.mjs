@@ -70,13 +70,14 @@ test("verify preserves every gate and orders dependent phases", (t) => {
   assert.equal(result.status, 0, result.stderr);
   const names = [...result.stdout.matchAll(/^== (.+)$/gm)].map((match) => match[1]);
   assert.equal(names[0], "check:node");
-  assert.deepEqual(names.slice(1, 14).sort(), [
+  assert.deepEqual(names.slice(1, 15).sort(), [
     "check:agents",
     "check:boundaries",
     "check:core-schemas",
     "check:deps",
     "check:docs",
     "check:dust",
+    "check:fake-api-reads",
     "check:glossary",
     "check:patterns",
     "check:skills",
@@ -85,11 +86,11 @@ test("verify preserves every gate and orders dependent phases", (t) => {
     "lint",
     "typecheck",
   ]);
-  assert.equal(names[14], "test:scripts");
+  assert.equal(names[15], "test:scripts");
   // #1136: the latency lab's start-up proof runs alone, after the parallel script tests.
-  assert.equal(names[15], "test:latency-startup");
-  assert.deepEqual(names.slice(16, 18).sort(), ["test one", "test two"]);
-  assert.deepEqual(names.slice(18), ["test:mutation:changed", "build", "check:bundle"]);
+  assert.equal(names[16], "test:latency-startup");
+  assert.deepEqual(names.slice(17, 19).sort(), ["test one", "test two"]);
+  assert.deepEqual(names.slice(19), ["test:mutation:changed", "build", "check:bundle"]);
   assert.match(result.stdout, /args:\["run","--filter","one","test"\]/);
   assert.match(result.stdout, /args:\["run","--filter","two","test"\]/);
 });

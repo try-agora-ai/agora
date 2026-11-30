@@ -192,6 +192,24 @@ test("a change to Manage → Runs maps to every journey that opens it", () => {
   }
 });
 
+// fails if: a change to the web's API client, in any of its files, leaves out a journey that answers the API itself
+// (#1366, #1421, #1430: each time a new read in another area turned development red only on the push)
+test("a change to the web's API client maps to every fake-API journey", () => {
+  const journeysFor = (file) =>
+    MAP.areas.filter(({ paths }) => paths.some((path) => new RegExp(path).test(file))).flatMap(({ specs }) => specs);
+  for (const file of [
+    "apps/web/src/lib/api.ts",
+    "apps/web/src/lib/room-memory.ts",
+    "apps/web/src/lib/reply-ratings.ts",
+    "apps/web/src/lib/a-new-client-file.ts",
+  ]) {
+    const journeys = new Set(journeysFor(file));
+    for (const spec of ["library-reflow.spec.ts", "web-chunks.spec.ts", "reflow-320.spec.ts"]) {
+      assert.ok(journeys.has(spec), `${file} must map to ${spec}: ${[...journeys]}`);
+    }
+  }
+});
+
 // fails if: a package's dependents keep their old tests: the web imports the API and the contracts (#665, #718, #642)
 test("a change selects the tests of everything that depends on it, transitively", () => {
   has(["apps/api/src/routes/rooms.dto.ts"], "test apps/api", "test apps/web");

@@ -5,6 +5,7 @@ import {
   AgentResponse,
   AgentRoomsResponse,
   AgentSkillChoiceListResponse,
+  AgentToolAccessResponse,
   AgentToolChoiceListResponse,
   AllRoomsResponse,
   CollectionAgentsResponse,
@@ -56,6 +57,7 @@ export const schemas = {
   AgentResponse,
   AgentRoomsResponse,
   AgentSkillChoiceListResponse,
+  AgentToolAccessResponse,
   AgentToolChoiceListResponse,
   CollectionAgentsResponse,
   CollectionGrantListResponse,
@@ -274,6 +276,8 @@ export const addedToolInput = {
   audience: null,
 };
 
+const addedToolId = id("tool", "a8c2");
+
 export function routesFor(surface: LibraryCase): Record<string, Reply> {
   const routes: Record<string, Reply> = {};
   const get = (path: string, schema: keyof typeof schemas, body: unknown, status = 200) => {
@@ -386,6 +390,14 @@ export function routesFor(surface: LibraryCase): Record<string, Reply> {
   get(`/library/tools/${ids.tool}/agents`, "ToolUsersResponse", {
     agents: [{ id: ids.agent, name: names.agent, archived: false }],
   });
+  // #1406 (ADR-0168): an Owner reads each agent's level on the Tool, on its page and on the one Add tool opens, and
+  // the agent's level on each Tool, in its editor.
+  const access = { agent: { id: ids.agent, name: names.agent }, tool: { id: ids.tool, name: names.tool } };
+  get(`/library/tools/${ids.tool}/access`, "AgentToolAccessResponse", { items: [{ ...access, level: "ask" }] });
+  get(`/library/tools/${addedToolId}/access`, "AgentToolAccessResponse", { items: [] });
+  get(`/library/tools/access?agentId=${ids.agent}`, "AgentToolAccessResponse", {
+    items: [{ ...access, level: "ask" }],
+  });
   get("/library/tools/catalog", "ToolCatalogResponse", {
     items: [
       {
@@ -426,7 +438,7 @@ export function routesFor(surface: LibraryCase): Record<string, Reply> {
       status: 201,
       body: {
         ...tool,
-        id: id("tool", "a8c2"),
+        id: addedToolId,
         name: addedToolInput.name,
         serverUrl: addedToolInput.serverUrl,
         audience: null,

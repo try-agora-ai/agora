@@ -138,7 +138,7 @@ export function ToolAccessLevels({ client, by, failureText, onSignedOut, onDraft
                   <div
                     role="radiogroup"
                     aria-label={`Access of ${name}`}
-                    className="flex shrink-0 gap-1 rounded-lg bg-muted p-1"
+                    className="flex max-w-full flex-wrap gap-1 rounded-lg bg-muted p-1"
                   >
                     {CHOICES.map((choice) => (
                       <label
