@@ -3,9 +3,9 @@ import { afterEach, expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testing/fake-linear-mcp-server.ts";
-import { holdingAgentToolAccess, startAndWait } from "../../testing/locks.ts";
+import { holdingAgentToolAccess, holdingRoom, startAndWait } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
-import { mentionOf, roomWithAgent } from "../../testing/runs.ts";
+import { memberOfRoom, mentionOf, roomWithAgent } from "../../testing/runs.ts";
 import { askApproval, linearTool, toolServerFor } from "../../testing/tools.ts";
 import {
   changeWorkspaceRole,
@@ -271,4 +271,32 @@ it("a correction to sensitive made while the execution decides waits for it, and
   expect((await corrected).ok).toBe(true);
   expect((await findApproval(room.deps.db, room.owner, asked.approvalId))?.status).toBe("executed");
   expect(room.linear.calls.filter((call) => call.operation === "create_issue")).toHaveLength(1);
+});
+
+// fails if: the execution and a demotion of the Owner who set the level, who is in the Room, take the Room and that
+// Owner's row in opposite orders, so one waits for the other and Postgres aborts one of them (ADR-0026, ADR-0168)
+it("demoting the Owner who set the level while the write is about to run deadlocks neither", async () => {
+  const room = await atlasWithNewLinear();
+  // Bea, active in the Room, made an Owner, sets the level.
+  const member = await memberOfRoom(room.deps, room.owner, room.roomId, bea);
+  const promoted = await changeWorkspaceRole(room.deps, room.owner, { userId: member.userId, role: "owner" });
+  expect(promoted.ok).toBe(true);
+  const bea_ = { ...member, role: "owner" as const };
+  await setAgentToolAccess(room.deps, bea_, { ...room, level: "read_write" });
+  const asked = await askApproval(room.deps, room.owner, { ...room, triggerSeq: room.requestSeq, args: ISSUE });
+  const permissionsVersion = (await findPermissionsVersion(room.deps.db, room.owner, room.roomId)) ?? -1;
+
+  const [executed, demoted] = await holdingRoom(room.roomId, async () => {
+    const execution = await startAndWait(1, () =>
+      executeAction(room.deps, room.owner, { runId: asked.runId, approvalId: asked.approvalId, permissionsVersion }),
+    );
+    const demotion = await startAndWait(2, () =>
+      changeWorkspaceRole(room.deps, room.owner, { userId: bea_.userId, role: "member" }),
+    );
+    return [execution.pending, demotion.pending] as const;
+  });
+
+  expect((await executed).ok).toBe(true);
+  expect((await demoted).ok).toBe(true);
+  expect((await findApproval(room.deps.db, room.owner, asked.approvalId))?.status).toBe("executed");
 });
