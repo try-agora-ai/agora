@@ -4,9 +4,18 @@ import { directSignInOf, makeTestDeps } from "../../testing/deps.ts";
 import { FakeModelProvider } from "../../testing/fakes/model-provider.ts";
 import { setCreationRule } from "../../testing/governance.ts";
 import { type Person, personIn } from "../../testing/people.ts";
-import { createAgent, editAgent, getAgent, listAgents, saveModelSettings } from "../agents/index.ts";
-import { listCollections, listRoomCollections } from "../library/index.ts";
 import {
+  archiveAgent,
+  createAgent,
+  editAgent,
+  getAgent,
+  listAgents,
+  restoreAgent,
+  saveModelSettings,
+} from "../agents/index.ts";
+import { createCollection, entryAccess, listCollections, listRoomCollections } from "../library/index.ts";
+import {
+  addRoomMember,
   archiveRoom,
   findActiveTeamRoom,
   findDefaultRoomId,
@@ -198,7 +207,7 @@ it("a namesake agent is left alone: the team's agent gets the next free name", a
     name: "Guide",
     description: "Tour guide",
     instructions: "Show people around.",
-    model: "gpt-5",
+    model: "gpt-6-sol",
   });
   if (!namesake.ok) throw new Error(namesake.error.code);
 
@@ -213,8 +222,9 @@ it("a namesake agent is left alone: the team's agent gets the next free name", a
   expect(namesOf(again.agents)).toEqual(["Guide2", "Triage"]);
 });
 
-// fails if: the lead stays on an agent that left, the next agent does not take over, or reapplying moves it back
-it("when the lead leaves the team's Room, the next agent leads; with none left, none does", async () => {
+// fails if: the lead stays on an agent that left, the next agent does not take over, or a Room left without agents
+// does not take the first that comes back as its lead
+it("when the lead leaves the team's Room, the next agent leads; with none left, the first back does", async () => {
   const deps = withLuna();
   const owner = await ownerOf(deps, ada);
   const team = await apply(deps, owner, "product");
@@ -233,7 +243,7 @@ it("when the lead leaves the team's Room, the next agent leads; with none left, 
 
   expect(again.roomId).toBe(roomId);
   expect(namesOf((await roomOf(deps, owner, roomId)).agents)).toEqual(["PM", "Researcher", "Writer"]);
-  expect((await findActiveTeamRoom(deps.db, owner, "product"))?.leadAgentId).toBe(null);
+  expect((await findActiveTeamRoom(deps.db, owner, "product"))?.leadAgentId).toBe(pm?.id);
 });
 
 // fails if: an archived team Room blocks a new one, or restoring it collides with the new one
@@ -323,4 +333,114 @@ it("an unknown template is not found, and Start from scratch writes no agent nor
   });
   expect((await listAgents(deps, owner)).agents).toEqual([]);
   expect((await listRooms(deps, owner)).map((room) => room.name)).toEqual(["General"]);
+});
+
+/** A restricted Collection the Owner creates, which a member without a grant does not read. */
+async function restrictedCollection(deps: TestDeps, owner: Auth) {
+  const created = await createCollection(deps, owner, { name: "Payroll", audience: "restricted", items: [] });
+  if (!created.ok) throw new Error(created.error.code);
+  return created.value.id;
+}
+
+/** The Owner gives an agent only the restricted Collection. */
+async function restrictAgent(deps: TestDeps, owner: Auth, agentId: string, collectionId: string) {
+  const current = await getAgent(deps, owner, agentId);
+  if (!current.ok) throw new Error(current.error.code);
+  const { name, description, instructions } = current.value;
+  const edited = await editAgent(deps, owner, agentId, {
+    name,
+    description,
+    instructions,
+    model: current.value.model.id,
+    collectionIds: [collectionId],
+  });
+  if (!edited.ok) throw new Error(edited.error.code);
+}
+
+// fails if: applying a template again tells a person the id or the name of a team agent they do not see (#945)
+it("a person applying a template again is not told about a team agent they do not see", async () => {
+  const deps = withLuna();
+  const owner = await ownerOf(deps, ada);
+  const member = await personIn(deps, owner.workspaceId, bea, "member");
+  const team = await apply(deps, owner, "support");
+  const guide = team.agents.find((agent) => agent.name === "Guide");
+  await restrictAgent(deps, owner, guide?.id ?? "", await restrictedCollection(deps, owner));
+
+  const byMember = await apply(deps, member.auth, "support");
+
+  expect(byMember.agents.map((agent) => agent.name)).toEqual(["Triage"]);
+  expect(JSON.stringify(byMember)).not.toContain(guide?.id ?? "-");
+  expect(byMember.firstTasks.map((task) => task.agent.name)).toEqual(["Triage"]);
+  expect(namesOf((await listAgents(deps, owner)).agents)).toEqual(["Guide", "Triage"]);
+});
+
+// fails if: restoring a template agent replaced while archived fails, or two active agents hold the template's identity
+it("a template agent archived and replaced is restored as an ordinary agent, and the replacement stays the team's", async () => {
+  const deps = withLuna();
+  const owner = await ownerOf(deps, ada);
+  const first = await apply(deps, owner, "support");
+  const original = first.agents.find((agent) => agent.name === "Guide");
+  expect((await archiveAgent(deps, owner, original?.id ?? "")).ok).toBe(true);
+  const second = await apply(deps, owner, "support");
+  const replacement = second.agents.find((agent) => agent.name === "Guide");
+  expect(replacement?.id).not.toBe(original?.id);
+
+  const restored = await restoreAgent(deps, owner, original?.id ?? "", { name: "OldGuide" });
+
+  expect(restored.ok && restored.value.name).toBe("OldGuide");
+  const third = await apply(deps, owner, "support");
+  expect(third.agents.map((agent) => agent.id).sort()).toEqual(second.agents.map((agent) => agent.id).sort());
+  expect(namesOf((await listAgents(deps, owner)).agents)).toEqual(["Guide", "OldGuide", "Triage"]);
+});
+
+// fails if: the lead points at an agent the Room refused, or an agent left out is reported as in the Room
+it("an agent the team's Room refuses is not its lead and is reported out of the Room", async () => {
+  const deps = withLuna();
+  const owner = await ownerOf(deps, ada);
+  const member = await personIn(deps, owner.workspaceId, bea, "member");
+  const team = await apply(deps, owner, "support");
+  const roomId = team.roomId ?? "";
+  const [triage, guide] = team.agents;
+  const added = await addRoomMember(
+    deps,
+    owner,
+    { roomId, eventId: randomUUID(), userId: member.auth.userId },
+    entryAccess,
+  );
+  expect(added.ok).toBe(true);
+  for (const agent of [triage, guide]) {
+    expect((await removeRoomAgent(deps, owner, { roomId, eventId: randomUUID(), agentId: agent?.id ?? "" })).ok).toBe(
+      true,
+    );
+  }
+  await restrictAgent(deps, owner, triage?.id ?? "", await restrictedCollection(deps, owner));
+
+  const again = await apply(deps, owner, "support");
+
+  expect(again.agents.map((agent) => [agent.name, agent.inRoom])).toEqual([
+    ["Triage", false],
+    ["Guide", true],
+  ]);
+  expect(namesOf((await roomOf(deps, owner, roomId)).agents)).toEqual(["Guide"]);
+  expect((await findActiveTeamRoom(deps.db, owner, "support"))?.leadAgentId).toBe(guide?.id);
+});
+
+// fails if: namesakes up to Guide9 make the template fail instead of taking the next free name
+it("with Guide to Guide9 taken by namesakes, the team's agent is Guide10", async () => {
+  const deps = withLuna();
+  const owner = await ownerOf(deps, ada);
+  for (const name of ["Guide", ...Array.from({ length: 8 }, (_, i) => `Guide${i + 2}`)]) {
+    const namesake = await createAgent(deps, owner, {
+      name,
+      description: "Tour guide",
+      instructions: "Show people around.",
+      model: "gpt-6-luna",
+    });
+    if (!namesake.ok) throw new Error(namesake.error.code);
+  }
+
+  const team = await apply(deps, owner, "support");
+
+  expect(namesOf(team.agents)).toEqual(["Guide10", "Triage"]);
+  expect(namesOf((await roomOf(deps, owner, team.roomId)).agents)).toEqual(["Guide10", "Triage"]);
 });

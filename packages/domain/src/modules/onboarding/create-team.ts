@@ -2,7 +2,13 @@ import { toPublicId } from "@agora/contracts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { createAgent, findActiveTemplateAgent, findTemplateModel } from "../agents/index.ts";
+import {
+  createAgent,
+  findActiveAgentNamesStartingWith,
+  findActiveTemplateAgent,
+  findTemplateModel,
+  getAgent,
+} from "../agents/index.ts";
 import { canManageAgents } from "../policy/index.ts";
 import { addRoomAgent, openTeamRoom } from "../rooms/index.ts";
 import { findOnboarding, recordTeamTemplate } from "./onboarding.repo.ts";
@@ -30,15 +36,19 @@ type CreateTeamError = { code: "template_not_found" } | { code: "forbidden" } | 
 type TeamAgent = { id: string; name: string };
 
 export type CreatedTeam = {
-  agents: TeamAgent[];
+  /**
+   * The team's agents the person sees (#945), by the name each has now; `inRoom` says whether it is in the team's Room,
+   * so a team left half done shows it, and applying again finishes it.
+   */
+  agents: Array<TeamAgent & { inRoom: boolean }>;
   /** The team's Room; `null` for no agents, or when the person cannot put agents in the team's Room that exists. */
   roomId: string | null;
   /** #1410: the template's first tasks, each with the agent it is for, by the name it has now. */
   firstTasks: Array<{ agent: TeamAgent; text: string }>;
 };
 
-/** How many names a template agent tries when namesakes hold the first ones (`Guide`, `Guide2`, … `Guide9`). */
-const NAME_ATTEMPTS = 9;
+/** How many times a template agent is tried again when another click takes the name it chose at the same time. */
+const NAME_RACES = 5;
 
 /**
  * Launch pack (ADR-0121), #1410 (ADR-0175): one click writes the agents of a template and a Room of the team's own,
@@ -62,7 +72,8 @@ export async function createTeamFromTemplate(
   const person = await deps.agentCreators.find(deps.db, auth);
   if (!person || !canManageAgents(person)) return err({ code: "forbidden" });
 
-  const agents: TeamAgent[] = [];
+  // The team's agents in the template's order; `null` for one that exists but the person does not see (#945).
+  const team: Array<TeamAgent | null> = [];
   let created = 0;
   if (template.agents.length > 0) {
     // ADR-0121, #1410 (founder's rule of 2026-11-13: never GPT-5): the Owner's default, else GPT-6 Luna while on.
@@ -71,37 +82,42 @@ export async function createTeamFromTemplate(
     for (const agent of template.agents) {
       const written = await ensureTemplateAgent(deps, auth, template, agent, { model, companyDescription });
       if (!written.ok) return written;
-      agents.push(written.value.agent);
+      team.push(written.value.agent);
       if (written.value.created) created += 1;
     }
   }
+  const seen = team.filter((agent): agent is TeamAgent => agent !== null);
 
-  const room = agents.length === 0 ? null : await joinTeamRoom(deps, auth, template, agents);
+  const room = seen.length === 0 ? null : await joinTeamRoom(deps, auth, template, seen);
   await recordTeamTemplate(deps.db, auth, template.id, deps.clock.now());
   // Counts and the template's id only: the names and the tasks are Room content (ADR-0014).
   deps.logger.info("team template applied", {
     workspaceId: toPublicId("workspace", auth.workspaceId),
     actorId: toPublicId("user", auth.userId),
     template: template.id,
-    agents: agents.length,
+    agents: seen.length,
+    agentsHidden: team.length - seen.length,
     agentsCreated: created,
     roomCreated: room?.created ?? false,
-    agentsInRoom: room?.agentsInRoom ?? 0,
+    agentsInRoom: room?.inRoom.size ?? 0,
     suggestedTools: template.suggestedTools.length,
     firstTasks: template.firstTasks.length,
   });
-  const byKey = new Map(template.agents.map((agent, index) => [agent.key, agents[index]]));
+  // A task for an agent the person does not see is left out with the agent.
+  const byKey = new Map(template.agents.map((agent, index) => [agent.key, team[index] ?? null]));
   const firstTasks = template.firstTasks.flatMap((task) => {
     const agent = byKey.get(task.agentKey);
     return agent ? [{ agent, text: task.text }] : [];
   });
+  const agents = seen.map((agent) => ({ ...agent, inRoom: room?.inRoom.has(agent.id) ?? false }));
   return ok({ agents, roomId: room?.roomId ?? null, firstTasks });
 }
 
 /**
- * #1410 (ADR-0175): the active agent of the workspace written for this template agent, or a new one. A namesake that
- * is not the template's holds its name: the agent takes the next free one. Another click writing it at the same time
- * makes `createAgent` answer `agent_name_taken`, and the next round finds that agent by its template agent.
+ * #1410 (ADR-0175): the active agent of the workspace written for this template agent, or a new one; `null` when it
+ * exists and the person does not see it (#945): it stays the team's, and nothing of it is told. A namesake that is not
+ * the template's holds its name: the agent takes the next free one (`Guide2`, `Guide3`…). Another click writing it at
+ * the same time makes `createAgent` answer `agent_name_taken`, and the next round finds that agent by its identity.
  */
 async function ensureTemplateAgent(
   deps: TeamDeps,
@@ -109,13 +125,18 @@ async function ensureTemplateAgent(
   template: TeamTemplate,
   agent: TeamTemplateAgent,
   context: { model: string | null; companyDescription: string | null },
-): Promise<Result<{ agent: TeamAgent; created: boolean }, { code: "forbidden" } | { code: "model_not_supported" }>> {
+): Promise<
+  Result<{ agent: TeamAgent | null; created: boolean }, { code: "forbidden" } | { code: "model_not_supported" }>
+> {
   const templateAgent = `${template.id}.${agent.key}`;
-  for (let attempt = 1; attempt <= NAME_ATTEMPTS; attempt += 1) {
+  for (let race = 0; race < NAME_RACES; race += 1) {
     const existing = await findActiveTemplateAgent(deps.db, auth, templateAgent);
-    if (existing) return ok({ agent: existing, created: false });
+    if (existing) {
+      const view = await getAgent(deps, auth, existing.id);
+      return ok({ agent: view.ok ? { id: view.value.id, name: view.value.name } : null, created: false });
+    }
     if (context.model === null) return err({ code: "model_not_supported" });
-    const name = attempt === 1 ? agent.name : `${agent.name}${attempt}`;
+    const name = freeName(agent.name, await findActiveAgentNamesStartingWith(deps.db, auth, agent.name));
     const written = await createAgent(
       deps,
       auth,
@@ -133,44 +154,50 @@ async function ensureTemplateAgent(
     if (code === "forbidden" || code === "model_not_supported") return err({ code });
     if (code !== "agent_name_taken") throw new Error(`A template agent could not be created: ${code}`);
   }
-  throw new Error(`No free name for the template agent ${templateAgent}`);
+  throw new Error(`The template agent ${templateAgent} lost the race for a name ${NAME_RACES} times`);
+}
+
+/** The template's name when free, else the first `<name><n>` from 2 that no active agent has, without regard to case. */
+function freeName(name: string, taken: Set<string>): string {
+  if (!taken.has(name.toLowerCase())) return name;
+  for (let n = 2; ; n += 1) {
+    const candidate = `${name}${n}`;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
+  }
 }
 
 /**
- * #1410 (ADR-0175): the team's Room, written on the first click with the first agent as its lead, and each agent in
- * it. `null` when the person cannot open the team's Room or put agents in it: it was written by someone else.
+ * #1410 (ADR-0175): the team's Room, written on the first click, and each agent in it; the first agent that enters it
+ * becomes its lead (`addRoomAgent`). `null` when the person cannot open the team's Room or put agents in it: it was
+ * written by someone else. `inRoom` holds the agents that are in it now.
  */
 async function joinTeamRoom(
   deps: TeamDeps,
   auth: AuthContext,
   template: TeamTemplate,
   agents: TeamAgent[],
-): Promise<{ roomId: string; created: boolean; agentsInRoom: number } | null> {
+): Promise<{ roomId: string; created: boolean; inRoom: Set<string> } | null> {
   if (template.roomName === null) throw new Error(`The template ${template.id} has agents but no Room name`);
-  const opened = await openTeamRoom(deps, auth, {
-    teamTemplate: template.id,
-    name: template.roomName,
-    leadAgentId: agents[0]?.id ?? null,
-  });
+  const opened = await openTeamRoom(deps, auth, { teamTemplate: template.id, name: template.roomName });
   if (!opened.ok) return null;
   const { roomId, created } = opened.value;
-  let agentsInRoom = 0;
+  const inRoom = new Set<string>();
   for (const agent of agents) {
     const added = await addRoomAgent(deps, auth, { roomId, eventId: uuidv7(deps.clock.now()), agentId: agent.id });
     if (added.ok) {
-      agentsInRoom += 1;
+      inRoom.add(agent.id);
       continue;
     }
     switch (added.error.code) {
       case "agent_already_in_room":
-        agentsInRoom += 1;
+        inRoom.add(agent.id);
         break;
       // The team's Room is someone else's: the agents stay in the catalog.
       case "room_not_found":
       case "not_room_admin":
       case "room_archived":
         return null;
-      // ADR-0082: an agent whose Collections a member does not read, or one the person does not see, stays out.
+      // ADR-0082: an agent whose Collections a member does not read stays out, and `inRoom` says so.
       case "members_without_access":
       case "agent_not_found":
       case "agent_archived":
@@ -181,7 +208,7 @@ async function joinTeamRoom(
         return assertNever(added.error);
     }
   }
-  return { roomId, created, agentsInRoom };
+  return { roomId, created, inRoom };
 }
 
 function assertNever(value: never): never {

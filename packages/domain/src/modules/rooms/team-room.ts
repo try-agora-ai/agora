@@ -12,14 +12,15 @@ type OpenTeamRoomError = { code: "not_in_workspace" };
 
 /**
  * #1410 (ADR-0175): the team's Room of a template, written once per workspace while active. The first call writes it,
- * marked with the template and its lead agent, and makes the caller its admin, in one transaction, as `createRoom`
- * does; any later call, or one at the same time, finds that Room by the template, whatever its name now, and leaves it
- * as it is: who is in it and who leads it are its admins' from then on. `created` says which.
+ * marked with the template and without a lead (the first agent that enters takes it, in `addRoomAgent`), and makes the
+ * caller its admin, in one transaction, as `createRoom` does; any later call, or one at the same time, finds that Room
+ * by the template, whatever its name now, and leaves it as it is: who is in it and who leads it are its admins' from
+ * then on. `created` says which.
  */
 export async function openTeamRoom(
   deps: Pick<Deps, "db" | "clock" | "logger">,
   auth: AuthContext,
-  input: { teamTemplate: string; name: string; leadAgentId: string | null },
+  input: { teamTemplate: string; name: string },
 ): Promise<Result<{ roomId: string; created: boolean }, OpenTeamRoomError>> {
   const existing = await findActiveTeamRoom(deps.db, auth, input.teamTemplate);
   if (existing) return ok({ roomId: existing.id, created: false });
@@ -47,7 +48,6 @@ export async function openTeamRoom(
         name: checked.value,
         createdAt: now,
         teamTemplate: input.teamTemplate,
-        leadAgentId: input.leadAgentId,
       });
       if (!inserted) {
         // Another click wrote it first; the unique index waited for its commit, so this statement reads it.

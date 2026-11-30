@@ -17,6 +17,7 @@ import {
   isAgentNameConflict,
   isAgentNameTaken,
   lockAgentRecord,
+  releaseTakenTemplateAgent,
   setArchived,
   setCurrentVersion,
 } from "./agents.repo.ts";
@@ -81,6 +82,8 @@ export async function restoreAgent(
         await deps.agentCollections.giveVersionCollections(tx, auth, { agentId, versionId, collectionIds, now });
         await setCurrentVersion(tx, auth, agentId, { versionId, name });
       }
+      // #1410 (ADR-0175): a template agent replaced while archived comes back without the template's identity.
+      await releaseTakenTemplateAgent(tx, auth, agentId);
       await setArchived(tx, auth, agentId, null);
       const record = await findWrittenAgentRecord(tx, auth, agentId);
       const activeAgents = await countActiveAgents(tx, auth);

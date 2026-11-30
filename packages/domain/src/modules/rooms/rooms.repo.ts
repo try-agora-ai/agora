@@ -2645,7 +2645,7 @@ export async function findDefaultRoomId(db: Db | Tx, auth: AuthContext): Promise
 export async function insertTeamRoom(
   tx: Tx,
   auth: AuthContext,
-  values: { id: string; name: string; createdAt: Date; teamTemplate: string; leadAgentId: string | null },
+  values: { id: string; name: string; createdAt: Date; teamTemplate: string },
 ): Promise<boolean> {
   await tx
     .update(room)
@@ -2702,4 +2702,22 @@ export async function handOverTeamLead(tx: Tx, auth: AuthContext, roomId: string
     .update(room)
     .set({ leadAgentId: sql`(${next})` })
     .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId), eq(room.leadAgentId, agentId)));
+}
+
+/**
+ * #1410 (ADR-0175): a team Room without a lead takes the agent that enters it as its lead: the first of the template when
+ * the Room is written, or the first to come back after all left. Runs in the entry's transaction, under the Room's lock.
+ */
+export async function claimTeamLead(tx: Tx, auth: AuthContext, roomId: string, agentId: string): Promise<void> {
+  await tx
+    .update(room)
+    .set({ leadAgentId: agentId })
+    .where(
+      and(
+        inWorkspace(room.workspaceId, auth),
+        eq(room.id, roomId),
+        isNotNull(room.teamTemplate),
+        isNull(room.leadAgentId),
+      ),
+    );
 }

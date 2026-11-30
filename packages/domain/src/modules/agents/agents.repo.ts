@@ -537,3 +537,43 @@ export async function findActiveTemplateAgent(
     );
   return row;
 }
+
+/** #1410 (ADR-0175): the names, in lower case, of the workspace's active agents that start with `prefix`. */
+export async function findActiveAgentNamesStartingWith(
+  db: Db | Tx,
+  auth: AuthContext,
+  prefix: string,
+): Promise<Set<string>> {
+  const escaped = prefix.replace(/[\\%_]/g, (character) => `\\${character}`);
+  const rows = await db
+    .select({ name: agent.name })
+    .from(agent)
+    .where(
+      and(
+        inWorkspace(agent.workspaceId, auth),
+        eq(agent.status, "active"),
+        eq(agent.origin, "workspace"),
+        sql`${agent.name} ilike ${`${escaped}%`}`,
+      ),
+    );
+  return new Set(rows.map((row) => row.name.toLowerCase()));
+}
+
+/**
+ * #1410 (ADR-0175): an archived template agent being restored lets go of its template identity when another active agent
+ * took it in the meantime (the template was applied again): it comes back as an ordinary agent, and the one active agent
+ * per identity stays the replacement.
+ */
+export async function releaseTakenTemplateAgent(tx: Tx, auth: AuthContext, agentId: string): Promise<void> {
+  await tx
+    .update(agent)
+    .set({ templateAgent: null })
+    .where(
+      and(
+        inWorkspace(agent.workspaceId, auth),
+        eq(agent.id, agentId),
+        sql`exists (select 1 from ${agent} as holder where holder.workspace_id = ${agent.workspaceId}
+          and holder.template_agent = ${agent.templateAgent} and holder.status = 'active' and holder.id <> ${agent.id})`,
+      ),
+    );
+}

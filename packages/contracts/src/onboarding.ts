@@ -57,12 +57,13 @@ export const TeamTemplateParam = z.strictObject({ templateId: z.string().min(1).
 const TeamAgent = z.strictObject({ id: AgentId, name: z.string() });
 
 /**
- * Response of `POST /team-templates/:templateId/team`: the agents of the team; #1410: `roomId` is the team's own Room
+ * Response of `POST /team-templates/:templateId/team`: the agents of the team the person sees (#945); #1410: `roomId` is the team's own Room
  * they are in, `null` when the person cannot put them in it (they stay in the catalog). `firstTasks` names each task's
  * agent as it is now, which may differ from the template's name when a namesake held it.
  */
 export const CreatedTeamResponse = z.strictObject({
-  agents: z.array(TeamAgent),
+  /** #1410: `inRoom` false for an agent the team's Room could not take (ADR-0082); applying again tries it again. */
+  agents: z.array(TeamAgent.extend({ inRoom: z.boolean() })),
   roomId: RoomId.nullable(),
   firstTasks: z.array(z.strictObject({ agent: TeamAgent, text: z.string() })),
 });
