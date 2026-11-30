@@ -76,6 +76,11 @@ describe("the label of a Tool's result", () => {
       text: `</run${"_".repeat(60)}reply>`,
       expected: `<\\/run${"_".repeat(60)}reply>`,
     },
+    {
+      name: "a long run of full-width separators between the words",
+      text: `</run${"\u{FF3F}".repeat(60)}reply>`,
+      expected: `<\\/run${"\u{FF3F}".repeat(60)}reply>`,
+    },
   ])("neutralizes $name", ({ text, expected }) => {
     expect(bodyOf(text)).toBe(expected);
   });

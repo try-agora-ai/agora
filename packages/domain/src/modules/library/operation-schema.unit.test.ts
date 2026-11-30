@@ -238,6 +238,20 @@ describe("the input schema of an operation", () => {
       },
       problem: "The input schema is nested deeper than 64 levels.",
     },
+    {
+      name: "a cycle through allOf",
+      schema: {
+        type: "object",
+        properties: { t: { $ref: "#/$defs/A" } },
+        $defs: { A: { allOf: [{ $ref: "#/$defs/A" }] } },
+      },
+      problem: 'The input schema refers in a cycle through "#/$defs/A".',
+    },
+    {
+      name: "a percent-encoded slash, which the validator decodes before splitting",
+      schema: { type: "object", properties: { t: { $ref: "#/$defs/a%2Fb" } }, $defs: { "a/b": { type: "string" } } },
+      problem: 'The input schema refers to "#/$defs/a%2Fb", which it does not define.',
+    },
   ])("refuses $name", ({ schema, problem }) => {
     expect(operationSchemaProblem(schema)).toBe(problem);
   });

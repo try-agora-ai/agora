@@ -34,7 +34,6 @@ const BRACKETS = new Set(["<", "\u{FF1C}", "\u{FE64}"]);
 const HIDDEN = /[\u{061C}\u{200E}\u{200F}\u{202A}-\u{202E}\u{2066}-\u{2069}\u{E0000}-\u{E007F}]/gu;
 
 /** What a reader does not see as a letter: format characters, combining marks and the Mongolian vowel separator. */
-const UNSEEN = /[\p{Cf}\p{Mn}\p{Me}\u{180E}]/u;
 const UNSEEN_ALL = /[\p{Cf}\p{Mn}\p{Me}\u{180E}]/gu;
 
 /** Slashes NFKC leaves as they are, which still read as one. */
@@ -103,9 +102,11 @@ function opensRunTag(text: string, start: number): boolean {
   let inName = false;
   while (end < text.length && seen < NAME_LENGTH) {
     // By code point: an unseen character beyond the first plane is one character, not two halves that count.
-    const char = String.fromCodePoint(text.codePointAt(end) ?? 0);
-    end += char.length;
-    if (UNSEEN.test(char)) continue;
+    const raw = String.fromCodePoint(text.codePointAt(end) ?? 0);
+    end += raw.length;
+    // Classified as the probe reads it, folded: a full-width `＿` is a separator there too.
+    const char = raw.normalize("NFKD").replace(UNSEEN_ALL, "").replace(SLASHES, "/");
+    if (char === "") continue;
     if (!inName && BEFORE_NAME.test(char)) continue;
     if (inName && BETWEEN_WORDS.test(char)) continue;
     inName = true;

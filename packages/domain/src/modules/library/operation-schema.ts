@@ -238,16 +238,43 @@ const isNames = (value: unknown) =>
 function refProblem(ref: unknown, root: Record<string, unknown>): string | null {
   const undefinedRef = `The input schema refers to "${String(ref)}", which it does not define.`;
   if (typeof ref !== "string") return undefinedRef;
-  const seen = new Set<string>([ref]);
-  let target = resolveRef(ref, root);
-  while (target !== undefined) {
-    if (!isObject(target) || typeof target.$ref !== "string") return null;
-    if (seen.has(target.$ref)) return `The input schema refers in a cycle through "${ref}".`;
-    seen.add(target.$ref);
-    target = resolveRef(target.$ref, root);
-  }
-  // A link of the chain that reaches nothing is said where it stands, as its own reference.
-  return seen.size === 1 ? undefinedRef : null;
+  const target = resolveRef(ref, root);
+  if (target === undefined) return undefinedRef;
+  return returnsToItself(target, root) ? `The input schema refers in a cycle through "${ref}".` : null;
+}
+
+/**
+ * The subschemas that validate the same value as `schema`: its reference and its applicators (`allOf`, `anyOf`,
+ * `oneOf`, `not`, `if`, `then`, `else`, `dependentSchemas`). A path through them never moves into the value, as
+ * `properties` or `items` do.
+ */
+function sameValue(schema: Record<string, unknown>, root: Record<string, unknown>): unknown[] {
+  return [
+    ...(typeof schema.$ref === "string" ? [resolveRef(schema.$ref, root)] : []),
+    ...["allOf", "anyOf", "oneOf"].flatMap((key) => (Array.isArray(schema[key]) ? schema[key] : [])),
+    ...["not", "if", "then", "else"].flatMap((key) => (key in schema ? [schema[key]] : [])),
+    ...(isObject(schema.dependentSchemas) ? Object.values(schema.dependentSchemas) : []),
+  ];
+}
+
+/**
+ * #1402: whether validating a value by `start` comes back to a schema on the way without moving into the value, so the
+ * validator would check the same value by the same schema again and again: a cycle of references, direct or through
+ * an applicator.
+ */
+function returnsToItself(start: unknown, root: Record<string, unknown>): boolean {
+  const onPath = new Set<object>();
+  const cleared = new Set<object>();
+  const visit = (node: unknown): boolean => {
+    if (!isObject(node) || cleared.has(node)) return false;
+    if (onPath.has(node)) return true;
+    onPath.add(node);
+    const found = sameValue(node, root).some(visit);
+    onPath.delete(node);
+    if (!found) cleared.add(node);
+    return found;
+  };
+  return visit(start);
 }
 
 /** Keywords whose value maps names to schemas, for a pointer. */
@@ -257,17 +284,19 @@ const MAP_KEYWORDS = ["properties", ...SCHEMA_MAP, "dependencies"];
 function resolveRef(ref: string, root: Record<string, unknown>): unknown {
   if (ref === "#") return root;
   if (!ref.startsWith("#/")) return undefined;
+  // RFC 6901, section 6, as the run's validator reads it: the fragment is decoded whole, then split, so an encoded `/`
+  // splits as one.
+  let pointer: string;
+  try {
+    pointer = decodeURIComponent(ref.slice(2));
+  } catch {
+    return undefined;
+  }
   const segments: string[] = [];
-  for (const raw of ref.slice(2).split("/")) {
-    let decoded: string;
-    try {
-      decoded = decodeURIComponent(raw);
-    } catch {
-      return undefined;
-    }
+  for (const raw of pointer.split("/")) {
     // RFC 6901: `~` is only `~0` or `~1`.
-    if (/~(?![01])/.test(decoded)) return undefined;
-    segments.push(decoded.replaceAll("~1", "/").replaceAll("~0", "~"));
+    if (/~(?![01])/.test(raw)) return undefined;
+    segments.push(raw.replaceAll("~1", "/").replaceAll("~0", "~"));
   }
   let at: unknown = root;
   for (let index = 0; index < segments.length; ) {
