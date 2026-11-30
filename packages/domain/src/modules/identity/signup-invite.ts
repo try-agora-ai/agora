@@ -131,11 +131,10 @@ async function signUpFactsOf(
   options: { lock?: boolean } = {},
 ) {
   const email = normalized(person.email);
-  const [invite, invitedTo, trialUsed] = await Promise.all([
-    signUp === "open" ? undefined : dangerouslyFindSignupInvite(db, email, options),
-    person.emailVerified ? dangerouslyListPendingInvitesFor(db, email, now) : [],
-    dangerouslyHasTrialClaim(db, trialIdentityOf(email)),
-  ]);
+  // One after the other: inside a transaction they share one connection, which takes one query at a time.
+  const invite = signUp === "open" ? undefined : await dangerouslyFindSignupInvite(db, email, options);
+  const invitedTo = person.emailVerified ? await dangerouslyListPendingInvitesFor(db, email, now) : [];
+  const trialUsed = await dangerouslyHasTrialClaim(db, trialIdentityOf(email));
   const refusal = canCreateWorkspace({
     signUp,
     invite,
