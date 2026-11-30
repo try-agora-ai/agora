@@ -52,7 +52,7 @@ async function recordOwnerOpening(
  * ADR-0169: whether the person talks to the agent now, decided by the Library, which keeps the agents' audiences and
  * sits above this module; handed in as `ReadableCollections` is.
  */
-export type ConversationTalk = (db: Db | Tx, auth: AuthContext, agentId: string) => Promise<boolean>;
+type ConversationTalk = (db: Db | Tx, auth: AuthContext, agentId: string) => Promise<boolean>;
 
 /** What a reading of a Room takes besides `Deps`: ADR-0169, the check of a conversation with an agent. */
 export type WithConversationTalk = { conversationTalk?: ConversationTalk | undefined };

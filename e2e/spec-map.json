@@ -78,7 +78,7 @@
         "^apps/web/src/components/agora/(conversation-home|agent-talk-audience)",
         "^apps/api/src/routes/conversations",
         "^packages/contracts/src/conversations",
-        "^packages/domain/src/modules/library/agent-talk"
+        "^packages/domain/src/modules/(library/agent-talk|runs/agent-conversation)"
       ],
       "specs": ["agent-conversation.spec.ts"]
     },

@@ -7,24 +7,26 @@ import { FakeModelProvider } from "../../testing/fakes/model-provider.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { linearTool, toolServerFor } from "../../testing/tools.ts";
 import { createAgent, findAgentRecord } from "../agents/index.ts";
-import { listRoomEvents } from "../rooms/index.ts";
-import { changeRunState } from "../runs/change-run-state.ts";
-import { postRunReply } from "../runs/post-run-reply.ts";
-import { postMessageAndRequestRuns } from "../runs/request-runs.ts";
-import { runMayAnswer } from "../runs/run-access.ts";
-import { findRun } from "../runs/runs.repo.ts";
-import { runTools } from "../runs/tool-gateway.ts";
 import {
+  addGroupMember,
+  createGroup,
+  createSkill,
   getTalkAudience,
   listOwnConversations,
   listTalkableAgents,
   mayTalkToAgent,
   openConversation,
+  removeGroupMember,
   setTalkAudience,
   startConversation,
-} from "./agent-talk.ts";
-import { createSkill } from "./create-skill.ts";
-import { addGroupMember, createGroup, removeGroupMember } from "./groups.ts";
+} from "../library/index.ts";
+import { listRoomEvents } from "../rooms/index.ts";
+import { changeRunState } from "./change-run-state.ts";
+import { postRunReply } from "./post-run-reply.ts";
+import { postMessageAndRequestRuns } from "./request-runs.ts";
+import { runMayAnswer } from "./run-access.ts";
+import { findRun } from "./runs.repo.ts";
+import { runTools } from "./tool-gateway.ts";
 
 // Founder's rule for agents in tests and seeds: GPT-6 Luna.
 const LUNA = { id: "gpt-6-luna", name: "GPT-6 Luna", provider: "openai" };
