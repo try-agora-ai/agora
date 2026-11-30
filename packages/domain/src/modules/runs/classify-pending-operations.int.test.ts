@@ -3,10 +3,11 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testing/fake-linear-mcp-server.ts";
 import { FakeToolOperationJudge } from "../../testing/fakes/tool-operation-judge.ts";
+import { FakeToolServer } from "../../testing/fakes/tool-server.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { linearTool, toolServerFor } from "../../testing/tools.ts";
 import { setWorkspacePlan, usageCostBySource } from "../billing/index.ts";
-import { classifyToolOperations, getTool } from "../library/index.ts";
+import { classifyToolOperations, createTool, getTool, replaceToolToken } from "../library/index.ts";
 import { classifyPendingOperations } from "./classify-pending-operations.ts";
 
 // ADR-0168: the operations of a Tool, classified when the list is read by the server's annotations and the verb of the
@@ -62,12 +63,20 @@ it("rules classify on listing, the judge classifies the rest once, and its answe
     list_issues: ["read", "annotation"],
   });
 
-  expect(await classifyPendingOperations({ ...deps, operationJudge: judge })).toEqual({ judged: 1, cached: 0 });
+  expect(await classifyPendingOperations({ ...deps, operationJudge: judge })).toEqual({
+    judged: 1,
+    cached: 0,
+    after: undefined,
+  });
   expect((await classes(deps, acme.owner, acme.toolId)).issue_comments).toEqual(["write", "judge"]);
   expect(judge.calls).toEqual([{ name: "issue_comments", description: "issue_comments (added)" }]);
 
   const globex = await linearWithAmbiguous(deps, linear, bob);
-  expect(await classifyPendingOperations({ ...deps, operationJudge: judge })).toEqual({ judged: 0, cached: 1 });
+  expect(await classifyPendingOperations({ ...deps, operationJudge: judge })).toEqual({
+    judged: 0,
+    cached: 1,
+    after: undefined,
+  });
   expect((await classes(deps, globex.owner, globex.toolId)).issue_comments).toEqual(["write", "judge"]);
   expect(judge.calls).toHaveLength(1);
 });
@@ -80,7 +89,11 @@ it("a failed judgement leaves the operation sensitive, and the judge never overw
   const deps = makeTestDeps({ toolServer: toolServerFor(linear), operationJudge: judge });
   const { owner, toolId } = await linearWithAmbiguous(deps, linear);
 
-  expect(await classifyPendingOperations({ ...deps, operationJudge: judge })).toEqual({ judged: 0, cached: 0 });
+  expect(await classifyPendingOperations({ ...deps, operationJudge: judge })).toEqual({
+    judged: 0,
+    cached: 0,
+    after: undefined,
+  });
   expect((await classes(deps, owner, toolId)).issue_comments).toEqual(["sensitive", "judge_pending"]);
 
   const corrected = await classifyToolOperations(deps, owner, {
@@ -88,7 +101,11 @@ it("a failed judgement leaves the operation sensitive, and the judge never overw
     operations: [{ name: "issue_comments", access: "write" }],
   });
   expect(corrected.ok).toBe(true);
-  expect(await classifyPendingOperations({ ...deps, operationJudge: judge })).toEqual({ judged: 0, cached: 0 });
+  expect(await classifyPendingOperations({ ...deps, operationJudge: judge })).toEqual({
+    judged: 0,
+    cached: 0,
+    after: undefined,
+  });
   expect((await classes(deps, owner, toolId)).issue_comments).toEqual(["write", "owner"]);
 });
 
@@ -115,7 +132,11 @@ it("each judgement is a usage event of its workspace, capped per pass, and none 
   await setWorkspacePlan(broke, globex.owner, { plan: "enterprise", actor: "operator:test" });
 
   // The cache is free: what Acme's judgements answered classifies Globex's same operations too.
-  expect(await classifyPendingOperations({ ...broke, operationJudge: judge })).toEqual({ judged: 5, cached: 5 });
+  expect(await classifyPendingOperations({ ...broke, operationJudge: judge })).toEqual({
+    judged: 5,
+    cached: 5,
+    after: undefined,
+  });
 
   expect(judge.calls).toHaveLength(5);
   expect(await usageCostBySource(deps, acme.owner, { since: new Date(0) })).toEqual([
@@ -127,4 +148,57 @@ it("each judgement is a usage event of its workspace, capped per pass, and none 
   );
   // Six operations no verb decides: five classified from the cache, one left for when Globex has credits.
   expect(pendingAtGlobex).toHaveLength(1);
+});
+
+// fails if: the credits checked once for a pass let the judge go on paying after the workspace ran out of them
+it("a workspace that runs out of credits during a pass is not judged again in it", async () => {
+  linear = await startFakeLinearMcpServer(TOKEN);
+  for (let n = 1; n <= 3; n++) linear.addOperation(`thing_${n}`, false);
+  const broke = makeTestDeps({
+    toolServer: toolServerFor(linear),
+    billing: { enforcement: "on", runReserveMillicredits: 5_000 },
+  });
+  const { owner } = await linearWithAmbiguous(broke, linear);
+  // The first judgement leaves the workspace without credits: it moves to a plan with none.
+  const judge = new FakeToolOperationJudge().willClassify("write", async () => {
+    await setWorkspacePlan(broke, owner, { plan: "enterprise", actor: "operator:test" });
+  });
+
+  expect(await classifyPendingOperations({ ...broke, operationJudge: judge })).toEqual({
+    judged: 1,
+    cached: 0,
+    after: undefined,
+  });
+  expect(judge.calls).toHaveLength(1);
+});
+
+// fails if: the judge's answer for one revision of an operation is written on the revision that replaced it meanwhile
+it("a judgement of a revision replaced while the judge thought is not written, and the new one stays pending", async () => {
+  const server = new FakeToolServer();
+  const url = "https://mcp.tracker.test/mcp";
+  const thing = { name: "issue_things", description: "Things", inputSchema: { type: "object" }, readOnlyHint: false };
+  server.serve(url, "tracker-token", [thing]);
+  const deps = makeTestDeps({ toolServer: server });
+  const { auth: owner } = await ownerOfNewWorkspace(deps, ada);
+  const created = await createTool(deps, owner, {
+    name: "Tracker",
+    serverUrl: url,
+    token: "tracker-token",
+    accountName: "bot@acme.test",
+    audienceCollectionId: null,
+  });
+  if (!created.ok) throw new Error(created.error.code);
+  const toolId = created.value.id;
+  const judge = new FakeToolOperationJudge().willClassify("write", async () => {
+    server.serve(url, "tracker-token", [{ ...thing, description: "Things, and deletes them" }]);
+    const replaced = await replaceToolToken(deps, owner, { toolId, token: "tracker-token" });
+    if (!replaced.ok) throw new Error(replaced.error.code);
+  });
+
+  expect(await classifyPendingOperations({ ...deps, operationJudge: judge })).toEqual({
+    judged: 0,
+    cached: 0,
+    after: undefined,
+  });
+  expect((await classes(deps, owner, toolId)).issue_things).toEqual(["sensitive", "judge_pending"]);
 });

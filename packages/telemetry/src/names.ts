@@ -265,8 +265,9 @@ export const METRIC_ACTION_COUNT = "agora.action.count";
 export const ATTR_AGORA_ACTION_STATUS = "agora.action.status";
 
 /**
- * ADR-0168: the writes of the runs' Tools by what let each one run (`person`, asked in the Room; `rule`, a standing
- * "Always allow"; `level`, the agent's "Read and write"), and the operations of the Tools classified, by where the class
+ * ADR-0168: the approved writes of the runs' Tools that ended, by what let each one run (`person`, asked in the Room;
+ * `rule`, a standing "Always allow"; `level`, the agent's "Read and write") and how it ended (`agora.action.status`),
+ * and the operations of the Tools classified, by where the class
  * came from (`annotation`, `verb`, `judge`). Never the workspace, the Tool, the operation nor an argument.
  */
 export const METRIC_TOOL_WRITE_COUNT = "agora.tool.write.count";

@@ -187,7 +187,8 @@ function WriteApprovalCard({
   const duration = ttlMinutes >= 60 && ttlMinutes % 60 === 0 ? `${ttlMinutes / 60} h` : `${ttlMinutes} min`;
   const decider = names.get(decidedBy ?? "") ?? "Unknown person";
   const by = byLevel
-    ? `Ran without approval · Read and write, set by ${decider}`
+    ? // ADR-0168: the Owner who set the level may not be in the Room, whose names the card knows.
+      `Ran without approval · Read and write, set by ${names.get(decidedBy ?? "") ?? "an Owner"}`
     : byRule
       ? `Auto-approved by rule from ${decider}`
       : `Approved by ${decider} at ${time(decidedAt ?? request.createdAt)}${alwaysAllowed ? ` · ${SCOPE_TEXT[alwaysAllowed]}` : ""}`;

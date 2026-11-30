@@ -63,6 +63,8 @@ export type ApprovalRecord = {
   ruleId: string | null;
   /** #1407: the revision of the operation the request was written under; an "Always allow" holds for it alone. */
   operationRevisionId: string | null;
+  /** ADR-0168: the agent's "Read and write" level approved it; `decidedBy` is the Owner who set the level. */
+  byLevel: boolean;
 };
 
 type ApprovalKind = "write" | "account";
@@ -84,6 +86,7 @@ const columns = {
   declineReason: approval.declineReason,
   ruleId: approval.ruleId,
   operationRevisionId: approval.operationRevisionId,
+  byLevel: approval.byLevel,
 };
 
 const isStatus = (value: string): value is ApprovalStatus => Object.hasOwn(TRANSITIONS, value);
@@ -102,7 +105,7 @@ function toRecord(row: Omit<ApprovalRecord, "status"> & { status: string }): App
 export async function insertApproval(
   tx: Tx,
   auth: AuthContext,
-  values: Omit<ApprovalRecord, "status" | "decidedBy" | "decidedAt" | "declineReason" | "ruleId">,
+  values: Omit<ApprovalRecord, "status" | "decidedBy" | "decidedAt" | "declineReason" | "ruleId" | "byLevel">,
   byRule?: { ruleId: string; createdBy: string },
   /** ADR-0168: the agent's "Read and write" level approved it, in the name of the Owner who set it; no rule. */
   byLevel?: { grantedBy: string },

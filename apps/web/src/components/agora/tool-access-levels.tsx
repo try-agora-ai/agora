@@ -18,6 +18,11 @@ type Props = {
   by: { toolId: string } | { agentId: string };
   failureText: (failure: Exclude<ApiFailure, "unauthenticated">) => string;
   onSignedOut: () => void;
+  /**
+   * The screen after connecting a Tool: a change is only a draft, which the screen's own confirmation saves, so the
+   * dialog never closes on a level that was not kept. Without it, each change goes to the API at once.
+   */
+  onDraft?: (change: { agentId: string; toolId: string; level: ToolAccessLevel }) => void;
 };
 
 const CHOICES: Array<{ level: ToolAccessLevel; label: string }> = [
@@ -37,7 +42,7 @@ const EFFECT: Record<ToolAccessLevel, string> = {
  * operation's (Controls / Tab): one of three, so radios to assistive technology. A change goes to the API at once; a
  * refusal goes back to the level kept and says so. For an Owner, who alone manages the Tools.
  */
-export function ToolAccessLevels({ client, by, failureText, onSignedOut }: Props) {
+export function ToolAccessLevels({ client, by, failureText, onSignedOut, onDraft }: Props) {
   const [items, setItems] = useState<Item[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [changeError, setChangeError] = useState<string | null>(null);
@@ -69,8 +74,9 @@ export function ToolAccessLevels({ client, by, failureText, onSignedOut }: Props
     const kept = item.level;
     const same = (each: Item) => each.agent.id === item.agent.id && each.tool.id === item.tool.id;
     setChangeError(null);
-    setChanging(true);
     setItems((current) => current?.map((each) => (same(each) ? { ...each, level } : each)) ?? null);
+    if (onDraft) return onDraft({ agentId: item.agent.id, toolId: item.tool.id, level });
+    setChanging(true);
     const result = await setAgentToolAccess(client, item.tool.id, item.agent.id, level);
     setChanging(false);
     if (result.ok) return;

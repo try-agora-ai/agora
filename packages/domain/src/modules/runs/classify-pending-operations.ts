@@ -26,18 +26,25 @@ const cacheKey = (operation: { name: string; description: string | null }) =>
 
 type SweepDeps = Pick<Deps, "db" | "redis" | "logger" | "clock" | "billing"> & { operationJudge: ToolOperationJudge };
 
+/** How long a worker holds an operation it judges, so another replica of the worker does not judge it too. */
+const CLAIM_SECONDS = 60;
+
 /**
- * ADR-0168, on the Run Worker: the operations of the Tools whose name has no verb the rules know, judged by the cheap
- * model (or read from its cache) as a write or a sensitive one, and written back unless an Owner corrected one
- * meanwhile. ADR-0154: each call is a usage event `tool_judge` of the operation's workspace, debited; a workspace without
- * credits is not judged, and at most `PER_WORKSPACE` of its operations are per pass. A failure, or no credits, leaves
- * the operation pending, sensitive, for a later pass. How many it classified, by source.
+ * ADR-0168, on the Run Worker: a page of the operations of the Tools whose name has no verb the rules know, after
+ * `after`, judged by the cheap model (or read from its cache) as a write or a sensitive one, and written back while
+ * still pending in the revision the judge read. ADR-0154: each call is a usage event `tool_judge` of the operation's
+ * workspace, debited; the workspace's credits are checked before each call, and at most `PER_WORKSPACE` of its
+ * operations are judged per pass. One replica of the worker claims an operation before judging it. A failure, or no
+ * credits, leaves the operation pending, sensitive, for a later pass. How many it classified, by source, and where the
+ * next pass starts (`undefined`: from the first page again).
  */
-export async function classifyPendingOperations(deps: SweepDeps): Promise<{ judged: number; cached: number }> {
-  const pending = await dangerouslyListPendingOperationsAcrossWorkspaces(deps.db, BATCH);
+export async function classifyPendingOperations(
+  deps: SweepDeps,
+  after?: string,
+): Promise<{ judged: number; cached: number; after: string | undefined }> {
+  const pending = await dangerouslyListPendingOperationsAcrossWorkspaces(deps.db, { limit: BATCH, after });
   const counted = { judged: 0, cached: 0 };
   const calls = new Map<string, number>();
-  const credits = new Map<string, boolean>();
   for (const operation of pending) {
     // A system pass: the operation's workspace, without impersonating a person (ADR-0116).
     const scope = { workspaceId: operation.workspaceId };
@@ -48,8 +55,9 @@ export async function classifyPendingOperations(deps: SweepDeps): Promise<{ judg
     if (access === undefined) {
       const made = calls.get(scope.workspaceId) ?? 0;
       if (made >= PER_WORKSPACE) continue;
-      if (!credits.has(scope.workspaceId)) credits.set(scope.workspaceId, await hasModelCredits(deps, scope));
-      if (!credits.get(scope.workspaceId)) continue;
+      const claim = `tool-operation-judging:${operation.id}:${operation.revisionId}`;
+      if ((await deps.redis.countInWindow(claim, CLAIM_SECONDS)).count !== 1) continue;
+      if (!(await hasModelCredits(deps, scope))) continue;
       calls.set(scope.workspaceId, made + 1);
       let judged: ToolOperationJudgement;
       try {
@@ -67,8 +75,8 @@ export async function classifyPendingOperations(deps: SweepDeps): Promise<{ judg
         await recordModelUsage(deps, scope, {
           source: "tool_judge",
           subject: toPublicId("tool", operation.toolId),
-          // The operation's row is judged once while pending: its id is the call's execution.
-          attempt: operation.id,
+          // The revision of the operation, judged once under the claim: a later revision is a call of its own.
+          attempt: `${operation.id}:${operation.revisionId}`,
           call: 1,
           model: deps.operationJudge.model,
           usage: judged.usage,
@@ -76,10 +84,13 @@ export async function classifyPendingOperations(deps: SweepDeps): Promise<{ judg
       }
       await deps.redis.putExpiring(key, access, CACHE_TTL_SECONDS);
     }
-    if (await setJudgedOperationAccess(deps.db, scope, { id: operation.id, access })) {
-      if (cached) counted.cached++;
-      else counted.judged++;
-    }
+    const written = await setJudgedOperationAccess(deps.db, scope, {
+      id: operation.id,
+      revisionId: operation.revisionId,
+      access,
+    });
+    if (written && cached) counted.cached++;
+    else if (written) counted.judged++;
   }
-  return counted;
+  return { ...counted, after: pending.length === BATCH ? pending.at(-1)?.id : undefined };
 }

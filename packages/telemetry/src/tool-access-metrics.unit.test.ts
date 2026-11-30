@@ -15,12 +15,12 @@ class TestReader extends MetricReader {
 const reader = new TestReader();
 metrics.setGlobalMeterProvider(new MeterProvider({ readers: [reader] }));
 
-// fails if: a write is not counted by what let it run, an operation classified not by its source, an empty batch
+// fails if: an ended write is not counted by what let it run and how it ended, an operation classified not by its source, an empty batch
 // counts, or either carries anything else: the workspace, the Tool, the operation (ADR-0168)
 it("writes count by what let them run and classified operations by source, with nothing else", async () => {
-  recordToolWrite("level");
-  recordToolWrite("level");
-  recordToolWrite("person");
+  recordToolWrite("level", "executed");
+  recordToolWrite("level", "executed");
+  recordToolWrite("person", "not_allowed");
   recordOperationsClassified("judge", 3);
   recordOperationsClassified("verb", 0);
 
@@ -35,8 +35,16 @@ it("writes count by what let them run and classified operations by source, with 
       })),
     );
   expect(points).toEqual([
-    { name: "agora.tool.write.count", attributes: { "agora.tool.write.approved_by": "level" }, value: 2 },
-    { name: "agora.tool.write.count", attributes: { "agora.tool.write.approved_by": "person" }, value: 1 },
+    {
+      name: "agora.tool.write.count",
+      attributes: { "agora.tool.write.approved_by": "level", "agora.action.status": "executed" },
+      value: 2,
+    },
+    {
+      name: "agora.tool.write.count",
+      attributes: { "agora.tool.write.approved_by": "person", "agora.action.status": "not_allowed" },
+      value: 1,
+    },
     { name: "agora.tool.operation.classified", attributes: { "agora.tool.operation.source": "judge" }, value: 3 },
   ]);
 });

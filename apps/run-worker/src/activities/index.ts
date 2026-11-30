@@ -7,6 +7,7 @@ import {
   type AgoraHelpPages,
   type AuthContext,
   afterWork,
+  approvalPathOf,
   beginGeneration,
   checkRunReply,
   type Decision,
@@ -898,8 +899,6 @@ export function createApprovalActivities(deps: ActivityDeps, settings: RunSettin
       }
       if (requested.value.kind === "requested") {
         recordAttentionSent("approval", requested.value.noticed);
-        // ADR-0168: each write by the path that let it run: a person asked, a rule, or the agent's level.
-        recordToolWrite(requested.value.approvedBy ?? "person");
         return { approvalId: requested.value.approvalId };
       }
       await reportEnd(request);
@@ -945,6 +944,8 @@ export function createApprovalActivities(deps: ActivityDeps, settings: RunSettin
       }
       if (!executed.ok) throw ApplicationFailure.nonRetryable("The run's action could not run", executed.error.code);
       recordActionEnd(executed.value.status);
+      // ADR-0168: each execution by what let it run (a person, a rule, the agent's level) and how it ended.
+      recordToolWrite(await approvalPathOf(deps, authOf(request), input.approvalId), executed.value.status);
       return executed.value;
     },
 
@@ -965,7 +966,10 @@ export function createApprovalActivities(deps: ActivityDeps, settings: RunSettin
       if (!interrupted.ok) {
         throw ApplicationFailure.nonRetryable("The run's action could not end", interrupted.error.code);
       }
-      if (interrupted.value.status === "interrupted") recordActionEnd("interrupted");
+      if (interrupted.value.status === "interrupted") {
+        recordActionEnd("interrupted");
+        recordToolWrite(await approvalPathOf(deps, authOf(request), approvalId), "interrupted");
+      }
       return interrupted.value;
     },
   };

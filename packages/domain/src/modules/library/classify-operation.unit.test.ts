@@ -10,6 +10,9 @@ describe("classifying an operation by its server's annotations and its name (ADR
     // A false hint never turns a write into a read that runs.
     { name: "create_issue", readOnlyHint: true, expected: { access: "write", source: "verb" } },
     { name: "issues", readOnlyHint: true, expected: null },
+    // A write verb anywhere in the name wins over a read verb before it, whatever the hint.
+    { name: "get_or_create_issue", readOnlyHint: true, expected: { access: "write", source: "verb" } },
+    { name: "list_and_update_issues", readOnlyHint: true, expected: { access: "write", source: "verb" } },
     { name: "delete_issue", readOnlyHint: true, expected: { access: "sensitive", source: "verb" } },
     // A read verb the server does not confirm is a write.
     { name: "get_issue", readOnlyHint: false, expected: { access: "write", source: "verb" } },

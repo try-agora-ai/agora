@@ -23,7 +23,7 @@ export { listOutputChecks } from "./list-output-checks.ts";
 export { listReplyRuns } from "./list-reply-runs.ts";
 export { listRoomsWithApprovals } from "./list-rooms-with-approvals.ts";
 export { listRunsNeedingAttention, type RunNeedingAttention } from "./list-runs-needing-attention.ts";
-export { listUnapprovedWrites } from "./list-unapproved-writes.ts";
+export { approvalPathOf, listUnapprovedWrites } from "./list-unapproved-writes.ts";
 export { listWorkspaceRuns } from "./list-workspace-runs.ts";
 export { readPersonalRunReply, storePersonalRunReply } from "./personal-run-replies.ts";
 export { postRunReply, proposeCreation } from "./post-run-reply.ts";

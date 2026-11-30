@@ -438,6 +438,39 @@ it("adding Linear: each operation arrives as the API classified it, with the ser
   expect(document.body.innerHTML).not.toContain(TOKEN);
 });
 
+// fails if: Add tool closes the dialog before the levels chosen on it are saved, or a refused one is lost (ADR-0168)
+it("Add tool saves the agent levels chosen on the set up, and a refusal keeps the dialog open with why", async () => {
+  const atlas = "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3e9";
+  const access = {
+    status: 200,
+    body: {
+      items: [{ agent: { id: atlas, name: "Atlas" }, tool: { id: LINEAR.id, name: "Linear" }, level: "read_write" }],
+    },
+  };
+  const refused = { status: 404, body: { type: "about:blank", title: "Not found", status: 404, code: "not_found" } };
+  const { api } = await openAdd({
+    "/api/library/tools": [NO_TOOLS, { status: 200, body: { tools: [LINEAR] } }],
+    "POST /api/library/tools": { status: 201, body: CONNECTED },
+    [`/api/library/tools/${LINEAR.id}/access`]: access,
+    [`PUT /api/library/tools/${LINEAR.id}/access/${atlas}`]: [refused, { status: 204, body: null }],
+  });
+  type("Token", TOKEN);
+  type("Account", "agora-bot@acme.com");
+  fireEvent.click(within(addDialog()).getByRole("button", { name: "Set up connection" }));
+  const setUp = await screen.findByRole("dialog", { name: "Set up Linear" });
+  const atlasAccess = await within(setUp).findByRole("radiogroup", { name: "Access of Atlas" });
+  fireEvent.click(within(atlasAccess).getByRole("radio", { name: "Ask for approval" }));
+
+  fireEvent.click(within(setUp).getByRole("button", { name: "Add tool" }));
+  expect(await within(setUp).findByText("Not found")).toBeVisible();
+  expect(screen.getByRole("dialog", { name: "Set up Linear" })).toBe(setUp);
+  fireEvent.click(within(setUp).getByRole("button", { name: "Add tool" }));
+
+  expect(await screen.findByRole("listitem", { name: "Linear" })).toBeVisible();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(api.bodies.slice(1)).toEqual([{ level: "ask" }, { level: "ask" }]);
+});
+
 // fails if: while the token is checked, the dialog does not say so, or says it is opening a sign-in (#708)
 it("while Set up connection checks the token, the dialog says Connecting and what it checks", async () => {
   await openAdd({

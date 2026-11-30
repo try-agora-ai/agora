@@ -405,7 +405,17 @@ export async function applyToolOperationsDiff(
     await tx.update(toolOperation).set({ status: "removed", removedAt: now }).where(ofOperation(operation.name));
     changes.push({ name: operation.name, change: "removed", before: stateOf(operation, operation.access) });
   }
-  for (const { before, offered, access } of diff.changed) {
+  // ADR-0168: a class the judge gave, or was to give, was for the description and schema before: the new revision
+  // waits for its own judgement, sensitive until then. An Owner's class and a rule's follow the change as #1407 says.
+  const judged = await judgedOperationNames(
+    tx,
+    auth,
+    toolId,
+    diff.changed.map(({ offered }) => offered.name),
+  );
+  for (const { before, offered, access: changedAccess } of diff.changed) {
+    const rejudged = judged.has(offered.name);
+    const access: ToolAccess = rejudged ? "sensitive" : changedAccess;
     await tx
       .update(toolOperation)
       .set({
@@ -414,6 +424,7 @@ export async function applyToolOperationsDiff(
         readOnlyHint: offered.readOnlyHint,
         fingerprint: operationFingerprint(offered),
         access,
+        ...(rejudged && { classifiedBy: "judge_pending" }),
         // A new revision: an "Always allow" of the one before no longer holds (ADR-0119).
         revisionId: uuidv7(now),
       })
@@ -465,6 +476,24 @@ export async function applyToolOperationsDiff(
       createdAt: now,
     })),
   );
+}
+
+/** ADR-0168: which of the active operations `names` of the Tool the judge classified, or is to classify. */
+async function judgedOperationNames(tx: Tx, auth: WorkspaceScope, toolId: string, names: string[]) {
+  if (names.length === 0) return new Set<string>();
+  const rows = await tx
+    .select({ name: toolOperation.name })
+    .from(toolOperation)
+    .where(
+      and(
+        inWorkspace(toolOperation.workspaceId, auth),
+        eq(toolOperation.toolId, toolId),
+        eq(toolOperation.status, "active"),
+        inArray(toolOperation.name, names),
+        inArray(toolOperation.classifiedBy, ["judge", "judge_pending"]),
+      ),
+    );
+  return new Set(rows.map((row) => row.name));
 }
 
 const stateOf = (
@@ -919,13 +948,24 @@ export async function hasUsableTool(db: Db | Tx, scope: WorkspaceScope): Promise
 }
 
 /**
- * ADR-0168: the operations no rule classified and the judge has not answered yet, the oldest first, across workspaces:
- * the judge's sweep runs for the whole service. Only what the judge reads, and the ids to write its answer back.
+ * ADR-0168: the operations no rule classified and the judge has not answered yet, by id, a page of `limit` after
+ * `after`, across workspaces: the judge's sweep runs for the whole service and walks the pages, so the operations it
+ * skips (no credits, a failed judgement) never hold back the ones after them. Only what the judge reads, with the
+ * revision it reads, and the ids to write its answer back.
  */
 export async function dangerouslyListPendingOperationsAcrossWorkspaces(
   db: Db,
-  limit: number,
-): Promise<Array<{ id: string; workspaceId: string; toolId: string; name: string; description: string | null }>> {
+  input: { limit: number; after?: string | undefined },
+): Promise<
+  Array<{
+    id: string;
+    workspaceId: string;
+    toolId: string;
+    name: string;
+    description: string | null;
+    revisionId: string;
+  }>
+> {
   return db
     .select({
       id: toolOperation.id,
@@ -933,21 +973,29 @@ export async function dangerouslyListPendingOperationsAcrossWorkspaces(
       toolId: toolOperation.toolId,
       name: toolOperation.name,
       description: toolOperation.description,
+      revisionId: revisionOf,
     })
     .from(toolOperation)
-    .where(and(eq(toolOperation.classifiedBy, "judge_pending"), eq(toolOperation.status, "active")))
-    .orderBy(asc(toolOperation.createdAt))
-    .limit(limit);
+    .where(
+      and(
+        eq(toolOperation.classifiedBy, "judge_pending"),
+        eq(toolOperation.status, "active"),
+        input.after === undefined ? undefined : gt(toolOperation.id, input.after),
+      ),
+    )
+    .orderBy(asc(toolOperation.id))
+    .limit(input.limit);
 }
 
 /**
- * ADR-0168: the judge's class of the operation `id`, while it is still pending: an Owner who corrected it meanwhile
- * keeps their class. Whether it was written.
+ * ADR-0168: the judge's class of the operation `id`, while it is still pending and in the revision the judge read: an
+ * Owner who corrected it meanwhile keeps their class, and a revision that came meanwhile stays pending for its own
+ * judgement. Whether it was written.
  */
 export async function setJudgedOperationAccess(
   db: Db,
   auth: WorkspaceScope,
-  input: { id: string; access: OperationRisk },
+  input: { id: string; revisionId: string; access: OperationRisk },
 ): Promise<boolean> {
   const updated = await db
     .update(toolOperation)
@@ -957,6 +1005,7 @@ export async function setJudgedOperationAccess(
         inWorkspace(toolOperation.workspaceId, auth),
         eq(toolOperation.id, input.id),
         eq(toolOperation.classifiedBy, "judge_pending"),
+        eq(revisionOf, input.revisionId),
       ),
     )
     .returning({ id: toolOperation.id });

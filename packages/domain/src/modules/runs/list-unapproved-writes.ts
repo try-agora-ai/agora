@@ -4,7 +4,7 @@ import { err, ok, type Result } from "../../platform/result.ts";
 import { findActiveRole } from "../identity/index.ts";
 import { findActiveToolNames } from "../library/index.ts";
 import { canManageTools } from "../policy/index.ts";
-import { listApprovalsByLevel } from "./approvals.repo.ts";
+import { findApproval, listApprovalsByLevel } from "./approvals.repo.ts";
 
 /** The most recent writes the Tool's page shows. */
 const LIMIT = 50;
@@ -36,4 +36,18 @@ export async function listUnapprovedWrites(
   if (!(await findActiveToolNames(deps.db, auth, [toolId])).has(toolId)) return err({ code: "tool_not_found" });
   const rows = await listApprovalsByLevel(deps.db, auth, toolId, LIMIT);
   return ok(rows.map(({ id, ...row }) => ({ approvalId: id, ...row })));
+}
+
+/**
+ * ADR-0168: what let the approval's write run, for the count of executions by path and outcome: a person, a standing
+ * rule, or the agent's level. Ids only.
+ */
+export async function approvalPathOf(
+  deps: Pick<Deps, "db">,
+  auth: AuthContext,
+  approvalId: string,
+): Promise<"person" | "rule" | "level"> {
+  const found = await findApproval(deps.db, auth, approvalId);
+  if (found?.byLevel) return "level";
+  return found?.ruleId ? "rule" : "person";
 }

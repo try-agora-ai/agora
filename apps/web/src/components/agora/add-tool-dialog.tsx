@@ -1,4 +1,4 @@
-import type { CollectionListResponse, ToolCatalogResponse } from "@agora/contracts";
+import type { CollectionListResponse, ToolAccessLevel, ToolCatalogResponse } from "@agora/contracts";
 import { Plus, User, Users } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import {
   fetchCollections,
   fetchToolCatalog,
   retireTool,
+  setAgentToolAccess,
   startToolOAuth,
 } from "@/lib/api.ts";
 import {
@@ -514,6 +515,8 @@ function SetUpStep({
   // What the API kept, not what the dialog started with: a retry after a failure sends the audience only if it differs.
   const [savedAudience, setSavedAudience] = useState(WORKSPACE);
   // ADR-0168: the classes Agora suggested, as the Owner corrects them; only the changed ones are sent.
+  // ADR-0168: the agents' levels the Owner chose here, saved by Add tool, which waits for them.
+  const [levels, setLevels] = useState<Map<string, ToolAccessLevel>>(new Map());
   const [classes, setClasses] = useState<Map<string, Access>>(
     () => new Map(tool.operations.map((operation) => [operation.name, operation.access])),
   );
@@ -560,6 +563,14 @@ function SetUpStep({
       return access === operation.access ? [] : [{ name: operation.name, access }];
     });
     if (marked.length > 0 && !settle(await classifyToolOperations(client, tool.id, marked))) {
+      setSubmitting(false);
+      return;
+    }
+    for (const [agentId, level] of levels) {
+      const saved = await setAgentToolAccess(client, tool.id, agentId, level);
+      if (saved.ok) continue;
+      if (saved.failure === "unauthenticated") return onSignedOut();
+      setSubmitError(saved.failure === "refused" ? saved.message : failureText(saved.failure));
       setSubmitting(false);
       return;
     }
@@ -646,6 +657,7 @@ function SetUpStep({
           by={{ toolId: tool.id }}
           failureText={failureText}
           onSignedOut={onSignedOut}
+          onDraft={(change) => setLevels((current) => new Map(current).set(change.agentId, change.level))}
         />
       </div>
     </FormDialog>

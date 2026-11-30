@@ -220,10 +220,13 @@ const stopCheckpoints = every(logger, { everyMs: 60_000, failure: "room checkpoi
 
 // ADR-0168: the operations of the Tools no rule classified, judged by the cheap model; sensitive until then.
 const operationJudge = deps.operationJudge;
+// Where the next pass of the judge starts: the pages of pending operations are walked, so the skipped ones hold no one.
+let judgeAfter: string | undefined;
 const stopOperationJudge =
   operationJudge &&
   every(logger, { everyMs: 30_000, failure: "tool operation judge sweep failed" }, async () => {
-    const classified = await classifyPendingOperations({ ...deps, operationJudge });
+    const classified = await classifyPendingOperations({ ...deps, operationJudge }, judgeAfter);
+    judgeAfter = classified.after;
     recordOperationsClassified("judge", classified.judged + classified.cached);
   });
 

@@ -208,3 +208,32 @@ it("Always allow never approves a sensitive operation, made before or after it b
     }),
   ).toEqual({ ok: false, error: { code: "cannot_make_approval_rule" } });
 });
+
+// fails if: a write the level approved still runs after its ground is gone before the execution: the operation marked
+// sensitive, or the agent narrowed to Ask for approval (ADR-0168)
+it.each([
+  ["the operation marked sensitive", "sensitive"],
+  ["the agent narrowed to Ask for approval", "ask"],
+] as const)("a write the level approved does not run once %s before it runs", async (_, change) => {
+  const room = await atlasWithNewLinear();
+  const asked = await askApproval(room.deps, room.owner, { ...room, triggerSeq: room.requestSeq, args: ISSUE });
+  expect((await findApproval(room.deps.db, room.owner, asked.approvalId))?.status).toBe("approved");
+  if (change === "sensitive") {
+    await classifyToolOperations(room.deps, room.owner, {
+      toolId: room.toolId,
+      operations: [{ name: "create_issue", access: "sensitive" }],
+    });
+  } else {
+    await setAgentToolAccess(room.deps, room.owner, { ...room, level: "ask" });
+  }
+
+  const done = await executeAction(room.deps, room.owner, {
+    runId: asked.runId,
+    approvalId: asked.approvalId,
+    permissionsVersion: (await findPermissionsVersion(room.deps.db, room.owner, room.roomId)) ?? -1,
+  });
+
+  expect(done.ok).toBe(true);
+  expect((await findApproval(room.deps.db, room.owner, asked.approvalId))?.status).toBe("not_allowed");
+  expect(room.linear.calls).toEqual([]);
+});

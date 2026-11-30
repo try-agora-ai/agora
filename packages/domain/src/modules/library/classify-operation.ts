@@ -96,9 +96,9 @@ function wordsOf(name: string): string[] {
 
 /**
  * ADR-0168: the operation's class by rules, which only suggest and never widen alone: a sensitive verb anywhere in its
- * name makes it sensitive; "Read" needs the server's word that it only reads and a read verb, agreeing, so a false
- * hint never turns a write into a read that runs; a read verb the server does not confirm, or a write verb, is a
- * write. `null` when no verb decides, whatever the hints say: the judge does, and until it answers the operation is
+ * name makes it sensitive; a write verb anywhere makes it a write; "Read" needs the server's word that it only reads
+ * and only read verbs in the name, agreeing, so a false hint never turns a write into a read that runs; a read verb
+ * the server does not confirm is a write. `null` when no verb decides, whatever the hints say: the judge does, and until it answers the operation is
  * sensitive.
  */
 export function classifyOperation(operation: {
@@ -107,8 +107,8 @@ export function classifyOperation(operation: {
 }): { access: OperationRisk; source: ClassificationSource } | null {
   const words = wordsOf(operation.name);
   if (words.some((word) => SENSITIVE.has(word))) return { access: "sensitive", source: "verb" };
-  const verb = words.find((word) => READ.has(word) || WRITE.has(word));
-  if (verb === undefined) return null;
-  if (READ.has(verb) && operation.readOnlyHint) return { access: "read", source: "annotation" };
-  return { access: "write", source: "verb" };
+  // A write verb anywhere wins over a read verb (`get_or_create_issue`): "Read" needs every verb of the name to read.
+  if (words.some((word) => WRITE.has(word))) return { access: "write", source: "verb" };
+  if (!words.some((word) => READ.has(word))) return null;
+  return operation.readOnlyHint ? { access: "read", source: "annotation" } : { access: "write", source: "verb" };
 }

@@ -21,15 +21,16 @@ const USAGE = {
 export class FakeToolOperationJudge implements ToolOperationJudge {
   readonly model = "fake-tool-operation-judge";
   readonly calls: Array<{ name: string; description: string | null }> = [];
-  private readonly steps: Array<ToolOperationClass | "fail"> = [];
+  private readonly steps: Array<{ access: ToolOperationClass | "fail"; meanwhile?: () => Promise<void> }> = [];
 
-  willClassify(access: ToolOperationClass): this {
-    this.steps.push(access);
+  /** The next call answers `access`, after `meanwhile` ran: what changes while the judge thinks. */
+  willClassify(access: ToolOperationClass, meanwhile?: () => Promise<void>): this {
+    this.steps.push({ access, ...(meanwhile && { meanwhile }) });
     return this;
   }
 
   willFail(): this {
-    this.steps.push("fail");
+    this.steps.push({ access: "fail" });
     return this;
   }
 
@@ -37,7 +38,8 @@ export class FakeToolOperationJudge implements ToolOperationJudge {
     this.calls.push({ ...input });
     const step = this.steps.shift();
     if (step === undefined) throw new Error("FakeToolOperationJudge: unscripted call");
-    if (step === "fail") throw new Error("The operation judge's call failed with status 500");
-    return { access: step, usage: USAGE };
+    await step.meanwhile?.();
+    if (step.access === "fail") throw new Error("The operation judge's call failed with status 500");
+    return { access: step.access, usage: USAGE };
   }
 }

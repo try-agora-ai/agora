@@ -63,3 +63,25 @@ it("a change the API refuses goes back to the level kept and says why", async ()
   expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't change the access of Atlas.");
   expect(within(atlas).getByRole("radio", { name: "Ask for approval" })).toBeChecked();
 });
+
+// fails if: on the screen after connecting, a level chosen goes to the API before the screen confirms it (ADR-0168)
+it("with a draft, a change is only kept on the screen and handed over, never sent", async () => {
+  const api = fakeApiFetch({ [ACCESS]: levels("read_write", null) });
+  const drafts: unknown[] = [];
+  render(
+    <ToolAccessLevels
+      client={createApiClient({ fetch: api.fetch })}
+      by={{ toolId: TOOL }}
+      failureText={() => "Agora didn't answer."}
+      onSignedOut={() => undefined}
+      onDraft={(change) => drafts.push(change)}
+    />,
+  );
+  const atlas = await screen.findByRole("radiogroup", { name: "Access of Atlas" });
+
+  fireEvent.click(within(atlas).getByRole("radio", { name: "Ask for approval" }));
+
+  expect(within(atlas).getByRole("radio", { name: "Ask for approval" })).toBeChecked();
+  expect(drafts).toEqual([{ agentId: ATLAS, toolId: TOOL, level: "ask" }]);
+  expect(api.requests).toEqual([`GET ${ACCESS}`]);
+});

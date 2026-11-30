@@ -28,7 +28,8 @@ export async function connectLinear(owner: Person) {
   await add.getByRole("textbox", { name: "Account", exact: true }).fill("agora-bot@northwind.test");
   await add.getByRole("button", { name: "Set up connection", exact: true }).click();
   const setup = page.getByRole("dialog", { name: "Set up Linear", exact: true });
-  await expect(setup.getByRole("listitem")).toHaveCount(3);
+  // ADR-0168: the set up lists the agents' access too; the operations are their own list.
+  await expect(setup.getByRole("list", { name: "Operations", exact: true }).getByRole("listitem")).toHaveCount(3);
   await setup.getByRole("button", { name: "Audience: Workspace", exact: true }).click();
   await expect(page.getByRole("menuitemradio", { name: "Delivery", exact: true })).toBeVisible();
   await page.getByRole("menuitemradio", { name: "Delivery", exact: true }).click();
@@ -64,6 +65,7 @@ export async function connectLinear(owner: Person) {
   await expect(page).toHaveURL(/\/library\/agents$/);
   const stored = await bodyOf<{
     tools: Array<{
+      id: string;
       name: string;
       audience: { name: string } | null;
       operations: Array<{ name: string; access: string }>;
@@ -91,6 +93,13 @@ export async function connectLinear(owner: Person) {
     200,
   );
   expect(agents.agents.find((agent) => agent.name === "Atlas")?.tools.map((tool) => tool.name)).toEqual(["Linear"]);
+  // ADR-0168: Add tool saved Atlas at Ask for approval, so its write waits for the Room.
+  const linearId = stored.tools.find((tool) => tool.name === "Linear")?.id;
+  const access = await bodyOf<{ items: Array<{ agent: { name: string }; level: string | null }> }>(
+    await api(owner, "GET", `/library/tools/${linearId}/access`),
+    200,
+  );
+  expect(access.items.find((item) => item.agent.name === "Atlas")?.level).toBe("ask");
 }
 
 /** #442: whether the stack already has the Linear Tool, given by the actions journey earlier in the same run. */

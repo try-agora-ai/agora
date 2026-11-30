@@ -407,6 +407,7 @@ export {
   type ActionResult,
   type ApprovalRuleView,
   afterWork,
+  approvalPathOf,
   archiveRoomStoppingRuns,
   beginGeneration,
   changeRunState,
