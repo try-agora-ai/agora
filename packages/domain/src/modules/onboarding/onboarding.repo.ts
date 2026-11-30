@@ -1,4 +1,4 @@
-import { and, gte, isNull } from "drizzle-orm";
+import { and, asc, gte, isNull } from "drizzle-orm";
 import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -73,7 +73,7 @@ export type OnboardingSweepRow = {
 
 /**
  * #1414 (ADR-0174): crosses workspaces on purpose, for the onboarding sweep: the workspaces created on the web (the ones
- * with this row) since `since`; each is then read within its own scope.
+ * with this row) since `since`, oldest first; each is then read within its own scope.
  */
 export async function dangerouslyListOnboardingsCreatedSince(db: Db, since: Date): Promise<OnboardingSweepRow[]> {
   return db
@@ -85,7 +85,8 @@ export async function dangerouslyListOnboardingsCreatedSince(db: Db, since: Date
       activatedAt: workspaceOnboarding.activatedAt,
     })
     .from(workspaceOnboarding)
-    .where(gte(workspaceOnboarding.createdAt, since));
+    .where(gte(workspaceOnboarding.createdAt, since))
+    .orderBy(asc(workspaceOnboarding.createdAt), asc(workspaceOnboarding.id));
 }
 
 const signalColumns = {

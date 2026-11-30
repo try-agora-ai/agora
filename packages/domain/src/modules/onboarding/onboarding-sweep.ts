@@ -119,7 +119,7 @@ async function answeredRunsByPeople(
 }
 
 async function signal(
-  deps: Pick<Deps, "db" | "logger">,
+  deps: Pick<Deps, "db" | "clock" | "logger">,
   scope: WorkspaceScope,
   row: OnboardingSweepRow,
   runs: AnsweredRun[],
@@ -140,8 +140,12 @@ async function signal(
   // does not activate.
   let hasSource = row.sourceSeenAt !== null;
   if (!hasSource && age < ACTIVATION_WINDOW_MS) {
-    hasSource = (await hasUsableTool(deps.db, scope)) || (await hasUsableKnowledgeConnection(deps.db, scope));
-    if (hasSource) await markOnboardingSignal(deps.db, scope, { signal: "source_seen", now });
+    const usable = (await hasUsableTool(deps.db, scope)) || (await hasUsableKnowledgeConnection(deps.db, scope));
+    // The time is taken after the reading, not at the start of the sweep: a reading that ended within the 7 days saw a
+    // source that was there in them, and the mark carries that time.
+    const seenAt = deps.clock.now();
+    hasSource = usable && seenAt.getTime() < row.createdAt.getTime() + ACTIVATION_WINDOW_MS;
+    if (hasSource) await markOnboardingSignal(deps.db, scope, { signal: "source_seen", now: seenAt });
   }
   if (runs.length === 0) return;
   if (!isActivated({ createdAt: row.createdAt, runs, hasSource })) return;

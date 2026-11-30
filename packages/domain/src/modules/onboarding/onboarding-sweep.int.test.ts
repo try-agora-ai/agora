@@ -112,6 +112,7 @@ it("each workspace's Owners get the welcome once, however many times the sweep r
   const { deps, moveTo } = movableDeps();
   const acme = await ownerOf(deps, ada, "Acme");
   await personIn(deps, acme.workspaceId, bea, "member");
+  moveTo(after(60_000));
   await ownerOf(deps, linus, "Globex");
 
   moveTo(after(5 * 60_000));
@@ -167,7 +168,9 @@ it("a late sweep sends no welcome, and a workspace not created on the web gets n
 it("a day without an answer to a person, the Owners are nudged to ask a first task; a Routine's Run does not count", async () => {
   const { deps, moveTo } = movableDeps();
   await ownerOf(deps, ada, "Acme");
+  moveTo(after(60_000));
   const globex = await ownerOf(deps, linus, "Globex");
+  moveTo(after(2 * 60_000));
   const initech = await ownerOf(deps, zoe, "Initech");
   await atlasIn(deps, globex).then((ask) => ask(globex));
   await atlasIn(deps, initech).then((ask) => ask(initech, { routine: true }));
@@ -539,4 +542,39 @@ it("an Owner whose removal is committing while their email is claimed gets no em
   }
 
   expect(sent(deps)).toEqual([["ada@acme.test", "welcome"]]);
+});
+
+// fails if: the source is checked against the time the sweep started, so a sweep that started within a workspace's 7
+// days but reads its source after them marks a Tool connected on the eighth day as seen within them
+it("a Tool connected after the 7 days while the sweep was busy with another workspace is not seen within them", async () => {
+  const server = await startFakeLinearMcpServer(TOKEN);
+  linear = server;
+  const { deps, moveTo } = movableDeps({ toolServer: toolServerFor(server) });
+  await ownerOf(deps, ada, "Acme");
+  const globexCreated = START.getTime() + 18 * DAY + 1_000;
+  moveTo(new Date(globexCreated));
+  const globex = await ownerOf(deps, linus, "Globex");
+  const ask = await atlasIn(deps, globex);
+  for (const at of [HOUR, 2 * HOUR, 3 * HOUR, DAY + HOUR, DAY + 2 * HOUR]) {
+    moveTo(new Date(globexCreated + at));
+    await ask(globex);
+  }
+  // Acme, swept first (the oldest), is 5 days from its Trial's end: its email is where the 7 days of Globex run out.
+  moveTo(new Date(globexCreated + 7 * DAY - 1_000));
+  const slowMailer = {
+    send: async (email: Parameters<typeof deps.mailer.send>[0]) => {
+      if (email.kind === "trial_ending_5_days" && email.to === "ada@acme.test") {
+        moveTo(new Date(globexCreated + 7 * DAY + 1_000));
+        await linearTool(deps, globex, server, { token: TOKEN, read: ["list_issues"] });
+      }
+      return deps.mailer.send(email);
+    },
+  };
+
+  const swept = await sweepOnboarding({ ...deps, mailer: slowMailer });
+
+  expect(sent(deps).filter(([, kind]) => kind === "trial_ending_5_days")).toEqual([
+    ["ada@acme.test", "trial_ending_5_days"],
+  ]);
+  expect(swept.activated).toBe(0);
 });
