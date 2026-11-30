@@ -29,10 +29,12 @@ const CREATED: CollectionResponse = {
   audience: "restricted",
 };
 
-function renderNew(groups: unknown) {
+type Routes = Parameters<typeof fakeApiFetch>[0];
+
+function renderNew(groups: Routes[string]) {
   const api = fakeApiFetch({
     "/api/library/data-sources": { status: 200, body: { dataSources: [] } },
-    "/api/groups": groups as never,
+    "/api/groups": groups,
     "POST /api/collections": { status: 201, body: CREATED },
   });
   const saved: string[] = [];
