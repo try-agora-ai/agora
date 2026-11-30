@@ -4,7 +4,7 @@ import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { agent } from "../agents/index.ts";
-import { tool } from "../library/index.ts";
+import { operationContractUnchangedSince, tool } from "../library/index.ts";
 import { room } from "../rooms/index.ts";
 import { approvalRule } from "./runs.schema.ts";
 
@@ -21,6 +21,14 @@ export type ApprovalRuleRecord = {
   createdBy: string;
   createdAt: Date;
 };
+
+/** #1407: a rule given before the operation's contract changed no longer holds, and no longer shows as active. */
+const holdsForContract = operationContractUnchangedSince({
+  workspaceId: approvalRule.workspaceId,
+  toolId: approvalRule.toolId,
+  operation: approvalRule.operation,
+  since: approvalRule.createdAt,
+});
 
 const columns = {
   id: approvalRule.id,
@@ -55,6 +63,7 @@ export async function findMatchingApprovalRules(
         eq(approvalRule.toolId, match.toolId),
         eq(approvalRule.operation, match.operation),
         isNull(approvalRule.revokedAt),
+        holdsForContract,
         or(eq(approvalRule.roomId, match.roomId), isNull(approvalRule.roomId)),
       ),
     )
@@ -115,6 +124,7 @@ export async function listActiveApprovalRules(
       and(
         inWorkspace(approvalRule.workspaceId, auth),
         isNull(approvalRule.revokedAt),
+        holdsForContract,
         filter.agentId === undefined ? undefined : eq(approvalRule.agentId, filter.agentId),
         filter.createdBy === undefined ? undefined : eq(approvalRule.createdBy, filter.createdBy),
       ),

@@ -21,7 +21,8 @@ export type ToolOperationsRefresh = { tools: number; added: number; changed: num
  * #1407 (ADR-0063, amended): the Run Worker reads again the list of every active Tool, with the token the vault keeps
  * for the workspace's Connection, and applies what changed, recorded in the Tool's changes. A Tool already waiting to
  * be reconnected is not read: its token was refused. A failure changes nothing; a token refused (401 or 403) marks the
- * Tool "Needs reconnecting", as a run's refusal does (#384). Safe to run twice in a row: the second finds nothing.
+ * Tool "Needs reconnecting", as a run's refusal does (#384). Only a whole list is applied: the server's client reads
+ * every page or fails. Safe to run twice in a row: the second finds nothing.
  */
 export async function refreshToolOperations(deps: RefreshDeps): Promise<ToolOperationsRefresh> {
   const counts: ToolOperationsRefresh = { tools: 0, added: 0, changed: 0, removed: 0, failed: 0 };
@@ -73,8 +74,17 @@ async function refreshTool(
   }
   const now = deps.clock.now();
   return deps.db.transaction(async (tx) => {
-    // Retired meanwhile: nothing to apply.
-    if (!(await lockToolRecord(tx, scope, toolId))) return "skipped" as const;
+    // The list read is applied only to the Tool as it was read: retired, given another token or reconnected meanwhile,
+    // the reading is dropped and the list stays as the newer change left it.
+    const locked = await lockToolRecord(tx, scope, toolId);
+    if (
+      !locked ||
+      locked.credentialId !== record.credentialId ||
+      locked.credentialGrant !== record.credentialGrant ||
+      locked.needsReconnectingGrant === locked.credentialGrant
+    ) {
+      return "skipped" as const;
+    }
     const diff = diffToolOperations(await listKeptToolOperations(tx, scope, toolId), listed.value);
     await applyToolOperationsDiff(tx, scope, toolId, diff, now);
     return { added: diff.added.length, changed: diff.changed.length, removed: diff.removed.length };

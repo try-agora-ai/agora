@@ -565,6 +565,11 @@ export const toolOperation = pgTable(
      * compares. Null for a row from before it: the refresh then computes it from the values kept.
      */
     fingerprint: text("fingerprint"),
+    /**
+     * #1407: when the daily refresh last found the description or the schema changed. An "Always allow" made before it
+     * no longer approves the operation (ADR-0119): it was given for what the operation did then.
+     */
+    contractChangedAt: timestamp("contract_changed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     status: text("status").notNull(),
     removedAt: timestamp("removed_at", { withTimezone: true }),

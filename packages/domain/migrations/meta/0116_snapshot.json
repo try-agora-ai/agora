@@ -1,5 +1,5 @@
 {
-  "id": "78154f81-8bf6-4cde-b1de-27bd8ae04c63",
+  "id": "dbb18e33-a805-43b0-a998-18b522f3e39c",
   "prevId": "af89a4e3-9d7e-4770-9331-4184926e3ae9",
   "version": "7",
   "dialect": "postgresql",
@@ -6408,6 +6408,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'shared'"
+        },
+        "prefix": {
+          "name": "prefix",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
         }
       },
       "indexes": {
@@ -6483,6 +6489,14 @@
           "columns": [
             "workspace_id",
             "id"
+          ]
+        },
+        "tool_workspace_id_prefix_key": {
+          "name": "tool_workspace_id_prefix_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "workspace_id",
+            "prefix"
           ]
         },
         "tool_connection_id_key": {
@@ -6725,12 +6739,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "fingerprint": {
-          "name": "fingerprint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -6827,120 +6835,6 @@
         "tool_operation_removed_at_check": {
           "name": "tool_operation_removed_at_check",
           "value": "(\"tool_operation\".\"status\" = 'removed') = (\"tool_operation\".\"removed_at\" is not null)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.tool_operation_change": {
-      "name": "tool_operation_change",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "workspace_id": {
-          "name": "workspace_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "tool_id": {
-          "name": "tool_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "operation_name": {
-          "name": "operation_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "change": {
-          "name": "change",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "before": {
-          "name": "before",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "after": {
-          "name": "after",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "tool_operation_change_workspace_id_tool_id_created_at_idx": {
-          "name": "tool_operation_change_workspace_id_tool_id_created_at_idx",
-          "columns": [
-            {
-              "expression": "workspace_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "tool_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "tool_operation_change_tool_fk": {
-          "name": "tool_operation_change_tool_fk",
-          "tableFrom": "tool_operation_change",
-          "tableTo": "tool",
-          "columnsFrom": [
-            "workspace_id",
-            "tool_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "tool_operation_change_change_check": {
-          "name": "tool_operation_change_change_check",
-          "value": "\"tool_operation_change\".\"change\" in ('added', 'changed', 'removed')"
-        },
-        "tool_operation_change_states_check": {
-          "name": "tool_operation_change_states_check",
-          "value": "(\"tool_operation_change\".\"before\" is null) = (\"tool_operation_change\".\"change\" = 'added') and (\"tool_operation_change\".\"after\" is null) = (\"tool_operation_change\".\"change\" = 'removed')"
         }
       },
       "isRLSEnabled": false

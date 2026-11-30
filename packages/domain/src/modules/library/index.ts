@@ -119,6 +119,11 @@ export { findToolCatalogId } from "./tool-mark.ts";
 export { listToolOperationChanges } from "./tool-operation-changes.ts";
 export { listToolUsers } from "./tool-users.ts";
 export type { ToolView } from "./tool-view.ts";
-export { findActiveToolNames, findToolAccountMode, hasActiveTool } from "./tools.repo.ts";
+export {
+  findActiveToolNames,
+  findToolAccountMode,
+  hasActiveTool,
+  operationContractUnchangedSince,
+} from "./tools.repo.ts";
 export { uploadCollectionFile } from "./upload-collection-file.ts";
 export { uploadLibraryFile } from "./upload-library-file.ts";

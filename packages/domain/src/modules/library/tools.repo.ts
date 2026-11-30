@@ -1,4 +1,5 @@
-import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, type SQL, sql } from "drizzle-orm";
+import type { PgColumn } from "drizzle-orm/pg-core";
 import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
@@ -394,6 +395,7 @@ export async function applyToolOperationsDiff(
         readOnlyHint: offered.readOnlyHint,
         fingerprint: operationFingerprint(offered),
         access,
+        contractChangedAt: now,
       })
       .where(ofOperation(offered.name));
     changes.push({
@@ -441,6 +443,20 @@ const stateOf = (
   operation: Pick<ToolServerOperation, "description" | "inputSchema">,
   access: ToolAccess,
 ): ToolOperationState => ({ description: operation.description, inputSchema: operation.inputSchema, access });
+
+/**
+ * #1407 (ADR-0063, amended): a condition true while the operation `operation` of the Tool `toolId` has not changed its
+ * contract since `since`: an "Always allow" given before a change of the description or the schema no longer holds.
+ * For the runs module, which keeps the rules; the operation stays this module's table.
+ */
+export function operationContractUnchangedSince(columns: {
+  workspaceId: PgColumn;
+  toolId: PgColumn;
+  operation: PgColumn;
+  since: PgColumn;
+}): SQL {
+  return sql`not exists (select 1 from ${toolOperation} where ${toolOperation.workspaceId} = ${columns.workspaceId} and ${toolOperation.toolId} = ${columns.toolId} and ${toolOperation.name} = ${columns.operation} and ${toolOperation.status} = 'active' and ${toolOperation.contractChangedAt} >= ${columns.since})`;
+}
 
 /** #1407: a change of a Tool's list, as the refresh recorded it. */
 export type ToolOperationChangeRecord = {
