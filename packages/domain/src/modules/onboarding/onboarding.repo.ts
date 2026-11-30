@@ -1,3 +1,4 @@
+import type { CompanyArea } from "@agora/contracts";
 import { and, asc, gte, isNull } from "drizzle-orm";
 import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
@@ -10,17 +11,23 @@ import { workspaceOnboarding } from "./onboarding.schema.ts";
 
 export type OnboardingRecord = {
   companyDescription: string | null;
+  companyArea: CompanyArea | null;
   companyAnsweredAt: Date | null;
   teamTemplate: string | null;
   inviteStepDoneAt: Date | null;
+  knowledgeStepDoneAt: Date | null;
+  planStepDoneAt: Date | null;
   checklistDismissedAt: Date | null;
 };
 
 const columns = {
   companyDescription: workspaceOnboarding.companyDescription,
+  companyArea: workspaceOnboarding.companyArea,
   companyAnsweredAt: workspaceOnboarding.companyAnsweredAt,
   teamTemplate: workspaceOnboarding.teamTemplate,
   inviteStepDoneAt: workspaceOnboarding.inviteStepDoneAt,
+  knowledgeStepDoneAt: workspaceOnboarding.knowledgeStepDoneAt,
+  planStepDoneAt: workspaceOnboarding.planStepDoneAt,
   checklistDismissedAt: workspaceOnboarding.checklistDismissedAt,
 };
 
@@ -39,8 +46,11 @@ export async function findOnboarding(db: Db | Tx, auth: AuthContext): Promise<On
 
 type OnboardingChange = Partial<{
   companyDescription: string | null;
+  companyArea: CompanyArea | null;
   companyAnsweredAt: Date;
   inviteStepDoneAt: Date;
+  knowledgeStepDoneAt: Date;
+  planStepDoneAt: Date;
   checklistDismissedAt: Date;
 }>;
 

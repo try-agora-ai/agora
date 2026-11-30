@@ -1,25 +1,35 @@
 import { createHash } from "node:crypto";
-import { toPublicId } from "@agora/contracts";
+import { type CompanyArea, toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { countActiveAgents } from "../agents/index.ts";
 import { startTrialIn, type TrialStarted } from "../billing/index.ts";
-import { dangerouslyFindMembershipOfUser, hasTeammates, signUpRefusalOf, type Viewer } from "../identity/index.ts";
+import {
+  dangerouslyFindMembershipOfUser,
+  hasTeammates,
+  signUpRefusalOf,
+  updateWorkspaceName,
+  type Viewer,
+} from "../identity/index.ts";
 import { createWorkspaceWithDefaultRoom, hasActiveTool, hasKnowledgeConnection } from "../library/index.ts";
 import { canSetUpWorkspace, type SignUpRefusal } from "../policy/index.ts";
+import { findActiveTeamRoom, findDefaultRoomId, findMembership } from "../rooms/index.ts";
 import { hasRequestedRun } from "../runs/index.ts";
 import { findOnboarding, insertOnboarding, type OnboardingRecord, updateOnboarding } from "./onboarding.repo.ts";
 
-/** The steps of the first run, in order; `done` once all three are answered. */
-type OnboardingStep = "company" | "team" | "invite" | "done";
+/** The steps of the first run, in order (#1412, ADR-0172); `done` once all five are answered. */
+type OnboardingStep = "company" | "team" | "knowledge" | "invite" | "plan" | "done";
 
 type ChecklistItemId = "team" | "tool" | "knowledge" | "invite" | "ask";
 
 export type OnboardingView = {
   step: OnboardingStep;
   companyDescription: string | null;
+  companyArea: CompanyArea | null;
   teamTemplate: string | null;
+  /** #1412 (ADR-0172): the Room the end of the first run opens; `null` when the Owner is in none of them. */
+  landingRoomId: string | null;
   checklist: { dismissed: boolean; items: Array<{ id: ChecklistItemId; done: boolean }> };
 };
 
@@ -89,18 +99,25 @@ async function viewOf(deps: Pick<Deps, "db">, auth: AuthContext, record: Onboard
     hasRequestedRun(deps.db, auth),
   ]);
   const team = agents > 0;
+  // #1412 (ADR-0172): a file sent to the Company makes the Files' knowledge Connection, so it counts as `knowledge`.
   const step: OnboardingStep =
     record.companyAnsweredAt === null
       ? "company"
       : record.teamTemplate === null && !team
         ? "team"
-        : record.inviteStepDoneAt === null && !teammates
-          ? "invite"
-          : "done";
+        : record.knowledgeStepDoneAt === null && !tool && !knowledge
+          ? "knowledge"
+          : record.inviteStepDoneAt === null && !teammates
+            ? "invite"
+            : record.planStepDoneAt === null
+              ? "plan"
+              : "done";
   return {
     step,
     companyDescription: record.companyDescription,
+    companyArea: record.companyArea,
     teamTemplate: record.teamTemplate,
+    landingRoomId: await landingRoomOf(deps, auth, record.teamTemplate),
     checklist: {
       dismissed: record.checklistDismissedAt !== null,
       items: [
@@ -112,6 +129,24 @@ async function viewOf(deps: Pick<Deps, "db">, auth: AuthContext, record: Onboard
       ],
     },
   };
+}
+
+/**
+ * #1412 (ADR-0172): where the first run ends: the Room of the first team applied, else General, each only while the
+ * Owner is an active member of it; `null` when neither (all skipped and General left), and Work opens at its home.
+ */
+async function landingRoomOf(
+  deps: Pick<Deps, "db">,
+  auth: AuthContext,
+  teamTemplate: string | null,
+): Promise<string | null> {
+  const team = teamTemplate === null ? undefined : (await findActiveTeamRoom(deps.db, auth, teamTemplate))?.id;
+  for (const roomId of [team, await findDefaultRoomId(deps.db, auth)]) {
+    if (roomId === undefined) continue;
+    const membership = await findMembership(deps.db, auth, roomId, auth.userId);
+    if (membership?.status === "active") return roomId;
+  }
+  return null;
 }
 
 /** A change of the first run by its Owner, then the state it leaves. */
@@ -129,20 +164,42 @@ async function change(
   return getOnboarding(deps, auth);
 }
 
-/** "What does your company do?": one sentence, or `null` to skip it. `description` comes trimmed by the contract. */
-export const answerCompanyStep = (
+/**
+ * The workspace step: what the company does, in one sentence or `null` to skip it; #1412 (ADR-0172): its area and,
+ * when given, a new name for the workspace. `description` and `name` come trimmed by the contract.
+ */
+export async function answerCompanyStep(
   deps: Pick<Deps, "db" | "clock" | "logger">,
   auth: AuthContext,
-  input: { description: string | null },
-) =>
-  change(deps, auth, "company", (now) => ({
+  input: { description: string | null; area?: CompanyArea | null | undefined; name?: string | undefined },
+): Promise<Result<OnboardingView, OnboardingNotFound>> {
+  if (!canSetUpWorkspace(auth)) return err({ code: "onboarding_not_found" });
+  const { name } = input;
+  if (name !== undefined) {
+    if (!(await findOnboarding(deps.db, auth))) return err({ code: "onboarding_not_found" });
+    await updateWorkspaceName(deps.db, auth, name);
+  }
+  return change(deps, auth, input.description === null ? "company_skipped" : "company", (now) => ({
     companyDescription: input.description === "" ? null : input.description,
+    ...(input.area === undefined ? {} : { companyArea: input.area }),
     companyAnsweredAt: now,
   }));
+}
+
+/** #1412 (ADR-0172): the knowledge step skipped; a file in the Company, a knowledge Connection or a Tool also ends it. */
+export const finishKnowledgeStep = (deps: Pick<Deps, "db" | "clock" | "logger">, auth: AuthContext) =>
+  change(deps, auth, "knowledge_skipped", (now) => ({ knowledgeStepDoneAt: now }));
 
 /** The optional invite step left, whether the Owner invited someone or not. */
 export const finishInviteStep = (deps: Pick<Deps, "db" | "clock" | "logger">, auth: AuthContext) =>
   change(deps, auth, "invite", (now) => ({ inviteStepDoneAt: now }));
+
+/**
+ * #1412 (ADR-0172): the plan step left, on the Trial or after the checkout. It never changes the plan: only the
+ * provider's webhook does (ADR-0150).
+ */
+export const finishPlanStep = (deps: Pick<Deps, "db" | "clock" | "logger">, auth: AuthContext) =>
+  change(deps, auth, "plan", (now) => ({ planStepDoneAt: now }));
 
 /** The checklist closed for good; its rows are still done by the data. */
 export const dismissChecklist = (deps: Pick<Deps, "db" | "clock" | "logger">, auth: AuthContext) =>

@@ -28,6 +28,7 @@ export {
   recordLifecycleEmail,
   recordOnboardingActivated,
   recordOnboardingFirstValue,
+  recordOnboardingStep,
 } from "./onboarding-metrics.ts";
 export { recordOriginRefusal } from "./origin-metrics.ts";
 export { recordPaymentWebhook } from "./payment-metrics.ts";

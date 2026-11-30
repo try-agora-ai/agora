@@ -19,8 +19,8 @@ export async function pastDuePlanWithCredits(deps: TestDeps, owner: AuthContext)
   if (!(payments instanceof FakePaymentProvider)) throw new Error("heldPlanWithCredits needs a FakePaymentProvider");
   const started = await startPlanCheckout(deps, owner, {
     plan: "starter",
-    successUrl: "http://web.test/ok",
-    cancelUrl: "http://web.test/cancel",
+    returnTo: "billing",
+    returnUrls: () => ({ successUrl: "http://web.test/ok", cancelUrl: "http://web.test/cancel" }),
   });
   if (!started.ok) throw new Error(started.error.code);
   const customerId = payments.customers.at(-1)?.customerId;

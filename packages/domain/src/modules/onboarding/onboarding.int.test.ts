@@ -1,14 +1,20 @@
 import { expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { directSignInOf, makeTestDeps } from "../../testing/deps.ts";
+import { FakeModelProvider } from "../../testing/fakes/model-provider.ts";
 import { ownerOfNewWorkspace, personIn } from "../../testing/people.ts";
 import { createAgent } from "../agents/index.ts";
-import { invitePerson } from "../identity/index.ts";
+import { findWorkspacePlan } from "../billing/index.ts";
+import { findWorkspace, invitePerson } from "../identity/index.ts";
+import { findActiveTeamRoom, findDefaultRoomId } from "../rooms/index.ts";
+import { createTeamFromTemplate } from "./create-team.ts";
 import {
   answerCompanyStep,
   createWorkspaceWithOnboarding,
   dismissChecklist,
   finishInviteStep,
+  finishKnowledgeStep,
+  finishPlanStep,
   getOnboarding,
 } from "./onboarding.ts";
 
@@ -37,7 +43,7 @@ const doneOf = async (deps: TestDeps, auth: AuthContext) => {
 };
 
 // fails if: the steps do not follow the order, or a step's answer is not kept
-it("a new workspace goes through company, team and invite, in order", async () => {
+it("a new workspace goes through company, team, knowledge, invite and plan, in order", async () => {
   const deps = makeTestDeps();
   const owner = await ownerOf(deps, ada);
 
@@ -46,11 +52,70 @@ it("a new workspace goes through company, team and invite, in order", async () =
   steps.push(answered.ok ? answered.value.step : "refused");
   await createAgent(deps, owner, { name: "Atlas", description: "", instructions: "Be brief.", model: "test-small" });
   steps.push(await stepOf(deps, owner));
-  const finished = await finishInviteStep(deps, owner);
+  const knowledge = await finishKnowledgeStep(deps, owner);
+  steps.push(knowledge.ok ? knowledge.value.step : "refused");
+  const invited = await finishInviteStep(deps, owner);
+  steps.push(invited.ok ? invited.value.step : "refused");
+  const finished = await finishPlanStep(deps, owner);
   steps.push(finished.ok ? finished.value.step : "refused");
 
-  expect(steps).toEqual(["company", "team", "invite", "done"]);
+  expect(steps).toEqual(["company", "team", "knowledge", "invite", "plan", "done"]);
   expect(finished.ok && finished.value.companyDescription).toBe("We sell solar panels to farms.");
+});
+
+// fails if: a skipped step is not kept, the Trial changes, or the end of the first run has no Room to open
+it("skipping every step ends the first run on the Trial, landing in General", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOf(deps, ada);
+
+  await answerCompanyStep(deps, owner, { description: null });
+  const scratch = await createTeamFromTemplate(deps, owner, { templateId: "scratch" });
+  await finishKnowledgeStep(deps, owner);
+  await finishInviteStep(deps, owner);
+  const finished = await finishPlanStep(deps, owner);
+  const again = await getOnboarding(deps, owner);
+  const plan = await findWorkspacePlan(deps, owner);
+
+  expect(scratch.ok && scratch.value.roomId).toBe(null);
+  expect(finished.ok && [finished.value.step, finished.value.teamTemplate]).toEqual(["done", "scratch"]);
+  expect(again.ok && again.value.landingRoomId).toBe(await findDefaultRoomId(deps.db, owner));
+  expect(plan?.plan).toBe("trial");
+});
+
+// fails if: the end of the first run opens General though the Owner's first team has a Room of its own
+it("the first run lands in the Room of the first team applied", async () => {
+  const deps = makeTestDeps({
+    modelProviders: [new FakeModelProvider([{ id: "gpt-6-luna", name: "GPT-6 Luna", provider: "openai" }])],
+  });
+  const owner = await ownerOf(deps, ada);
+
+  await answerCompanyStep(deps, owner, { description: null, area: "support" });
+  const support = await createTeamFromTemplate(deps, owner, { templateId: "support" });
+  await createTeamFromTemplate(deps, owner, { templateId: "sales" });
+  const read = await getOnboarding(deps, owner);
+
+  expect(support.ok).toBe(true);
+  expect(read.ok && read.value.landingRoomId).toBe((await findActiveTeamRoom(deps.db, owner, "support"))?.id);
+  expect(read.ok && [read.value.step, read.value.teamTemplate, read.value.companyArea]).toEqual([
+    "knowledge",
+    "support",
+    "support",
+  ]);
+});
+
+// fails if: the workspace step does not keep the area or the new name
+it("the workspace step keeps the company's area and renames the workspace", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOf(deps, ada, "acme");
+
+  const answered = await answerCompanyStep(deps, owner, {
+    description: "We sell solar panels to farms.",
+    area: "sales",
+    name: "Acme Solar",
+  });
+
+  expect(answered.ok && [answered.value.step, answered.value.companyArea]).toEqual(["team", "sales"]);
+  expect((await findWorkspace(deps.db, owner, owner.workspaceId))?.name).toBe("Acme Solar");
 });
 
 // fails if: skipping the company step leaves the flow stuck, or an empty answer is kept as a description
@@ -107,4 +172,22 @@ it("a workspace without the setup's row has no onboarding", async () => {
 
   expect(await getOnboarding(deps, owner.auth)).toEqual({ ok: false, error: { code: "onboarding_not_found" } });
   expect(await dismissChecklist(deps, owner.auth)).toEqual({ ok: false, error: { code: "onboarding_not_found" } });
+  expect(await finishPlanStep(deps, owner.auth)).toEqual({ ok: false, error: { code: "onboarding_not_found" } });
+});
+
+// fails if: a person who is not an Owner skips a step of the new ones, or the skip crosses workspaces
+it("only the Owner skips the knowledge and plan steps, in their own workspace", async () => {
+  const deps = makeTestDeps();
+  const owner = await ownerOf(deps, ada);
+  const member = await personIn(deps, owner.workspaceId, bea, "member");
+  const globex = await ownerOf(deps, linus, "Globex");
+  for (const auth of [owner, globex]) await answerCompanyStep(deps, auth, { description: null });
+  for (const auth of [owner, globex]) await createTeamFromTemplate(deps, auth, { templateId: "scratch" });
+
+  const refused = await finishKnowledgeStep(deps, member.auth);
+  await finishKnowledgeStep(deps, globex);
+
+  expect(refused).toEqual({ ok: false, error: { code: "onboarding_not_found" } });
+  expect(await stepOf(deps, owner)).toBe("knowledge");
+  expect(await stepOf(deps, globex)).toBe("invite");
 });

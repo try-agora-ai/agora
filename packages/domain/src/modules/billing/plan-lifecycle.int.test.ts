@@ -23,7 +23,10 @@ const FEB12 = new Date("2027-02-12T00:00:00.000Z");
 const MAR10 = new Date("2027-03-10T00:00:00.000Z");
 const DAY_MS = 24 * 60 * 60 * 1000;
 const GRACE_MS = 7 * DAY_MS;
-const urls = { successUrl: "http://web.test/ok", cancelUrl: "http://web.test/cancel" };
+const urls = {
+  returnTo: "billing" as const,
+  returnUrls: () => ({ successUrl: "http://web.test/ok", cancelUrl: "http://web.test/cancel" }),
+};
 
 function setup(at = JAN10) {
   const payments = new FakePaymentProvider();

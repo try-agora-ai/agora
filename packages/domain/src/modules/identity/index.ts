@@ -15,6 +15,7 @@ export {
   nameUnnamedUserByEmail,
   type Person,
   readWorkspaceRoomMemory,
+  updateWorkspaceName,
   updateWorkspaceRoomMemory,
   type WorkspaceView,
 } from "./identity.repo.ts";

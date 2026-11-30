@@ -241,9 +241,11 @@ export {
 } from "./metis.ts";
 export {
   ChecklistItemId,
+  CompanyArea,
   CompanyStepBody,
   CreatedTeamResponse,
   OnboardingResponse,
+  PlanStepBody,
   TeamTemplateListResponse,
   TeamTemplateParam,
 } from "./onboarding.ts";

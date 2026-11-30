@@ -17,7 +17,11 @@ it("the operator reads the abandoned charge and settles it by its paid invoice",
   let now = NOW;
   const deps = makeTestDeps({ clock: { now: () => now }, payments });
   const owner = await ownerOfNewWorkspace(deps, ada, "Acme");
-  await startPlanCheckout(deps, owner.auth, { plan: "starter", successUrl: "http://w/ok", cancelUrl: "http://w/no" });
+  await startPlanCheckout(deps, owner.auth, {
+    plan: "starter",
+    returnTo: "billing",
+    returnUrls: () => ({ successUrl: "http://w/ok", cancelUrl: "http://w/no" }),
+  });
   const customerId = payments.checkouts[0]?.customerId ?? "";
   payments.invoices.set("in_cycle", {
     invoiceId: "in_cycle",
@@ -91,7 +95,11 @@ it("settles a charge with no invoice only with --confirmed-no-invoice, and says 
   let now = NOW;
   const deps = makeTestDeps({ clock: { now: () => now }, payments });
   const owner = await ownerOfNewWorkspace(deps, ada, "Acme");
-  await startPlanCheckout(deps, owner.auth, { plan: "starter", successUrl: "http://w/ok", cancelUrl: "http://w/no" });
+  await startPlanCheckout(deps, owner.auth, {
+    plan: "starter",
+    returnTo: "billing",
+    returnUrls: () => ({ successUrl: "http://w/ok", cancelUrl: "http://w/no" }),
+  });
   const customerId = payments.checkouts[0]?.customerId ?? "";
   payments.invoices.set("in_cycle", {
     invoiceId: "in_cycle",

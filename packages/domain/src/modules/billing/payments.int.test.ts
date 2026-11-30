@@ -19,7 +19,11 @@ const linus = { subject: "google-linus", email: "linus@globex.test", name: "Linu
 const NOW = new Date("2027-01-10T09:00:00.000Z");
 const PERIOD_START = new Date("2027-01-10T08:59:00.000Z");
 const PERIOD_END = new Date("2027-02-10T08:59:00.000Z");
-const urls = { successUrl: "http://web.test/api/billing/checkout/return", cancelUrl: "http://web.test/cancel" };
+const successUrl = "http://web.test/api/billing/checkout/return";
+const urls = {
+  returnTo: "billing" as const,
+  returnUrls: () => ({ successUrl, cancelUrl: "http://web.test/cancel" }),
+};
 
 function setup() {
   const payments = new FakePaymentProvider();
@@ -90,8 +94,8 @@ it("an Owner's checkout creates the workspace's customer once and returns the pr
     { customerId: "cus_fake_1", workspaceRef, idempotencyKey: `customer:${workspaceRef}` },
   ]);
   expect(s.payments.checkouts).toEqual([
-    { customerId: "cus_fake_1", plan: "growth", workspaceRef, successUrl: urls.successUrl },
-    { customerId: "cus_fake_1", plan: "scale", workspaceRef, successUrl: urls.successUrl },
+    { customerId: "cus_fake_1", plan: "growth", workspaceRef, successUrl },
+    { customerId: "cus_fake_1", plan: "scale", workspaceRef, successUrl },
   ]);
 });
 

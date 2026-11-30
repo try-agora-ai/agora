@@ -27,6 +27,7 @@ import {
   turnOffAutoTopUp,
   upsertAutoTopUp,
 } from "./billing.repo.ts";
+import { type CheckoutReturnUrls, issueCheckoutReturn } from "./checkout-return.ts";
 import { type CreditEntryCounts, grantCredits } from "./credit-ledger.ts";
 import { PAYMENT_PROVIDER, PROVIDER_ACTOR, workspaceCustomer } from "./payment-customer.ts";
 import { AUTO_TOP_UP_MAX_CREDITS, TOP_UP_PACKS, topUpExpiry, topUpPriceUsdCents } from "./plan-catalog.ts";
@@ -79,9 +80,9 @@ type TopUpUnavailable = { code: "not_found" } | { code: "invalid_top_up" } | { c
  * credits (Starter, Growth, Scale); the credits arrive with the paid invoice's webhook, never with the browser.
  */
 export async function startTopUpCheckout(
-  deps: Pick<Deps, "db" | "clock" | "payments">,
+  deps: Pick<Deps, "db" | "clock" | "payments" | "redis">,
   auth: AuthContext,
-  input: { credits: number; successUrl: string; cancelUrl: string },
+  input: { credits: number; returnUrls: CheckoutReturnUrls },
 ): Promise<Result<{ url: string }, TopUpUnavailable>> {
   const payments = deps.payments;
   if (payments === undefined || !canManageBilling(auth)) return err({ code: "not_found" });
@@ -89,14 +90,15 @@ export async function startTopUpCheckout(
   const amountUsdCents = await packPrice(deps, auth, input.credits);
   if (amountUsdCents === null) return err({ code: "top_up_unavailable" });
   const customerId = await workspaceCustomer(deps, payments, auth);
+  // #1412 (ADR-0172): a top-up is bought in Billing, and comes back there.
+  const urls = input.returnUrls(await issueCheckoutReturn(deps, auth, "billing"));
   return ok(
     await payments.startTopUpCheckout({
       customerId,
       workspaceRef: toPublicId("workspace", auth.workspaceId),
       credits: input.credits,
       amountUsdCents,
-      successUrl: input.successUrl,
-      cancelUrl: input.cancelUrl,
+      ...urls,
     }),
   );
 }

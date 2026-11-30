@@ -4,6 +4,8 @@ export {
   createWorkspaceWithOnboarding,
   dismissChecklist,
   finishInviteStep,
+  finishKnowledgeStep,
+  finishPlanStep,
   getOnboarding,
   type OnboardingView,
 } from "./onboarding.ts";

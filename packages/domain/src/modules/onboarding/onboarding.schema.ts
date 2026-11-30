@@ -1,3 +1,4 @@
+import type { CompanyArea } from "@agora/contracts";
 import { sql } from "drizzle-orm";
 import { check, foreignKey, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { workspace, workspaceMember } from "../identity/index.ts";
@@ -18,11 +19,20 @@ export const workspaceOnboarding = pgTable(
     companyDescription: text("company_description"),
     /** When the company step was answered or skipped. */
     companyAnsweredAt: timestamp("company_answered_at", { withTimezone: true }),
+    /** #1412 (ADR-0172): the company's area, one of `COMPANY_AREAS`; `null` while unanswered or skipped. */
+    companyArea: text("company_area").$type<CompanyArea>(),
     /** The id of the team template applied (`TEAM_TEMPLATES`), `scratch` for none. */
     teamTemplate: text("team_template"),
     teamChosenAt: timestamp("team_chosen_at", { withTimezone: true }),
     /** When the Owner left the optional invite step, with or without inviting. */
     inviteStepDoneAt: timestamp("invite_step_done_at", { withTimezone: true }),
+    /** #1412 (ADR-0172): when the Owner skipped the knowledge step; a file, a knowledge Connection or a Tool also does it. */
+    knowledgeStepDoneAt: timestamp("knowledge_step_done_at", { withTimezone: true }),
+    /**
+     * #1412 (ADR-0172): when the Owner left the plan step, on the Trial or after the checkout: only this ends it, since
+     * coming back from the checkout proves no payment, and only the provider's webhook changes the plan.
+     */
+    planStepDoneAt: timestamp("plan_step_done_at", { withTimezone: true }),
     checklistDismissedAt: timestamp("checklist_dismissed_at", { withTimezone: true }),
     /** #1414 (ADR-0174): when the first value was signalled: the first Run a person asked for that was answered. */
     firstValueAt: timestamp("first_value_at", { withTimezone: true }),
@@ -35,7 +45,13 @@ export const workspaceOnboarding = pgTable(
     activatedAt: timestamp("activated_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [unique("workspace_onboarding_workspace_id_key").on(table.workspaceId)],
+  (table) => [
+    unique("workspace_onboarding_workspace_id_key").on(table.workspaceId),
+    check(
+      "workspace_onboarding_company_area_check",
+      sql`${table.companyArea} is null or ${table.companyArea} in ('support', 'sales', 'marketing', 'operations', 'product', 'engineering', 'other')`,
+    ),
+  ],
 );
 
 /** #1414 (ADR-0174): the lifecycle emails to a workspace's Owners; the closed list `lifecycle_email_kind_check` repeats. */

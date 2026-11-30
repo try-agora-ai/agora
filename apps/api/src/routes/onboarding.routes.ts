@@ -2,6 +2,7 @@ import {
   CompanyStepBody,
   type CreatedTeamResponse,
   type OnboardingResponse,
+  PlanStepBody,
   type TeamTemplateListResponse,
   TeamTemplateParam,
   toPublicId,
@@ -13,12 +14,15 @@ import {
   type Deps,
   dismissChecklist,
   finishInviteStep,
+  finishKnowledgeStep,
+  finishPlanStep,
   getOnboarding,
   listTeamTemplates,
   type OnboardingView,
   type TeamTemplate,
   withAgentLibrary,
 } from "@agora/domain";
+import { recordOnboardingStep } from "@agora/telemetry";
 import type { Context } from "hono";
 import { factory } from "../http/factory.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
@@ -28,7 +32,9 @@ import { validate } from "../http/validate.ts";
 const toOnboardingDto = (view: OnboardingView): OnboardingResponse => ({
   step: view.step,
   companyDescription: view.companyDescription,
+  companyArea: view.companyArea,
   teamTemplate: view.teamTemplate,
+  landingRoomId: view.landingRoomId === null ? null : toPublicId("room", view.landingRoomId),
   checklist: {
     dismissed: view.checklist.dismissed,
     items: view.checklist.items.map((item) => ({ id: item.id, done: item.done })),
@@ -65,8 +71,21 @@ const toCreatedTeamDto = (team: CreatedTeam): CreatedTeamResponse => ({
 /** A person other than an Owner, or a workspace from before the first run, has no onboarding: 404, as for anyone. */
 const notFound = (c: Context) => problem(c, { status: 404, code: "not_found", title: "Not found" });
 
-const answer = (c: Context, result: Awaited<ReturnType<typeof getOnboarding>>) =>
-  result.ok ? c.json(toOnboardingDto(result.value), 200) : notFound(c);
+type Step = Parameters<typeof recordOnboardingStep>[0];
+type Read = Awaited<ReturnType<typeof getOnboarding>>;
+
+/**
+ * The state the change leaves; #1412 (ADR-0172): a step left counts as done or skipped, by what the workspace's data
+ * says the Owner did (`doneBy`), never by what they wrote.
+ */
+const answer = (c: Context, result: Read, step?: { name: Step; doneBy: (view: OnboardingView) => boolean }) => {
+  if (!result.ok) return notFound(c);
+  if (step) recordOnboardingStep(step.name, step.doneBy(result.value) ? "done" : "skipped");
+  return c.json(toOnboardingDto(result.value), 200);
+};
+
+const checked = (view: OnboardingView, ...ids: OnboardingView["checklist"]["items"][number]["id"][]) =>
+  view.checklist.items.some((item) => ids.includes(item.id) && item.done);
 
 /** Launch pack (ADR-0121): the first run of a new workspace and its checklist, for its Owner. */
 export const onboardingRoutes = (deps: Deps) =>
@@ -74,17 +93,34 @@ export const onboardingRoutes = (deps: Deps) =>
     .createApp()
     .use(requireSession(deps), requireWorkspace)
     .get("", async (c) => answer(c, await getOnboarding(deps, c.get("auth"))))
-    .put("/company", validate("json", CompanyStepBody), async (c) =>
-      answer(
-        c,
-        await answerCompanyStep({ ...deps, logger: c.get("logger") }, c.get("auth"), {
-          description: c.req.valid("json").description,
-        }),
-      ),
+    .put("/company", validate("json", CompanyStepBody), async (c) => {
+      const body = c.req.valid("json");
+      const answered = await answerCompanyStep({ ...deps, logger: c.get("logger") }, c.get("auth"), body);
+      const done = body.description !== null || (body.area ?? null) !== null;
+      return answer(c, answered, { name: "company", doneBy: () => done });
+    })
+    // #1412 (ADR-0172): left with a file in the Company, a knowledge Connection or a Tool, the step was done.
+    .post("/knowledge/done", async (c) =>
+      answer(c, await finishKnowledgeStep({ ...deps, logger: c.get("logger") }, c.get("auth")), {
+        name: "knowledge",
+        doneBy: (view) => checked(view, "knowledge", "tool"),
+      }),
     )
     .post("/invite/done", async (c) =>
-      answer(c, await finishInviteStep({ ...deps, logger: c.get("logger") }, c.get("auth"))),
+      answer(c, await finishInviteStep({ ...deps, logger: c.get("logger") }, c.get("auth")), {
+        name: "invite",
+        doneBy: (view) => checked(view, "invite"),
+      }),
     )
+    // #1412 (ADR-0172): the plan step left, on the Trial (skipped) or after the checkout (done); the plan is the
+    // webhook's.
+    .post("/plan/done", validate("json", PlanStepBody), async (c) => {
+      const { choice } = c.req.valid("json");
+      return answer(c, await finishPlanStep({ ...deps, logger: c.get("logger") }, c.get("auth")), {
+        name: "plan",
+        doneBy: () => choice === "checkout",
+      });
+    })
     .post("/checklist/dismiss", async (c) =>
       answer(c, await dismissChecklist({ ...deps, logger: c.get("logger") }, c.get("auth"))),
     );
@@ -100,10 +136,13 @@ export const teamTemplateRoutes = (base: Deps) => {
       return c.json({ templates: templates.map(toTemplateDto), canCreate } satisfies TeamTemplateListResponse, 200);
     })
     .post("/:templateId/team", validate("param", TeamTemplateParam), async (c) => {
-      const result = await createTeamFromTemplate({ ...deps, logger: c.get("logger") }, c.get("auth"), {
-        templateId: c.req.valid("param").templateId,
-      });
-      if (result.ok) return c.json(toCreatedTeamDto(result.value), 201);
+      const { templateId } = c.req.valid("param");
+      const result = await createTeamFromTemplate({ ...deps, logger: c.get("logger") }, c.get("auth"), { templateId });
+      if (result.ok) {
+        // #1412 (ADR-0172): "Start from scratch" is the team step skipped.
+        recordOnboardingStep("team", templateId === "scratch" ? "skipped" : "done");
+        return c.json(toCreatedTeamDto(result.value), 201);
+      }
       switch (result.error.code) {
         case "template_not_found":
           return notFound(c);

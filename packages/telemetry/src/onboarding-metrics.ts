@@ -2,9 +2,12 @@ import { type Counter, type Histogram, metrics } from "@opentelemetry/api";
 import {
   ATTR_AGORA_LIFECYCLE_EMAIL_KIND,
   ATTR_AGORA_LIFECYCLE_EMAIL_OUTCOME,
+  ATTR_AGORA_ONBOARDING_STEP,
+  ATTR_AGORA_ONBOARDING_STEP_OUTCOME,
   METRIC_ONBOARDING_ACTIVATED,
   METRIC_ONBOARDING_FIRST_VALUE,
   METRIC_ONBOARDING_LIFECYCLE_EMAIL_COUNT,
+  METRIC_ONBOARDING_STEP_COUNT,
 } from "./names.ts";
 
 type LifecycleEmailKind =
@@ -18,6 +21,7 @@ type LifecycleEmailKind =
 let emails: Counter | undefined;
 let firstValue: Histogram | undefined;
 let activated: Counter | undefined;
+let steps: Counter | undefined;
 
 // From the global provider: the one `startTelemetry` registers, or one that records nothing.
 const meter = () => metrics.getMeter("@agora/telemetry");
@@ -51,4 +55,16 @@ export function recordOnboardingActivated(): void {
     description: "Workspaces activated within their first 7 days, once each",
   });
   activated.add(1);
+}
+
+/** #1412 (ADR-0172): a step of the first run left by its Owner, done or skipped. Never what the Owner wrote. */
+export function recordOnboardingStep(
+  step: "company" | "team" | "knowledge" | "invite" | "plan",
+  outcome: "done" | "skipped",
+): void {
+  steps ??= meter().createCounter(METRIC_ONBOARDING_STEP_COUNT, {
+    unit: "{step}",
+    description: "Steps of a new workspace's first run, by step and whether the Owner did or skipped it",
+  });
+  steps.add(1, { [ATTR_AGORA_ONBOARDING_STEP]: step, [ATTR_AGORA_ONBOARDING_STEP_OUTCOME]: outcome });
 }
