@@ -3,7 +3,7 @@ import type { Deps } from "../../deps.ts";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Email } from "../../ports/mailer.ts";
 import { findWorkspacePlan } from "../billing/index.ts";
-import { findWorkspace, hasTeammates, listMemberRecords, sendEmailWithOutcome } from "../identity/index.ts";
+import { findActiveRole, findWorkspace, listMemberRecords, sendEmailWithOutcome } from "../identity/index.ts";
 import { hasUsableKnowledgeConnection, hasUsableTool } from "../library/index.ts";
 import { canSetUpWorkspace } from "../policy/index.ts";
 import { findTriggersByPeople } from "../rooms/index.ts";
@@ -17,7 +17,7 @@ import {
 } from "./onboarding.repo.ts";
 import type { LifecycleEmailKind, LifecycleEmailOutcome } from "./onboarding.schema.ts";
 
-// ADR-0174: the lifecycle emails to a workspace's Owners, once per workspace and kind, and the activation signals,
+// ADR-0174: the lifecycle emails to a workspace's Owners, once per kind and Owner, and the activation signals,
 // once per workspace, by a sweep of the run worker. Only the workspaces created on the web (with their onboarding row,
 // born in the Trial) take part. Never the content of a Room.
 
@@ -27,13 +27,23 @@ const DAY_MS = 24 * HOUR_MS;
 const LOOKBACK_MS = 40 * DAY_MS;
 /** "Activated" counts the first 7 days; a day more lets a Run asked on the seventh day finish. */
 const ACTIVATION_READ_MS = ACTIVATION_WINDOW_MS + DAY_MS;
-/** The answered Runs read per workspace: far more than the 5 that activate it. */
-const RUNS_READ = 500;
+/** The answered Runs read per page, until the first 7 days and a first answer to a person are covered. */
+const RUNS_PER_PAGE = 200;
 
 export type OnboardingSweepResult = {
   emails: Array<{ kind: LifecycleEmailKind; outcome: LifecycleEmailOutcome }>;
   firstValues: Array<{ seconds: number }>;
   activated: number;
+};
+
+/**
+ * Told of each email and signal as soon as it is written, so a later workspace that fails the sweep does not lose the
+ * ones already recorded (their marks keep them from being found again).
+ */
+export type OnboardingRecorder = {
+  email(kind: LifecycleEmailKind, outcome: LifecycleEmailOutcome): void;
+  firstValue(seconds: number): void;
+  activated(): void;
 };
 
 /**
@@ -43,30 +53,69 @@ export type OnboardingSweepResult = {
  */
 export async function sweepOnboarding(
   deps: Pick<Deps, "db" | "clock" | "logger" | "mailer">,
+  { recorder, runsPerPage = RUNS_PER_PAGE }: { recorder?: OnboardingRecorder; runsPerPage?: number } = {},
 ): Promise<OnboardingSweepResult> {
   const now = deps.clock.now();
   const result: OnboardingSweepResult = { emails: [], firstValues: [], activated: 0 };
+  const record: OnboardingRecorder = {
+    email: (kind, outcome) => {
+      result.emails.push({ kind, outcome });
+      recorder?.email(kind, outcome);
+    },
+    firstValue: (seconds) => {
+      result.firstValues.push({ seconds });
+      recorder?.firstValue(seconds);
+    },
+    activated: () => {
+      result.activated += 1;
+      recorder?.activated();
+    },
+  };
   for (const row of await dangerouslyListOnboardingsCreatedSince(deps.db, new Date(now.getTime() - LOOKBACK_MS))) {
     const scope = { workspaceId: row.workspaceId };
-    const runs = await answeredRunsByPeople(deps, scope, now);
-    await signal(deps, scope, row, runs, now, result);
-    const due = await emailsDue(deps, scope, row, runs, now);
-    if (due.length > 0) result.emails.push(...(await sendToOwners(deps, scope, due, now)));
+    const age = now.getTime() - row.createdAt.getTime();
+    // Once the first value is marked, the Runs only matter for "activated", while its days can still be read.
+    const needsRuns = row.firstValueAt === null || (row.activatedAt === null && age < ACTIVATION_READ_MS);
+    const runs = needsRuns
+      ? await answeredRunsByPeople(deps, scope, { createdAt: row.createdAt, now, runsPerPage })
+      : [];
+    await signal(deps, scope, row, runs, now, record);
+    const answered = row.firstValueAt !== null || runs.length > 0;
+    const due = await emailsDue(deps, scope, row, answered, now);
+    if (due.length > 0) await sendToOwners(deps, scope, due, now, record);
   }
   return result;
 }
 
-/** The workspace's Runs a person asked for (not a Routine's firing, not an agent) that were answered. */
-async function answeredRunsByPeople(deps: Pick<Deps, "db">, scope: WorkspaceScope, now: Date): Promise<AnsweredRun[]> {
-  const rows = await listAnsweredRuns(deps.db, scope, { asOf: now, limit: RUNS_READ });
-  const byPeople = await findTriggersByPeople(
-    deps.db,
-    scope,
-    rows.map((row) => ({ roomId: row.roomId, seq: row.triggerSeq })),
-  );
-  return rows
-    .filter((row) => byPeople.has(`${row.roomId}:${row.triggerSeq}`))
-    .map((row) => ({ requestedAt: row.createdAt, answeredAt: row.finishedAt, requestedBy: row.requestedBy }));
+/**
+ * The workspace's Runs a person asked for (not a Routine's firing, not an agent) that were answered, oldest first. Paged
+ * and filtered before any cut, so Runs of Routines never hide a person's: it reads on until the first 7 days are past
+ * with a first answer found, or the Runs end.
+ */
+async function answeredRunsByPeople(
+  deps: Pick<Deps, "db">,
+  scope: WorkspaceScope,
+  { createdAt, now, runsPerPage }: { createdAt: Date; now: Date; runsPerPage: number },
+): Promise<AnsweredRun[]> {
+  const windowEnd = createdAt.getTime() + ACTIVATION_WINDOW_MS;
+  const runs: AnsweredRun[] = [];
+  let after: { createdAt: Date; id: string } | undefined;
+  for (;;) {
+    const rows = await listAnsweredRuns(deps.db, scope, { asOf: now, limit: runsPerPage, after });
+    const byPeople = await findTriggersByPeople(
+      deps.db,
+      scope,
+      rows.map((row) => ({ roomId: row.roomId, seq: row.triggerSeq })),
+    );
+    for (const row of rows) {
+      if (byPeople.has(`${row.roomId}:${row.triggerSeq}`))
+        runs.push({ requestedAt: row.createdAt, answeredAt: row.finishedAt, requestedBy: row.requestedBy });
+    }
+    const last = rows.at(-1);
+    if (last === undefined || rows.length < runsPerPage) return runs;
+    if (runs.length > 0 && last.createdAt.getTime() >= windowEnd) return runs;
+    after = { createdAt: last.createdAt, id: last.id };
+  }
 }
 
 async function signal(
@@ -75,21 +124,26 @@ async function signal(
   row: OnboardingSweepRow,
   runs: AnsweredRun[],
   now: Date,
-  result: OnboardingSweepResult,
+  record: OnboardingRecorder,
 ): Promise<void> {
   const workspaceId = toPublicId("workspace", scope.workspaceId);
   const firstValue = row.firstValueAt === null ? firstValueOf({ createdAt: row.createdAt, runs }) : null;
   if (firstValue !== null && (await markOnboardingSignal(deps.db, scope, { signal: "first_value", now }))) {
-    result.firstValues.push(firstValue);
+    record.firstValue(firstValue.seconds);
     // ADR-0014: the id and a number only.
     deps.logger.info("onboarding first value", { workspaceId, secondsSinceCreated: firstValue.seconds });
   }
-  if (row.activatedAt !== null || now.getTime() - row.createdAt.getTime() >= ACTIVATION_READ_MS) return;
+  const age = now.getTime() - row.createdAt.getTime();
+  if (row.activatedAt !== null || age >= ACTIVATION_READ_MS) return;
   if (runs.length === 0) return;
-  const hasSource = (await hasUsableTool(deps.db, scope)) || (await hasUsableKnowledgeConnection(deps.db, scope));
+  // The source is read as it is now, so it counts only within the 7 days: the day after them is only for a Run asked in
+  // them to finish, and a source connected on the eighth day does not activate.
+  const hasSource =
+    age < ACTIVATION_WINDOW_MS &&
+    ((await hasUsableTool(deps.db, scope)) || (await hasUsableKnowledgeConnection(deps.db, scope)));
   if (!isActivated({ createdAt: row.createdAt, runs, hasSource })) return;
   if (!(await markOnboardingSignal(deps.db, scope, { signal: "activated", now }))) return;
-  result.activated += 1;
+  record.activated();
   deps.logger.info("onboarding activated", { workspaceId });
 }
 
@@ -98,15 +152,17 @@ async function emailsDue(
   deps: Pick<Deps, "db">,
   scope: WorkspaceScope,
   row: OnboardingSweepRow,
-  runs: AnsweredRun[],
+  answered: boolean,
   now: Date,
 ): Promise<LifecycleEmailKind[]> {
   const age = now.getTime() - row.createdAt.getTime();
   const due: LifecycleEmailKind[] = [];
   if (age < DAY_MS) due.push("welcome");
   // No Run a person asked for was answered yet: the team is still waiting for a first task.
-  if (age >= DAY_MS && age < 3 * DAY_MS && runs.length === 0) due.push("first_task_nudge");
-  if (age >= 3 * DAY_MS && age < 7 * DAY_MS && !(await hasTeammates(deps.db, scope))) due.push("invite_nudge");
+  if (age >= DAY_MS && age < 3 * DAY_MS && !answered) due.push("first_task_nudge");
+  // Alone: one active person in the workspace; a removed member does not count, nor an invite not yet accepted.
+  if (age >= 3 * DAY_MS && age < 7 * DAY_MS && (await listMemberRecords(deps.db, scope)).length <= 1)
+    due.push("invite_nudge");
   const trialLeft = await trialLeftMs(deps, scope, now);
   if (trialLeft !== null) {
     if (trialLeft > DAY_MS && trialLeft <= 5 * DAY_MS) due.push("trial_ending_5_days");
@@ -125,20 +181,24 @@ async function trialLeftMs(deps: Pick<Deps, "db">, scope: WorkspaceScope, now: D
 
 /**
  * Each email of `kinds` to each Owner, claimed per kind and Owner: only the sweep that wrote the row sends, and an
- * email that was not sent or failed is not tried again (its row keeps the outcome).
+ * email that was not sent or failed is not tried again (its row keeps the outcome). Each Owner is checked again right
+ * before the claim, so one removed or no longer an Owner while an earlier email was sending gets none.
  */
 async function sendToOwners(
   deps: Pick<Deps, "db" | "logger" | "mailer">,
   scope: WorkspaceScope,
   kinds: LifecycleEmailKind[],
   now: Date,
-): Promise<OnboardingSweepResult["emails"]> {
+  record: OnboardingRecorder,
+): Promise<void> {
   const workspace = await findWorkspace(deps.db, scope, scope.workspaceId);
   const plan = await findWorkspacePlan(deps, scope);
   const owners = (await listMemberRecords(deps.db, scope)).filter((member) => canSetUpWorkspace(member));
-  const emails: OnboardingSweepResult["emails"] = [];
   for (const kind of kinds) {
     for (const owner of owners) {
+      const asOwner = { userId: owner.userId, workspaceId: scope.workspaceId, role: "owner" as const };
+      const role = await findActiveRole(deps.db, asOwner, owner.userId);
+      if (role === null || !canSetUpWorkspace({ role })) continue;
       if (!(await claimLifecycleEmail(deps.db, scope, { kind, userId: owner.userId, now }))) continue;
       const email = lifecycleEmailOf(kind, owner.email, {
         workspaceName: workspace?.name ?? "Your workspace",
@@ -153,10 +213,9 @@ async function sendToOwners(
         kind,
         outcome,
       });
-      emails.push({ kind, outcome });
+      record.email(kind, outcome);
     }
   }
-  return emails;
 }
 
 const day = (at: Date) =>
@@ -183,7 +242,7 @@ function lifecycleEmailOf(
     first_task_nudge: {
       subject: `Your team in ${name} is waiting for a first task`,
       lines: [
-        `Nobody has asked the agents of ${name} for anything yet.`,
+        `The agents of ${name} have not answered a first task yet.`,
         "Open General and mention an agent with something you need done today: a summary, a draft, an answer.",
       ],
     },

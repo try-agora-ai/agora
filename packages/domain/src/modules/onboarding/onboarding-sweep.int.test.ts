@@ -10,6 +10,7 @@ import { ATLAS, mentionOf } from "../../testing/runs.ts";
 import { linearTool, toolServerFor } from "../../testing/tools.ts";
 import { createAgent } from "../agents/index.ts";
 import { setWorkspacePlan } from "../billing/index.ts";
+import { removeMember } from "../identity/index.ts";
 import { classifyToolOperations } from "../library/index.ts";
 import { addRoomAgent, listRooms, postMessage } from "../rooms/index.ts";
 import { changeRunState, postRunReply, queueRuns, retryRun } from "../runs/index.ts";
@@ -380,4 +381,95 @@ it("alone, a Tool whose operations are all off does not activate; one operation 
   const oneOn = await sweepOnboarding(deps);
 
   expect([allOff.activated, oneOn.activated]).toEqual([0, 1]);
+});
+
+// fails if: the cut of the answered Runs comes before the filter of who asked, so Runs of Routines hide a person's
+// answered Run from the first value (and let the first-task nudge go out)
+it("Runs of Routines before a person's do not hide the person's first value, however many pages they fill", async () => {
+  const { deps, moveTo } = movableDeps();
+  const acme = await ownerOf(deps, ada, "Acme");
+  const ask = await atlasIn(deps, acme);
+  for (const at of [60_000, 2 * 60_000, 3 * 60_000, 4 * 60_000, 5 * 60_000]) {
+    moveTo(after(at));
+    await ask(acme, { routine: true });
+  }
+  moveTo(after(6 * 60_000));
+  await ask(acme);
+
+  const swept = await sweepOnboarding(deps, { runsPerPage: 2 });
+
+  expect(swept.firstValues).toEqual([{ seconds: 360 }]);
+});
+
+// fails if: the counts reach the recorder only at the end of the sweep, so a workspace that fails later loses the ones
+// already written, whose marks keep them from being found again
+it("each email reaches the recorder as soon as it is written, before the next workspace is swept", async () => {
+  const { deps } = movableDeps();
+  await ownerOf(deps, ada, "Acme");
+  await ownerOf(deps, linus, "Globex");
+  const sentWhenRecorded: number[] = [];
+
+  await sweepOnboarding(deps, {
+    recorder: {
+      email: () => sentWhenRecorded.push(deps.mailer.sent.length),
+      firstValue: () => undefined,
+      activated: () => undefined,
+    },
+  });
+
+  expect(sentWhenRecorded).toEqual([1, 2]);
+});
+
+// fails if: a source connected after the first 7 days activates a workspace that had no source within them
+it("a usable Tool connected on the eighth day does not activate a workspace alone in its first 7 days", async () => {
+  linear = await startFakeLinearMcpServer(TOKEN);
+  const { deps, moveTo } = movableDeps({ toolServer: toolServerFor(linear) });
+  const acme = await ownerOf(deps, ada, "Acme");
+  const ask = await atlasIn(deps, acme);
+  for (const at of [HOUR, 2 * HOUR, 3 * HOUR, DAY + HOUR, DAY + 2 * HOUR]) {
+    moveTo(after(at));
+    await ask(acme);
+  }
+  await sweepOnboarding(deps);
+
+  moveTo(after(7 * DAY + HOUR));
+  await linearTool(deps, acme, linear, { token: TOKEN, read: ["list_issues"] });
+  const eighthDay = await sweepOnboarding(deps);
+
+  expect(eighthDay.activated).toBe(0);
+});
+
+// fails if: a member who was removed still counts as a second person, and the Owner left alone gets no invite nudge
+it("an Owner whose only teammate was removed is nudged to invite on the third day", async () => {
+  const { deps, moveTo } = movableDeps();
+  const acme = await ownerOf(deps, ada, "Acme");
+  const bob = await personIn(deps, acme.workspaceId, bea, "member");
+  moveTo(after(DAY));
+  const removed = await removeMember(deps, acme, { userId: bob.auth.userId }, async () => undefined);
+  if (!removed.ok) throw new Error(removed.error.code);
+
+  moveTo(after(3 * DAY));
+  await sweepOnboarding(deps);
+
+  expect(sent(deps)).toEqual([["ada@acme.test", "invite_nudge"]]);
+});
+
+// fails if: the Owners are read once for every email, so one removed while an earlier email was sending still gets theirs
+it("an Owner removed while another Owner's email is sending gets no email", async () => {
+  const { deps } = movableDeps();
+  const acme = await ownerOf(deps, ada, "Acme");
+  const cidOwner = await personIn(deps, acme.workspaceId, cid, "owner");
+  const removingMailer = {
+    send: async (email: Parameters<typeof deps.mailer.send>[0]) => {
+      if (email.to === "ada@acme.test") {
+        const removed = await removeMember(deps, acme, { userId: cidOwner.auth.userId }, async () => undefined);
+        if (!removed.ok) throw new Error(removed.error.code);
+      }
+      return deps.mailer.send(email);
+    },
+  };
+
+  await sweepOnboarding({ ...deps, mailer: removingMailer });
+
+  expect(sent(deps)).toEqual([["ada@acme.test", "welcome"]]);
 });

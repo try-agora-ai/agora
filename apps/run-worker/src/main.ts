@@ -298,10 +298,14 @@ const stopOnboardingSweep = every(
     ran: "onboarding sweep ran",
   },
   async () => {
-    const swept = await sweepOnboarding(deps);
-    for (const email of swept.emails) recordLifecycleEmail(email.kind, email.outcome);
-    for (const firstValue of swept.firstValues) recordOnboardingFirstValue(firstValue.seconds);
-    for (let i = 0; i < swept.activated; i += 1) recordOnboardingActivated();
+    // Each one counted as it is written: a later workspace that fails the sweep does not lose them.
+    const swept = await sweepOnboarding(deps, {
+      recorder: {
+        email: recordLifecycleEmail,
+        firstValue: recordOnboardingFirstValue,
+        activated: recordOnboardingActivated,
+      },
+    });
     return { emails: swept.emails.length, firstValues: swept.firstValues.length, activated: swept.activated };
   },
 );

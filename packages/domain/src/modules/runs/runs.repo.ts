@@ -777,6 +777,7 @@ export async function sumRunCost(db: Db, auth: AuthContext, window: { from: Date
 
 /** #1414 (ADR-0174): a Run answered with a post in its Room, and the message that asked for it. */
 type AnsweredRunRow = {
+  id: string;
   roomId: string;
   triggerSeq: number;
   requestedBy: string;
@@ -785,17 +786,19 @@ type AnsweredRunRow = {
 };
 
 /**
- * #1414 (ADR-0174): the workspace's Runs asked up to `asOf` that ended with a post (`done`, `posted`), not counting a
- * retry of another Run (`retry_of`), oldest first, at most `limit`: the facts of the first value and of "activated".
- * Who wrote the trigger is the Room's to say.
+ * #1414 (ADR-0174): a page of the workspace's Runs asked up to `asOf` that ended with a post (`done`, `posted`), not
+ * counting a retry of another Run (`retry_of`), oldest first, after the Run `after` and at most `limit`: the facts of the
+ * first value and of "activated". Who wrote the trigger is the Room's to say, so the caller pages on until it has them.
  */
 export async function listAnsweredRuns(
   db: Db | Tx,
   scope: WorkspaceScope,
-  input: { asOf: Date; limit: number },
+  input: { asOf: Date; limit: number; after?: { createdAt: Date; id: string } | undefined },
 ): Promise<AnsweredRunRow[]> {
+  const after = input.after;
   const rows = await db
     .select({
+      id: run.id,
       roomId: run.roomId,
       triggerSeq: run.triggerSeq,
       requestedBy: run.requestedBy,
@@ -810,6 +813,7 @@ export async function listAnsweredRuns(
         eq(run.outcome, "posted"),
         isNull(run.retryOf),
         lte(run.createdAt, input.asOf),
+        after && or(gt(run.createdAt, after.createdAt), and(eq(run.createdAt, after.createdAt), gt(run.id, after.id))),
       ),
     )
     .orderBy(asc(run.createdAt), asc(run.id))
