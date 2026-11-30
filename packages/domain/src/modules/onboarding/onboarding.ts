@@ -5,7 +5,7 @@ import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { countActiveAgents } from "../agents/index.ts";
 import { startTrialIn, type TrialStarted } from "../billing/index.ts";
-import { hasTeammates, signUpRefusalOf, type Viewer } from "../identity/index.ts";
+import { dangerouslyFindMembershipOfUser, hasTeammates, signUpRefusalOf, type Viewer } from "../identity/index.ts";
 import { createWorkspaceWithDefaultRoom, hasActiveTool, hasKnowledgeConnection } from "../library/index.ts";
 import { canSetUpWorkspace, type SignUpRefusal } from "../policy/index.ts";
 import { hasRequestedRun } from "../runs/index.ts";
@@ -40,7 +40,12 @@ export async function createWorkspaceWithOnboarding(
   origin: { clientIp?: string | undefined } = {},
 ) {
   if (deps.signUp === "open") {
-    const limited = await overSignUpLimits(deps, origin.clientIp, () => signUpRefusalOf(deps, viewer.user.id));
+    // A person in a workspace gets the answer the creation gives them (#9), not a sign-up refusal.
+    const refusalOf = async () =>
+      (await dangerouslyFindMembershipOfUser(deps.db, viewer.user.id))
+        ? { code: "already_in_workspace" as const }
+        : signUpRefusalOf(deps, viewer.user.id);
+    const limited = await overSignUpLimits(deps, origin.clientIp, refusalOf);
     if (limited) return err(limited);
   }
   let trial: TrialStarted | undefined;
@@ -153,8 +158,14 @@ const DAY_SECONDS = 24 * 60 * 60;
 async function overSignUpLimits(
   deps: Pick<Deps, "redis" | "signUpLimits">,
   clientIp: string | undefined,
-  refusalOf: () => Promise<SignUpRefusal | undefined>,
-): Promise<SignUpRefusal | { code: "signup_rate_limited" } | { code: "signup_budget_exhausted" } | undefined> {
+  refusalOf: () => Promise<SignUpRefusal | { code: "already_in_workspace" } | undefined>,
+): Promise<
+  | SignUpRefusal
+  | { code: "already_in_workspace" }
+  | { code: "signup_rate_limited" }
+  | { code: "signup_budget_exhausted" }
+  | undefined
+> {
   if (clientIp) {
     // The hash keeps the network address out of Valkey's keys; the day is a window from the first attempt.
     const ip = createHash("sha256").update(clientIp).digest("hex");
