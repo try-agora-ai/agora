@@ -132,7 +132,7 @@ it("an operation with a schema the run cannot offer is not offered, and the Tool
 
   await generate(deps, runtime, owner, runId);
 
-  expect(runtime.toolsOffered).toEqual([["linear__list_issues", "wait_for_run"]]);
+  expect(runtime.toolsOffered).toEqual([["linear_acme__list_issues", "wait_for_run"]]);
   const tool = await getTool(deps, owner, { toolId });
   expect(tool.ok && tool.value.operations.map(({ name, problem }) => ({ name, problem }))).toEqual([
     { name: "get_cycle", problem: 'The input schema refers to "#/$defs/Id", which it does not define.' },
@@ -153,7 +153,8 @@ it("a description over 4 KB reaches the model cut with a notice, and the Tool's 
 
   const [described] = runtime.toolsDescribed[0] ?? [];
   expect(described?.description).toBe(
-    `${"d".repeat(4 * 1024)} [The description was cut at 4 KB.] (the operation list_issues of the Tool Linear).`,
+    // #1401 puts the Tool and its account first; the server's description follows, cut.
+    `[Linear · account agora-bot@acme.test · shared] ${"d".repeat(4 * 1024)} [The description was cut at 4 KB.] (the operation list_issues of the Tool Linear).`,
   );
   const tool = await getTool(deps, owner, { toolId });
   expect(tool.ok && tool.value.operations[0]?.description).toBe(long);
@@ -166,7 +167,7 @@ it("a 403 on a read tells the model the account has no access, and the Tool stay
   const { owner, roomId, agentId, toolId, runId } = await runWithLinear(deps);
   toolServer.failNext("forbidden");
   const runtime = new FakeAgentRuntime()
-    .willCallTool("linear__list_issues", {}, (output) => output)
+    .willCallTool("linear_acme__list_issues", {}, (output) => output)
     .willReply("Nothing.");
 
   const reply = await generate(deps, runtime, owner, runId);
@@ -176,7 +177,7 @@ it("a 403 on a read tells the model the account has no access, and the Tool stay
     "The Tool's account has no access to this: nothing was done. Ask for something it can see, or tell the person who asked.",
   );
   expect(outcomes(deps)).toEqual(["forbidden"]);
-  expect(runtime.toolsOffered[1]).toEqual(["linear__create_issue", "linear__list_issues", "wait_for_run"]);
+  expect(runtime.toolsOffered[1]).toEqual(["linear_acme__create_issue", "linear_acme__list_issues", "wait_for_run"]);
   const tool = await getTool(deps, owner, { toolId });
   expect(tool.ok && tool.value.needsReconnecting).toBe(false);
 });
@@ -197,7 +198,7 @@ it.each([
   const { deps, toolServer } = withServer();
   const { owner, runId } = await runWithLinear(deps);
   toolServer.failNext(failure);
-  const runtime = new FakeAgentRuntime().willCallTool("linear__list_issues", {}, (output) => output);
+  const runtime = new FakeAgentRuntime().willCallTool("linear_acme__list_issues", {}, (output) => output);
 
   const reply = await generate(deps, runtime, owner, runId);
 
@@ -212,7 +213,7 @@ it("an operation the server no longer has tells the model the Tool changed", asy
   const { deps, toolServer } = withServer();
   const { owner, runId } = await runWithLinear(deps);
   toolServer.failNext("operation_missing");
-  const runtime = new FakeAgentRuntime().willCallTool("linear__list_issues", {}, (output) => output);
+  const runtime = new FakeAgentRuntime().willCallTool("linear_acme__list_issues", {}, (output) => output);
 
   const reply = await generate(deps, runtime, owner, runId);
 
@@ -297,5 +298,5 @@ it("an operation's schema problem is the Tool's own: another workspace's Tool wi
 
   await generate(deps, runtime, owner, runId);
 
-  expect(runtime.toolsOffered).toEqual([["linear__list_issues", "wait_for_run"]]);
+  expect(runtime.toolsOffered).toEqual([["linear_acme__list_issues", "wait_for_run"]]);
 });
