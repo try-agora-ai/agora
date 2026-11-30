@@ -285,6 +285,10 @@ export const RoomEventType = z.enum([
   "call.nothing_to_summarize",
   "call.out_of_credits",
   "call.agents_idle",
+  // #1405: an agent's run asked the Owners for a Tool it was not given, and an Owner's decision; ids only.
+  "tool_request.created",
+  "tool_request.accepted",
+  "tool_request.declined",
 ]);
 
 /** #905: expression only; never feedback to an agent or a command. */
@@ -875,6 +879,25 @@ const CreationDeclined = z.lazy(() =>
 );
 
 /**
+ * #1405: an agent's run asked the Owners for a Tool of the workspace it was not given (`created`), and an Owner gave it
+ * (`accepted`) or declined (`declined`). The system writes them, with nothing in them: the Room's log is read by every
+ * member, and the request, its agent, its Tool and who decided are only for who may see them. The card reads them
+ * through `GET /tool-requests/room/:roomId`, which says the `seq` of each request's `created` and checks the reader at
+ * each read; a decision only tells the card to read again.
+ */
+const toolRequestEvent = <T extends "tool_request.created" | "tool_request.accepted" | "tool_request.declined">(
+  type: T,
+) =>
+  z.strictObject({
+    seq: z.number().int().positive(),
+    eventId: EventId,
+    type: z.literal(type),
+    author: z.strictObject({ type: z.literal("system") }),
+    payload: z.strictObject({}),
+    createdAt: z.iso.datetime(),
+  });
+
+/**
  * #988 (ADR-0110): the events of the Room's memory carry ids, the kind, who acted and the seqs it came from; never the
  * statement nor the rationale, which live in the item and can be deleted permanently.
  */
@@ -1071,6 +1094,9 @@ export const RoomEvent = z.discriminatedUnion("type", [
   CallNothingToSummarize,
   CallOutOfCredits,
   CallAgentsIdle,
+  toolRequestEvent("tool_request.created"),
+  toolRequestEvent("tool_request.accepted"),
+  toolRequestEvent("tool_request.declined"),
 ]);
 export type RoomEvent = z.infer<typeof RoomEvent>;
 

@@ -64,6 +64,14 @@ export async function holdingCollection<T>(collectionId: string, race: () => Pro
   return holdingRow("select id from collection where id = $1 for update", collectionId, race);
 }
 
+/**
+ * #1405: the same as `holdingRoom`, on an agent's row, with the lock a change of its version takes: what waits for it
+ * after taking a Tool's row keeps that Tool's row meanwhile.
+ */
+export async function holdingAgent<T>(agentId: string, race: () => Promise<T>): Promise<T> {
+  return holdingRow("select id from agent where id = $1 for update", agentId, race);
+}
+
 async function holdingRow<T>(lockSql: string, params: string | string[], race: () => Promise<T>): Promise<T> {
   const holder = await testWorker().db.$client.connect();
   try {

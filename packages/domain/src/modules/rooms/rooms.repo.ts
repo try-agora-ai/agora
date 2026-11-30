@@ -1642,6 +1642,13 @@ export function toRoomEvent(row: EventRow): RoomEvent {
     }
     return { ...base, type: "approval.cancelled", payload: { approvalId, runId, stoppedBy } };
   }
+  if (
+    row.type === "tool_request.created" ||
+    row.type === "tool_request.accepted" ||
+    row.type === "tool_request.declined"
+  ) {
+    return { ...base, type: row.type, payload: {} };
+  }
   if (row.type === "creation.proposed") {
     const proposalId = field("proposalId");
     const proposal = field("proposal");

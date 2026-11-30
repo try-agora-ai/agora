@@ -121,6 +121,12 @@ export { startReconnection } from "./start-reconnection.ts";
 export { startToolOAuth, startToolReconnection } from "./start-tool-oauth.ts";
 export { toolAccountLabels } from "./tool-account-labels.ts";
 export { findToolCatalogId } from "./tool-mark.ts";
+export {
+  decideToolRequest,
+  listPendingToolRequests,
+  listRoomToolRequests,
+  requestToolForAgent,
+} from "./tool-requests.ts";
 export { listToolUsers } from "./tool-users.ts";
 export type { ToolView } from "./tool-view.ts";
 export { findActiveToolNames, findToolAccountMode, hasActiveTool, hasUsableTool } from "./tools.repo.ts";

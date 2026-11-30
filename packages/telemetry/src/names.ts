@@ -432,6 +432,10 @@ export const UNKNOWN_SPAN_NAME = "span";
 export const METRIC_ROOM_ACCESS_REQUEST_COUNT = "agora.room.access_request.count";
 export const ATTR_AGORA_ACCESS_REQUEST_RESULT = "agora.access_request.result";
 
+/** #1405: the Owners' decisions on agents' requests for a Tool, by result: `accepted`, `declined` or a refusal's code. */
+export const METRIC_TOOL_REQUEST_DECISION_COUNT = "agora.tool_request.decision.count";
+export const ATTR_AGORA_TOOL_REQUEST_DECISION = "agora.tool_request.result";
+
 /** #1232: the feedbacks people sent the Agora team, by kind: `problem`, `idea` or `other`. Never the text. */
 export const METRIC_FEEDBACK_SENT_COUNT = "agora.feedback.sent.count";
 export const ATTR_AGORA_FEEDBACK_KIND = "agora.feedback.kind";

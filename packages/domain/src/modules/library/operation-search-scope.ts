@@ -32,7 +32,7 @@ export type OperationSearchScope = {
   permissionsVersion: number;
   tools: RoomTool[];
   unavailable: UnavailableRoomOperation[];
-  suggested: Array<{ name: string }>;
+  suggested: Array<{ id: string; name: string; prefix: string }>;
 };
 
 export async function readOperationSearchScope(
@@ -96,11 +96,15 @@ async function listUnavailableOperations(
   );
 }
 
-async function listSuggestedTools(
+/**
+ * The Tools of the workspace the agent was not given that `canSuggestToolInRoom` lets the run name, read in `tx`: what
+ * the search names and, #1405, the only Tools the run may ask the Owners for.
+ */
+export async function listSuggestedTools(
   tx: Tx,
   auth: AuthContext,
   input: { roomId: string; agentToolIds: string[]; byRoutine: boolean },
-): Promise<Array<{ name: string }>> {
+): Promise<Array<{ id: string; name: string; prefix: string }>> {
   if (input.byRoutine) return [];
   const records = (await listToolRecords(tx, auth)).filter((record) => !input.agentToolIds.includes(record.id));
   if (records.length === 0) return [];
@@ -120,7 +124,7 @@ async function listSuggestedTools(
       roomPeople,
       byRoutine: false,
     })
-      ? [{ name: record.name }]
+      ? [{ id: record.id, name: record.name, prefix: record.prefix }]
       : [],
   );
 }
