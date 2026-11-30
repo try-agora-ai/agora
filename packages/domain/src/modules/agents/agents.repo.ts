@@ -220,16 +220,35 @@ export async function findAgentSummaries(
   db: Db | Tx,
   auth: AuthContext,
   agentIds: string[],
-): Promise<Map<string, { name: string; archived: boolean; createdBy: string; origin: string | null }>> {
+): Promise<
+  Map<
+    string,
+    { name: string; archived: boolean; createdBy: string; origin: string | null; templateAgent: string | null }
+  >
+> {
   if (agentIds.length === 0) return new Map();
   const rows = await db
-    .select({ id: agent.id, name: agent.name, status: agent.status, createdBy: agent.createdBy, origin: agent.origin })
+    .select({
+      id: agent.id,
+      name: agent.name,
+      status: agent.status,
+      createdBy: agent.createdBy,
+      origin: agent.origin,
+      templateAgent: agent.templateAgent,
+    })
     .from(agent)
     .where(and(inWorkspace(agent.workspaceId, auth), inArray(agent.id, agentIds)));
   return new Map(
     rows.map((row) => [
       row.id,
-      { name: row.name, archived: asStatus(row.status) === "archived", createdBy: row.createdBy, origin: row.origin },
+      {
+        name: row.name,
+        archived: asStatus(row.status) === "archived",
+        createdBy: row.createdBy,
+        origin: row.origin,
+        // #1411 (ADR-0175): the template agent it was written for, `<template>.<key>`; `null` for any other agent.
+        templateAgent: row.templateAgent,
+      },
     ]),
   );
 }

@@ -25,7 +25,7 @@ import { runCreditGuard } from "./run-credits.ts";
 import { contextBudget, DYNAMIC_BAND_TOKENS, systemPromptOf, tokensOf } from "./run-prompt.ts";
 import { takeRunSteering } from "./run-steering.ts";
 import { attemptUsageRecorder, type RunUsageEvents } from "./run-usage-events.ts";
-import { findRun, recordRunSpent } from "./runs.repo.ts";
+import { findRun, findRunWelcome, recordRunSpent } from "./runs.repo.ts";
 import {
   declaredDefinitionTokens,
   type PendingAction,
@@ -262,7 +262,11 @@ async function generate(
       return true;
     },
   };
-  let { tools, instructions } = await runTools(deps, auth, toolInput);
+  // #1411 (ADR-0171): a welcome, set off by someone entering the Room, acts on nothing: no tool, no reaction.
+  const welcome = (await findRunWelcome(deps.db, auth, run)) !== undefined;
+  const offered = async (input: RunToolsInput): Promise<Awaited<ReturnType<typeof runTools>>> =>
+    welcome ? { tools: [], instructions: null } : runTools(deps, auth, input);
+  let { tools, instructions } = await offered(toolInput);
   // #1404 (ADR-0167): a deferred tool takes room in the context only once declared: loaded before the pause, or later.
   const definitionTokens = () => declaredDefinitionTokens(tools, resume?.transcript.loaded ?? []);
   const reservedTokens = () =>
@@ -290,14 +294,14 @@ async function generate(
     });
     if (!context.ok) return context;
     if (wasCut || !context.value.contextCut) break;
-    ({ tools, instructions } = await runTools(deps, auth, { ...toolInput, historyCut: true }));
+    ({ tools, instructions } = await offered({ ...toolInput, historyCut: true }));
   }
   // #984: the tools' instructions and the social closure are fixed too: before the Room's memory and what changes.
   const { prompt, ...sent } = context.value;
   for (const source of memorySources) if (!received.some((item) => item.ref === source.ref)) received.push(source);
   const systemPrompt = systemPromptOf({
     ...prompt,
-    fixed: [...prompt.fixed, ...(instructions === null ? [] : [instructions]), SOCIAL_CLOSURE],
+    fixed: [...prompt.fixed, ...(instructions === null ? [] : [instructions]), ...(welcome ? [] : [SOCIAL_CLOSURE])],
   });
   // #522: what the generation does shows on its agent's line; a generation after the gate refused one writes again.
   // The gate writes nothing else before a generation: its release, or its hold, ends the run.

@@ -35,6 +35,7 @@ import {
   renameRoom,
   rewriteDraft,
   saveRoomTurnTaking,
+  saveRoomWelcome,
   uploadAttachment,
 } from "@/lib/api.ts";
 import type { CallAudioParticipant } from "@/lib/call-audio.ts";
@@ -145,9 +146,22 @@ type Props = {
     | "canRestore"
     | "turnTaking"
     | "canChangeTurnTaking"
+    | "welcomeNewMembers"
+    | "canChangeWelcome"
   > &
     Partial<RoomPermissions> &
-    Partial<Pick<RoomResponse, "archived" | "canArchive" | "canRestore" | "turnTaking" | "canChangeTurnTaking">> & {
+    Partial<
+      Pick<
+        RoomResponse,
+        | "archived"
+        | "canArchive"
+        | "canRestore"
+        | "turnTaking"
+        | "canChangeTurnTaking"
+        | "welcomeNewMembers"
+        | "canChangeWelcome"
+      >
+    > & {
       agents?: RoomResponse["agents"];
       members: OpenedMember[];
     };
@@ -233,6 +247,9 @@ const { Area: RoomMemoryPanel } = memoryPanel;
 const { Area: RoomCalls } = lazyArea("room-calls", () => import("./room-calls.tsx").then((module) => module.RoomCalls));
 // #1328: Settings' switch of how the agents join the conversation, with its Switch, loaded when Settings opens: the Work
 // chunk stays under its 500 kB (ADR-0074).
+const { Area: RoomWelcome } = lazyArea("room-welcome", () =>
+  import("./room-welcome.tsx").then((module) => module.RoomWelcome),
+);
 const { Area: RoomTurnTaking } = lazyArea("room-turn-taking", () =>
   import("./room-turn-taking.tsx").then((module) => module.RoomTurnTaking),
 );
@@ -530,6 +547,7 @@ export function RoomView({
   const permissions = useRoomPermissions(client, room, user.id, log.events);
   // #1328: how the Room's agents join the conversation, as read with the Room and as the admin last saved it.
   const [turnTaking, setTurnTaking] = useState(room.turnTaking ?? "natural");
+  const [welcomeNewMembers, setWelcomeNewMembers] = useState(room.welcomeNewMembers ?? true);
   const roomName = nameAfter(room.name, log.events);
   const archive = useRoomArchive({
     client,
@@ -939,6 +957,21 @@ export function RoomView({
     return failureText(result.failure);
   }
 
+  /** #1411: saves whether the team's lead welcomes new members; resolves with what to show when it was not saved. */
+  async function changeWelcome(next: boolean): Promise<string | null> {
+    const result = await saveRoomWelcome(client, room.id, next);
+    if (result.ok) {
+      setWelcomeNewMembers(result.value.welcomeNewMembers);
+      return null;
+    }
+    if (result.failure === "refused") return result.message;
+    if (result.failure === "unauthenticated") {
+      onSignedOut();
+      return null;
+    }
+    return failureText(result.failure);
+  }
+
   /** Renames the Room; resolves with what to show when it was not renamed, or `null`. */
   async function rename(name: string): Promise<string | null> {
     const trimmed = name.trim();
@@ -1290,6 +1323,9 @@ export function RoomView({
                   canChange={!archived && (room.canChangeTurnTaking ?? false)}
                   onChange={changeTurnTaking}
                 />
+                {!archived && room.canChangeWelcome === true && (
+                  <RoomWelcome welcomeNewMembers={welcomeNewMembers} onChange={changeWelcome} />
+                )}
               </Suspense>
             ) : undefined
           }

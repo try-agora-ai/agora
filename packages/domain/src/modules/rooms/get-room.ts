@@ -6,6 +6,7 @@ import { findActiveRole, findPeopleNames, findPhotoVersions } from "../identity/
 import {
   canArchiveRoom,
   canBringAgentToMeeting,
+  canChangeRoomWelcome,
   canChangeTurnTaking,
   canConfirmMemory,
   canManageMembers,
@@ -18,6 +19,7 @@ import { openRoomForReading, type WithConversationTalk } from "./owner-opening.t
 import type { RoomNotFound } from "./require-room-access.ts";
 import {
   findRoomTurnFacts,
+  findRoomWelcomeFacts,
   isRoomMemoryEnabled,
   listLiveMembers,
   listRoomAgentIds,
@@ -57,6 +59,9 @@ export type RoomDetail = RoomView & {
   /** #1328: how the Room's agents take a turn uncalled, and whether the person switches it. */
   turnTaking: TurnTaking;
   canChangeTurnTaking: boolean;
+  /** #1411 (ADR-0171): whether the team Room's lead welcomes new members, and whether the person switches it. */
+  welcomeNewMembers: boolean;
+  canChangeWelcome: boolean;
 };
 
 export async function getRoom(
@@ -77,6 +82,7 @@ export async function getRoom(
   // #439: archiving reads the role always, an Owner may be a member; the reading reads it only for someone outside.
   const workspaceRole = access.value.workspaceRole ?? (await findActiveRole(deps.db, auth, auth.userId));
   const archiveFacts = { ...access.value, workspaceRole };
+  const welcome = await findRoomWelcomeFacts(deps.db, auth, roomId);
   return ok({
     ...access.value.room,
     lastSeq: access.value.lastSeq,
@@ -94,6 +100,11 @@ export async function getRoom(
     canStartCall: canStartCall(auth, { ...access.value, callsConfigured: deps.callMedia !== undefined }),
     turnTaking: (await findRoomTurnFacts(deps.db, auth, roomId))?.turnTaking ?? "natural",
     canChangeTurnTaking: canChangeTurnTaking(auth, access.value),
+    welcomeNewMembers: welcome?.welcomeNewMembers ?? true,
+    canChangeWelcome: canChangeRoomWelcome(auth, {
+      ...access.value,
+      teamRoom: (welcome?.teamTemplate ?? null) !== null,
+    }),
     canBringAgentToMeeting: canBringAgentToMeeting(auth, {
       ...access.value,
       callsConfigured: deps.callMedia !== undefined && deps.meetingGateway !== undefined,

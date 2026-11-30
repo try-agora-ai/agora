@@ -324,6 +324,7 @@ export {
   RoomResponse,
   RoomRunParam,
   RoomTurnTakingBody,
+  RoomWelcomeBody,
   RunsNeedingAttentionResponse,
   StopRunBody,
   StopRunResponse,

@@ -14,6 +14,7 @@ import {
   type RoomListResponse,
   RoomParam,
   RoomTurnTakingBody,
+  RoomWelcomeBody,
   toPublicId,
   WorkSearchQuery,
   type WorkSearchResponse,
@@ -21,6 +22,7 @@ import {
 import {
   archiveRoomStoppingRuns,
   changeRoomTurnTaking,
+  changeRoomWelcome,
   createRoom,
   type Deps,
   getRoom,
@@ -63,6 +65,7 @@ import {
   ROOM_ARCHIVED,
   renameRoomProblem,
   restoreRoomProblem,
+  roomWelcomeProblem,
   turnTakingProblem,
 } from "./rooms.problems.ts";
 
@@ -216,6 +219,15 @@ export const roomRoutes = (deps: Deps) =>
         turnTaking: c.req.valid("json").turnTaking,
       });
       if (!result.ok) return problem(c, turnTakingProblem(result.error));
+      return c.json(result.value, 200);
+    })
+    // #1411 (ADR-0171): an admin of a team Room switches whether its lead welcomes new members.
+    .put("/:roomId/welcome", validate("param", RoomParam), validate("json", RoomWelcomeBody), async (c) => {
+      const result = await changeRoomWelcome({ ...deps, logger: c.get("logger") }, c.get("auth"), {
+        roomId: fromPublicId("room", c.req.valid("param").roomId) ?? "",
+        welcomeNewMembers: c.req.valid("json").welcomeNewMembers,
+      });
+      if (!result.ok) return problem(c, roomWelcomeProblem(result.error));
       return c.json(result.value, 200);
     })
     // #439: an active admin, or an Owner, archives the Room; an active admin restores it. Each answers its event.

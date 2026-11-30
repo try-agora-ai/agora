@@ -1,5 +1,5 @@
 {
-  "id": "cb7253af-89e9-41c1-a186-d12f7c1f6574",
+  "id": "8229b79e-d579-41fb-a4b1-f817376104bd",
   "prevId": "e638a10c-0082-40f3-9317-5b7ab46052e9",
   "version": "7",
   "dialect": "postgresql",
@@ -9505,12 +9505,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "company_area": {
-          "name": "company_area",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "team_template": {
           "name": "team_template",
           "type": "text",
@@ -9525,18 +9519,6 @@
         },
         "invite_step_done_at": {
           "name": "invite_step_done_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "knowledge_step_done_at": {
-          "name": "knowledge_step_done_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "plan_step_done_at": {
-          "name": "plan_step_done_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
@@ -9600,12 +9582,7 @@
         }
       },
       "policies": {},
-      "checkConstraints": {
-        "workspace_onboarding_company_area_check": {
-          "name": "workspace_onboarding_company_area_check",
-          "value": "\"workspace_onboarding\".\"company_area\" is null or \"workspace_onboarding\".\"company_area\" in ('support', 'sales', 'marketing', 'operations', 'product', 'engineering', 'other')"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.audit_entry": {
@@ -10283,6 +10260,13 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
+        },
+        "welcome_new_members": {
+          "name": "welcome_new_members",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
         },
         "agent_id": {
           "name": "agent_id",
@@ -12882,6 +12866,150 @@
           "value": "(\"run_tool_call\".\"kind\" = 'operation') = (\"run_tool_call\".\"tool_id\" is not null) and (\"run_tool_call\".\"tool_id\" is null) = (\"run_tool_call\".\"operation\" is null)"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.run_welcome": {
+      "name": "run_welcome",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "workspace_id": {
+          "name": "workspace_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "room_id": {
+          "name": "room_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "first_task": {
+          "name": "first_task",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "run_welcome_room_id_user_id_key": {
+          "name": "run_welcome_room_id_user_id_key",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "room_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "run_welcome_run_id_key": {
+          "name": "run_welcome_run_id_key",
+          "columns": [
+            {
+              "expression": "run_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "run_welcome_room_fk": {
+          "name": "run_welcome_room_fk",
+          "tableFrom": "run_welcome",
+          "tableTo": "room",
+          "columnsFrom": [
+            "workspace_id",
+            "room_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "run_welcome_user_fk": {
+          "name": "run_welcome_user_fk",
+          "tableFrom": "run_welcome",
+          "tableTo": "workspace_member",
+          "columnsFrom": [
+            "workspace_id",
+            "user_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "run_welcome_run_fk": {
+          "name": "run_welcome_run_fk",
+          "tableFrom": "run_welcome",
+          "tableTo": "run",
+          "columnsFrom": [
+            "workspace_id",
+            "run_id"
+          ],
+          "columnsTo": [
+            "workspace_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.workspace_domain": {

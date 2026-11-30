@@ -1,9 +1,13 @@
-import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, notExists } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
-import { run, runSteer } from "./runs.schema.ts";
+import { run, runSteer, runWelcome } from "./runs.schema.ts";
+
+/** #1411: the run a welcome mark was written with, the first of its chain of "Try again". */
+const welcomed = alias(run, "welcomed");
 
 // ADR-0122: the steers of a run. Every write is a compare-and-set under the Room's lock, which the caller holds.
 
@@ -24,6 +28,24 @@ export async function findSteerableRun(
         eq(run.agentId, agentId),
         eq(run.status, "working"),
         isNull(run.stoppedBy),
+        // #1411 (ADR-0171): a welcome reads no message of the Room: a mention then gets a run of its own.
+        notExists(
+          tx
+            .select({ id: runWelcome.id })
+            .from(runWelcome)
+            .innerJoin(
+              welcomed,
+              and(eq(welcomed.workspaceId, runWelcome.workspaceId), eq(welcomed.id, runWelcome.runId)),
+            )
+            .where(
+              and(
+                eq(runWelcome.workspaceId, run.workspaceId),
+                eq(runWelcome.roomId, run.roomId),
+                eq(welcomed.triggerSeq, run.triggerSeq),
+                eq(welcomed.agentId, run.agentId),
+              ),
+            ),
+        ),
       ),
     )
     .limit(1);

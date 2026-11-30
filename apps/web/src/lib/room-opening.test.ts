@@ -82,6 +82,8 @@ it("a conversation opens as a Room of its owner alone, with nothing to change in
       canBringAgentToMeeting: false,
       turnTaking: "natural",
       canChangeTurnTaking: false,
+      welcomeNewMembers: true,
+      canChangeWelcome: false,
     },
   });
   await opening.history;

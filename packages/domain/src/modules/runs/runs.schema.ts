@@ -448,3 +448,42 @@ export const runSteer = pgTable(
     check("run_steer_read_or_fallback_check", sql`${table.readAt} is null or ${table.fallbackRunId} is null`),
   ],
 );
+
+/**
+ * #1411 (ADR-0171): the welcome of a person into a team Room by its lead agent, at most once per Room and person: the
+ * mark is written with the welcome's run, in its transaction under the Room's lock, so the Room's creation and an entry,
+ * or the same entry twice, ask for one run. A welcome refused (switched off, no credits) writes none. `first_task` is a
+ * first task of the team's template for the lead, catalog text the run suggests; never anything of the Room.
+ */
+export const runWelcome = pgTable(
+  "run_welcome",
+  {
+    id: uuid("id").primaryKey(),
+    workspaceId: uuid("workspace_id").notNull(),
+    roomId: uuid("room_id").notNull(),
+    userId: uuid("user_id").notNull(),
+    runId: uuid("run_id").notNull(),
+    firstTask: text("first_task"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    foreignKey({
+      name: "run_welcome_room_fk",
+      columns: [table.workspaceId, table.roomId],
+      foreignColumns: [room.workspaceId, room.id],
+    }),
+    foreignKey({
+      name: "run_welcome_user_fk",
+      columns: [table.workspaceId, table.userId],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }),
+    foreignKey({
+      name: "run_welcome_run_fk",
+      columns: [table.workspaceId, table.runId],
+      foreignColumns: [run.workspaceId, run.id],
+    }),
+    // Once per Room and person: the database guarantees it, not the code.
+    uniqueIndex("run_welcome_room_id_user_id_key").on(table.workspaceId, table.roomId, table.userId),
+    uniqueIndex("run_welcome_run_id_key").on(table.runId),
+  ],
+);

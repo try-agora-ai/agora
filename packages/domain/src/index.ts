@@ -324,6 +324,7 @@ export {
   unsubscribeFromPush,
 } from "./modules/notifications/index.ts";
 export {
+  addRoomMemberAndWelcome,
   answerCompanyStep,
   type CreatedTeam,
   createTeamFromTemplate,
@@ -334,6 +335,7 @@ export {
   finishPlanStep,
   getOnboarding,
   joinInvitedWorkspace,
+  joinRoomAndWelcome,
   listTeamTemplates,
   type OnboardingView,
   sweepOnboarding,
@@ -349,6 +351,7 @@ export {
   type ConversationView,
   changeMemberRole,
   changeRoomTurnTaking,
+  changeRoomWelcome,
   createConversation,
   createRoom,
   createRoomReaders,

@@ -34,7 +34,7 @@ O primeiro uso do ADR-0121 era um diálogo de três passos por cima da home do M
 
 ## Consequências
 
-- Três colunas anuláveis em `workspace_onboarding` (migration 0126) e campos aditivos nos contratos (`OnboardingResponse.companyArea`, `landingRoomId`, passos `knowledge` e `plan`; `CompanyStepBody.area` e `name`; `PlanCheckoutBody.returnTo`; `CheckoutReturnQuery.ref`; `PlanStepBody`).
+- Três colunas anuláveis em `workspace_onboarding` (migration 0127) e campos aditivos nos contratos (`OnboardingResponse.companyArea`, `landingRoomId`, passos `knowledge` e `plan`; `CompanyStepBody.area` e `name`; `PlanCheckoutBody.returnTo`; `CheckoutReturnQuery.ref`; `PlanStepBody`).
 - Uma volta de checkout aberto antes do deploy, sem referência, cai em `/` sem o resultado; o plano continua vindo do webhook.
 - Conectar uma Tool sugerida leva à Library → Tools; voltar à home retoma o trilho, que já conta o passo como feito pelos dados.
 

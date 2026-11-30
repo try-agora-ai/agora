@@ -19,8 +19,9 @@ import {
   type TeamTemplateAgent,
   templateInstructions,
 } from "./team-templates.ts";
+import { type WelcomeDeps, welcomeTeamRoomCreator } from "./welcome.ts";
 
-type TeamDeps = Parameters<typeof createAgent>[0] & Parameters<typeof addRoomAgent>[0];
+type TeamDeps = Parameters<typeof createAgent>[0] & Parameters<typeof addRoomAgent>[0] & WelcomeDeps;
 
 /** The catalog of team templates, and whether the person may apply one: whether they create agents (#948, #996). */
 export async function listTeamTemplates(
@@ -92,6 +93,8 @@ export async function createTeamFromTemplate(
 
   const room = seen.length === 0 ? null : await joinTeamRoom(deps, auth, template, seen);
   const endedTeamStep = await recordTeamTemplate(deps.db, auth, template.id, deps.clock.now());
+  // #1411 (ADR-0171): the team's lead greets whoever made the Room, once; applying again recovers a lost welcome.
+  if (room !== null) await welcomeTeamRoomCreator(deps, auth, room.roomId);
   // Counts and the template's id only: the names and the tasks are Room content (ADR-0014).
   deps.logger.info("team template applied", {
     workspaceId: toPublicId("workspace", auth.workspaceId),
