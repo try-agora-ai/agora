@@ -317,7 +317,14 @@ it("a revocation committed while the reply waits keeps the reply out of the conv
     await revoking.query("select id from agent where id = $1 for update", [agentId]);
     await revoking.query("update agent set talk_audience = 'chosen' where id = $1", [agentId]);
 
-    const { pending } = await startAndWait(1, () => postRunReply(deps, cy, { runId, text: "Refunds take five days." }));
+    let pending: Promise<unknown>;
+    try {
+      ({ pending } = await startAndWait(1, () => postRunReply(deps, cy, { runId, text: "Refunds take five days." })));
+    } catch (error) {
+      // As testing/locks.ts: the connection goes back to the pool without its transaction, nor the agent held.
+      await revoking.query("rollback");
+      throw error;
+    }
     await revoking.query("commit");
     await pending;
   } finally {
@@ -393,7 +400,14 @@ async function leavingGroupDuring<T>(deps: Deps, groupId: string, userId: string
       "update workspace_group_member set status = 'removed', removed_at = now() where group_id = $1 and user_id = $2 and status = 'active'",
       [groupId, userId],
     );
-    const raced = await during();
+    let raced: T;
+    try {
+      raced = await during();
+    } catch (error) {
+      // As testing/locks.ts: the connection goes back to the pool without its transaction, nor the group held.
+      await leaving.query("rollback");
+      throw error;
+    }
     await leaving.query("commit");
     return raced;
   } finally {
