@@ -808,6 +808,33 @@ it("a Tool's Changes shows what the daily refresh found on the server, with how 
   ]);
 });
 
+// fails if: a change of only the schema of an operation that already needed approval reads as nothing changed (#1407)
+it("a change of only an operation's input schema shows the schema before and after", async () => {
+  pageOf(
+    changesOf([
+      {
+        operation: "create_issue",
+        change: "changed",
+        before: { description: "Create an issue", inputSchema: { type: "object" }, access: "write" },
+        after: {
+          description: "Create an issue",
+          inputSchema: { type: "object", properties: { assignee: { type: "string" } } },
+          access: "write",
+        },
+        at: new Date(2026, 2, 2, 8).toISOString(),
+      },
+    ]),
+  );
+  await openUsedBy("Changes");
+
+  const row = within(await screen.findByRole("list", { name: "Changes to the operations" })).getByRole("listitem");
+  expect(within(row).getByText("Input schema changed")).toBeVisible();
+  expect(within(row).getByRole("figure", { name: "Input schema before" })).toHaveTextContent(
+    'Before{ "type": "object" }',
+  );
+  expect(within(row).getByRole("figure", { name: "Input schema after" })).toHaveTextContent(/After.*"assignee"/);
+});
+
 // fails if: a Tool whose list never changed shows an empty Changes without saying so
 it("a Tool whose list never changed says so in Changes", async () => {
   pageOf(changesOf([]));

@@ -16,7 +16,12 @@ import {
   toolOperation,
   toolOperationChange,
 } from "./library.schema.ts";
-import { type KeptToolOperation, operationFingerprint, type ToolOperationsDiff } from "./tool-operation-diff.ts";
+import {
+  diffToolOperations,
+  type KeptToolOperation,
+  operationFingerprint,
+  type ToolOperationsDiff,
+} from "./tool-operation-diff.ts";
 import { freeToolPrefix, suggestToolPrefix } from "./tool-prefix.ts";
 
 // #382: the only functions that touch `tool` and `tool_operation`, and the Connections of `kind = 'mcp'`. Each one is
@@ -285,58 +290,22 @@ export async function insertTool(
 }
 
 /**
- * Brings the Tool's operations to what the server offers now: each one it still offers keeps how the Owner classified
- * it and takes the server's description, schema and hint; one it offers for the first time starts `write`, "Needs
- * approval" (P7); one it stopped offering is marked removed. How many operations it has after.
+ * Brings the Tool's operations to what the server offers now, by the same comparison as the daily refresh (#1407):
+ * one it still offers as it was keeps how the Owner classified it; one whose description or schema changed takes them,
+ * starts a new revision and, marked "Read", goes back to "Needs approval"; one it offers for the first time starts
+ * `write`, "Needs approval" (P7); one it stopped offering is marked removed. Each change is recorded in the Tool's
+ * changes once the Tool has a list, so not at its creation. How many operations it has after.
  */
 export async function syncToolOperations(
   tx: Tx,
-  auth: AuthContext,
+  auth: WorkspaceScope,
   toolId: string,
   offered: ToolServerOperation[],
   now: Date,
 ): Promise<number> {
-  const known = new Set((await listToolOperationRecords(tx, auth, [toolId])).map((each) => each.name));
-  const offeredNames = new Set(offered.map((each) => each.name));
-  const ofTool = and(inWorkspace(toolOperation.workspaceId, auth), eq(toolOperation.toolId, toolId));
-  const isActive = eq(toolOperation.status, "active");
-  const gone = [...known].filter((name) => !offeredNames.has(name));
-  if (gone.length > 0) {
-    await tx
-      .update(toolOperation)
-      .set({ status: "removed", removedAt: now })
-      .where(and(ofTool, isActive, inArray(toolOperation.name, gone)));
-  }
-  for (const operation of offered.filter((each) => known.has(each.name))) {
-    await tx
-      .update(toolOperation)
-      .set({
-        description: operation.description,
-        inputSchema: operation.inputSchema,
-        readOnlyHint: operation.readOnlyHint,
-        fingerprint: operationFingerprint(operation),
-      })
-      .where(and(ofTool, isActive, eq(toolOperation.name, operation.name)));
-  }
-  const added = offered.filter((each) => !known.has(each.name));
-  if (added.length > 0) {
-    await tx.insert(toolOperation).values(
-      added.map((operation) => ({
-        id: uuidv7(now),
-        workspaceId: auth.workspaceId,
-        toolId,
-        name: operation.name,
-        description: operation.description,
-        inputSchema: operation.inputSchema,
-        access: "write",
-        readOnlyHint: operation.readOnlyHint,
-        fingerprint: operationFingerprint(operation),
-        createdAt: now,
-        status: "active",
-      })),
-    );
-  }
-  return offeredNames.size;
+  const kept = await listKeptToolOperations(tx, auth, toolId);
+  await applyToolOperationsDiff(tx, auth, toolId, diffToolOperations(kept, offered), now, { record: kept.length > 0 });
+  return offered.length;
 }
 
 /**
@@ -393,6 +362,7 @@ export async function applyToolOperationsDiff(
   toolId: string,
   diff: ToolOperationsDiff,
   now: Date,
+  options: { record: boolean } = { record: true },
 ): Promise<void> {
   const ofOperation = (name: string) =>
     and(
@@ -449,7 +419,7 @@ export async function applyToolOperationsDiff(
     });
     changes.push({ name: operation.name, change: "added", after: stateOf(operation, "write") });
   }
-  if (changes.length === 0) return;
+  if (changes.length === 0 || !options.record) return;
   await tx.insert(toolOperationChange).values(
     changes.map((each) => ({
       id: uuidv7(now),
@@ -470,17 +440,19 @@ const stateOf = (
 ): ToolOperationState => ({ description: operation.description, inputSchema: operation.inputSchema, access });
 
 /**
- * #1407 (ADR-0063, amended): a condition true while the operation `operation` of the Tool `toolId` has not changed its
- * contract since `since`: an "Always allow" given before a change of the description or the schema no longer holds.
- * For the runs module, which keeps the rules; the operation stays this module's table.
+ * #1407 (ADR-0063, amended): a condition true while the active operation `operation` of the Tool `toolId` is still in
+ * the revision it had at `since`: its contract last changed, or it was last added, at or before then. An "Always allow"
+ * given before a change of the description or the schema, or before the operation left and came back, no longer holds;
+ * nor does one for an operation the Tool no longer offers. For the runs module, which keeps the rules; the operation
+ * stays this module's table.
  */
-export function operationContractUnchangedSince(columns: {
+export function operationRevisionAtOrBefore(columns: {
   workspaceId: PgColumn;
   toolId: PgColumn;
   operation: PgColumn;
   since: PgColumn;
 }): SQL {
-  return sql`not exists (select 1 from ${toolOperation} where ${toolOperation.workspaceId} = ${columns.workspaceId} and ${toolOperation.toolId} = ${columns.toolId} and ${toolOperation.name} = ${columns.operation} and ${toolOperation.status} = 'active' and ${toolOperation.contractChangedAt} >= ${columns.since})`;
+  return sql`exists (select 1 from ${toolOperation} where ${toolOperation.workspaceId} = ${columns.workspaceId} and ${toolOperation.toolId} = ${columns.toolId} and ${toolOperation.name} = ${columns.operation} and ${toolOperation.status} = 'active' and coalesce(${toolOperation.contractChangedAt}, ${toolOperation.createdAt}) <= ${columns.since})`;
 }
 
 /** #1407: a change of a Tool's list, as the refresh recorded it. */

@@ -1,10 +1,10 @@
-import { and, desc, eq, isNull, or } from "drizzle-orm";
+import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { agent } from "../agents/index.ts";
-import { operationContractUnchangedSince, tool } from "../library/index.ts";
+import { operationRevisionAtOrBefore, tool } from "../library/index.ts";
 import { room } from "../rooms/index.ts";
 import { approvalRule } from "./runs.schema.ts";
 
@@ -22,8 +22,11 @@ export type ApprovalRuleRecord = {
   createdAt: Date;
 };
 
-/** #1407: a rule given before the operation's contract changed no longer holds, and no longer shows as active. */
-const holdsForContract = operationContractUnchangedSince({
+/**
+ * #1407: a rule given for an earlier revision of the operation (its contract changed, or it left and came back since)
+ * no longer holds, no longer shows as active and no longer lets an action it approved run.
+ */
+const holdsForContract = operationRevisionAtOrBefore({
   workspaceId: approvalRule.workspaceId,
   toolId: approvalRule.toolId,
   operation: approvalRule.operation,
@@ -77,13 +80,14 @@ export async function findApprovalRule(
   ruleId: string,
 ): Promise<(ApprovalRuleRecord & { revoked: boolean }) | undefined> {
   const [row] = await db
-    .select({ ...columns, revokedAt: approvalRule.revokedAt })
+    .select({ ...columns, revokedAt: approvalRule.revokedAt, holds: sql<boolean>`${holdsForContract}` })
     .from(approvalRule)
     .where(and(inWorkspace(approvalRule.workspaceId, auth), eq(approvalRule.id, ruleId)))
     .limit(1);
   if (!row) return undefined;
-  const { revokedAt, ...rule } = row;
-  return { ...rule, revoked: revokedAt !== null };
+  const { revokedAt, holds, ...rule } = row;
+  // #1407: a rule of an earlier revision of the operation counts as revoked, though its row was never revoked.
+  return { ...rule, revoked: revokedAt !== null || !holds };
 }
 
 /** Revokes the rule when it is active; whether this call did. */

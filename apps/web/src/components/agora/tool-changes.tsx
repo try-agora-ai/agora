@@ -40,6 +40,9 @@ export function useToolChanges(
 
 const describe = (state: State) => state.description ?? "No description";
 
+/** #1407: the schema as the Owner reads it; two schemas that differ only in the order of keys read apart, rarely. */
+const schemaText = (state: State) => JSON.stringify(state.inputSchema, null, 2);
+
 /**
  * #1407 (ADR-0063, amended): what Agora's daily reading of the server changed in the Tool's operations, the most recent
  * first: an operation it started offering, one whose description or schema changed, with how it was before and after,
@@ -77,6 +80,28 @@ export function ToolChanges({ reading }: { reading: ReturnType<typeof useToolCha
                 <>
                   <p className="text-13 leading-5 text-muted-foreground">{`Before: ${describe(change.before)} · ${ACCESS[change.before.access]}`}</p>
                   <p className="text-13 leading-5">{`After: ${describe(change.after)} · ${ACCESS[change.after.access]}`}</p>
+                  {schemaText(change.before) !== schemaText(change.after) && (
+                    <details className="text-13 leading-5">
+                      <summary className="cursor-pointer text-muted-foreground">Input schema changed</summary>
+                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                        {(
+                          [
+                            ["before", change.before],
+                            ["after", change.after],
+                          ] as const
+                        ).map(([side, state]) => (
+                          <figure key={side} aria-label={`Input schema ${side}`} className="flex flex-col gap-1">
+                            <figcaption className="text-xs text-muted-foreground">
+                              {side === "before" ? "Before" : "After"}
+                            </figcaption>
+                            <pre className="overflow-x-auto rounded-md bg-muted p-2 font-mono text-xs">
+                              {schemaText(state)}
+                            </pre>
+                          </figure>
+                        ))}
+                      </div>
+                    </details>
+                  )}
                 </>
               )}
               {change.change === "removed" && change.before && (

@@ -74,3 +74,11 @@ export function diffToolOperations(kept: KeptToolOperation[], offered: ToolServe
   }
   return diff;
 }
+
+/**
+ * #1407: whether every operation of the list has its own name. A server whose list names an operation twice gave a
+ * list that is not one: nothing of it is applied, as for a server that did not answer.
+ */
+export function hasUniqueNames(offered: ToolServerOperation[]): boolean {
+  return new Set(offered.map((each) => each.name)).size === offered.length;
+}

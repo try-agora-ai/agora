@@ -2,7 +2,7 @@ import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { WorkspaceScope } from "../../platform/auth-context.ts";
 import type { ToolTokens } from "../../ports/tool-tokens.ts";
-import { diffToolOperations } from "./tool-operation-diff.ts";
+import { diffToolOperations, hasUniqueNames } from "./tool-operation-diff.ts";
 import {
   applyToolOperationsDiff,
   dangerouslyListActiveTools,
@@ -72,15 +72,18 @@ async function refreshTool(
     }
     return "failed";
   }
+  if (!hasUniqueNames(listed.value)) return "failed";
   const now = deps.clock.now();
   return deps.db.transaction(async (tx) => {
-    // The list read is applied only to the Tool as it was read: retired, given another token or reconnected meanwhile,
-    // the reading is dropped and the list stays as the newer change left it.
+    // The list read is applied only to the Tool as it holds the token it was read with: retired, given another token
+    // or reconnected meanwhile, the reading is dropped and the list stays as the newer change left it.
     const locked = await lockToolRecord(tx, scope, toolId);
     if (
       !locked ||
       locked.credentialId !== record.credentialId ||
-      locked.credentialGrant !== record.credentialGrant ||
+      // The grant of the token the vault gave, not the row's as read before it: a write to the vault whose commit
+      // failed leaves the vault a grant ahead of the row (`replaceToolToken`), and a renewal keeps the grant.
+      locked.credentialGrant !== token.value.grant ||
       locked.needsReconnectingGrant === locked.credentialGrant
     ) {
       return "skipped" as const;

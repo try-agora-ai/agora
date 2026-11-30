@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diffToolOperations, operationFingerprint } from "./tool-operation-diff.ts";
+import { diffToolOperations, hasUniqueNames, operationFingerprint } from "./tool-operation-diff.ts";
 
 // #1407: what the daily refresh of a Tool's list finds between the operations kept and those the server offers now.
 
@@ -92,5 +92,23 @@ describe("diffToolOperations", () => {
 
     expect(diff.changed).toEqual([]);
     expect(diff.hintChanged.map((each) => each.name)).toEqual(["list_issues"]);
+  });
+});
+
+describe("hasUniqueNames", () => {
+  const operation = (name: string, description: string) => ({
+    name,
+    description,
+    inputSchema: schema({}),
+    readOnlyHint: true,
+  });
+
+  // fails if: a list that names an operation twice, with two contracts, is taken for a list
+  it.each([
+    { case: "every name once", names: ["list_issues", "get_issue"], expected: true },
+    { case: "an empty list", names: [], expected: true },
+    { case: "a name twice", names: ["list_issues", "get_issue", "list_issues"], expected: false },
+  ])("is $expected for $case", ({ names, expected }) => {
+    expect(hasUniqueNames(names.map((name, index) => operation(name, `v${index}`)))).toBe(expected);
   });
 });
