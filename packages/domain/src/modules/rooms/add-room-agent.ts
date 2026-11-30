@@ -11,7 +11,7 @@ import { appendEvent } from "./append-event.ts";
 import type { NamedCollection } from "./entry-access.ts";
 import { requireRoomAccess } from "./require-room-access.ts";
 import { logRoomAgentChange, type RoomAgentRefusal, type RoomAgentResult } from "./room-agent-change.ts";
-import { findRoomAgentStatus, incrementPermissionsVersion, insertRoomAgent } from "./rooms.repo.ts";
+import { claimTeamLead, findRoomAgentStatus, incrementPermissionsVersion, insertRoomAgent } from "./rooms.repo.ts";
 
 type Entering = Awaited<ReturnType<AgentKnowledge["holdEntering"]>>;
 
@@ -118,6 +118,8 @@ export async function addRoomAgent(
           agentId: input.agentId,
           createdAt: now,
         });
+        // #1410 (ADR-0175): the lead of a team Room is an agent that entered it, never one refused at the door.
+        await claimTeamLead(tx, auth, input.roomId, input.agentId);
         const collectionIds = entering.collections.map((collection) => collection.collectionId);
         await deps.agentKnowledge.bring(tx, auth, { roomId: input.roomId, agentId: input.agentId, collectionIds, now });
         for (const collection of entering.collections) {

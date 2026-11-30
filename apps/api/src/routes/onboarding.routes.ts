@@ -41,11 +41,25 @@ const toTemplateDto = (template: TeamTemplate): TeamTemplateListResponse["templa
   description: template.description,
   icon: template.icon,
   agents: template.agents.map((agent) => ({ name: agent.name, description: agent.description, icon: agent.icon })),
+  roomName: template.roomName,
+  suggestedTools: [...template.suggestedTools],
+  firstTasks: template.firstTasks.map((task) => ({
+    agent: template.agents.find((agent) => agent.key === task.agentKey)?.name ?? "",
+    text: task.text,
+  })),
 });
 
 const toCreatedTeamDto = (team: CreatedTeam): CreatedTeamResponse => ({
-  agents: team.agents.map((agent) => ({ id: toPublicId("agent", agent.id), name: agent.name })),
+  agents: team.agents.map((agent) => ({
+    id: toPublicId("agent", agent.id),
+    name: agent.name,
+    inRoom: agent.inRoom,
+  })),
   roomId: team.roomId === null ? null : toPublicId("room", team.roomId),
+  firstTasks: team.firstTasks.map((task) => ({
+    agent: { id: toPublicId("agent", task.agent.id), name: task.agent.name },
+    text: task.text,
+  })),
 });
 
 /** A person other than an Owner, or a workspace from before the first run, has no onboarding: 404, as for anyone. */

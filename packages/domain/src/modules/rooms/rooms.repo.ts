@@ -2648,6 +2648,91 @@ export async function findDefaultRoomId(db: Db | Tx, auth: AuthContext): Promise
 }
 
 /**
+ * #1410 (ADR-0175): writes the team's Room for a template, with `ON CONFLICT DO NOTHING` on the one active team Room
+ * per template: `false` when one already is, written by an earlier or a simultaneous click. An archived team Room no
+ * longer holds the template: its mark goes first, so restoring it later finds no active Room to collide with.
+ */
+export async function insertTeamRoom(
+  tx: Tx,
+  auth: AuthContext,
+  values: { id: string; name: string; createdAt: Date; teamTemplate: string },
+): Promise<boolean> {
+  await tx
+    .update(room)
+    .set({ teamTemplate: null, leadAgentId: null })
+    .where(
+      and(inWorkspace(room.workspaceId, auth), eq(room.teamTemplate, values.teamTemplate), isNotNull(room.archivedAt)),
+    );
+  const rows = await tx
+    .insert(room)
+    .values({ ...values, workspaceId: auth.workspaceId, createdBy: auth.userId })
+    .onConflictDoNothing()
+    .returning({ id: room.id });
+  return rows.length > 0;
+}
+
+/** #1410 (ADR-0175): the active team Room of a template in the caller's workspace, and its lead agent. */
+export async function findActiveTeamRoom(
+  db: Db | Tx,
+  auth: AuthContext,
+  teamTemplate: string,
+): Promise<{ id: string; leadAgentId: string | null } | undefined> {
+  const [row] = await db
+    .select({ id: room.id, leadAgentId: room.leadAgentId })
+    .from(room)
+    .where(and(inWorkspace(room.workspaceId, auth), eq(room.teamTemplate, teamTemplate), isNull(room.archivedAt)));
+  return row;
+}
+
+/**
+ * #1410 (ADR-0175): when the lead agent of a team Room leaves it, the agent of the Room that entered first takes over,
+ * by the seq of its latest `agent.added` in the Room's log (ADR-0010): an order every member sees, unlike two rows
+ * written in the same millisecond. With none left, the Room has no lead. Runs in the removal's transaction, under the
+ * Room's lock, after the agent's row is marked.
+ */
+export async function handOverTeamLead(tx: Tx, auth: AuthContext, roomId: string, agentId: string): Promise<void> {
+  const entered = tx
+    .select({ seq: sql`max(${roomEvent.seq})` })
+    .from(roomEvent)
+    .where(
+      and(
+        inWorkspace(roomEvent.workspaceId, auth),
+        eq(roomEvent.roomId, roomId),
+        eq(roomEvent.type, "agent.added"),
+        sql`${roomEvent.payload}->>'agentId' = ${roomAgent.agentId}::text`,
+      ),
+    );
+  const next = tx
+    .select({ agentId: roomAgent.agentId })
+    .from(roomAgent)
+    .where(and(inWorkspace(roomAgent.workspaceId, auth), eq(roomAgent.roomId, roomId), eq(roomAgent.status, "active")))
+    .orderBy(sql`(${entered})`, asc(roomAgent.id))
+    .limit(1);
+  await tx
+    .update(room)
+    .set({ leadAgentId: sql`(${next})` })
+    .where(and(inWorkspace(room.workspaceId, auth), eq(room.id, roomId), eq(room.leadAgentId, agentId)));
+}
+
+/**
+ * #1410 (ADR-0175): a team Room without a lead takes the agent that enters it as its lead: the first of the template when
+ * the Room is written, or the first to come back after all left. Runs in the entry's transaction, under the Room's lock.
+ */
+export async function claimTeamLead(tx: Tx, auth: AuthContext, roomId: string, agentId: string): Promise<void> {
+  await tx
+    .update(room)
+    .set({ leadAgentId: agentId })
+    .where(
+      and(
+        inWorkspace(room.workspaceId, auth),
+        eq(room.id, roomId),
+        isNotNull(room.teamTemplate),
+        isNull(room.leadAgentId),
+      ),
+    );
+}
+
+/**
  * ADR-0094, ADR-0169: whether the Room is a personal conversation, deleted or not: what a run of it is does not change
  * when its owner deletes it while the run works, so a reply never goes the shared way for lack of access.
  */

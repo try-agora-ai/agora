@@ -72,8 +72,9 @@ it("the Owner of a new workspace walks the first run, and it resumes from the se
   expect(resumed.companyDescription).toBe("We sell solar panels to farms.");
 });
 
-// fails if: the route does not write the team, put it in General, or name the Room by its public id
-it("POST /team-templates/:id/team writes the team into General with one click", async () => {
+// fails if: the route does not write the team into its own Room, name the Room by its public id, or leaves out the
+// suggested Tools and the first tasks
+it("POST /team-templates/:id/team writes the team into a Room of its own with one click", async () => {
   const deps = makeTestDeps();
   const app = createApp(deps);
   const owner = await ownerOf(app, deps, ada, "Acme");
@@ -91,9 +92,23 @@ it("POST /team-templates/:id/team writes the team into General with one click", 
   );
 
   expect(listed.canCreate).toBe(true);
-  expect(listed.templates.map((template) => template.id)).toEqual(["product", "support", "engineering", "scratch"]);
+  expect(listed.templates.map((template) => template.id)).toEqual([
+    "support",
+    "sales",
+    "marketing",
+    "operations",
+    "product",
+    "engineering",
+    "scratch",
+  ]);
+  const product = listed.templates.find((template) => template.id === "product");
+  expect(product?.suggestedTools).toEqual(["Linear", "Notion", "Figma", "Slack"]);
+  expect(product?.firstTasks.map((task) => task.agent)).toEqual(["PM", "Researcher", "Writer"]);
   expect(team.agents.map((agent) => agent.name)).toEqual(["PM", "Researcher", "Writer"]);
+  expect(team.agents.map((agent) => agent.inRoom)).toEqual([true, true, true]);
+  expect(team.firstTasks.map((task) => task.agent)).toEqual(team.agents.map(({ id, name }) => ({ id, name })));
   const room = await expectJson(await app.request(`/rooms/${team.roomId}`, { headers: owner }), 200, RoomResponse);
+  expect(room.name).toBe("Product");
   expect(room.agents.map((agent) => agent.name).sort()).toEqual(["PM", "Researcher", "Writer"]);
   const onboarding = await expectJson(await app.request("/onboarding", { headers: owner }), 200, OnboardingResponse);
   expect(onboarding.teamTemplate).toBe("product");
@@ -126,7 +141,7 @@ it("each workspace has its own onboarding, and an unknown template is not found"
 
   await send(app, acme, "PUT", "/onboarding/company", { description: "Acme sells anvils." });
   const theirs = await expectJson(await app.request("/onboarding", { headers: globex }), 200, OnboardingResponse);
-  const unknown = await send(app, acme, "POST", "/team-templates/sales/team");
+  const unknown = await send(app, acme, "POST", "/team-templates/legal/team");
 
   expect([theirs.step, theirs.companyDescription]).toEqual(["company", null]);
   expect((await expectJson(unknown, 404, Problem)).code).toBe("not_found");

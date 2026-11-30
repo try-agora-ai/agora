@@ -1,16 +1,26 @@
 import type { OnboardingResponse, TeamTemplateListResponse } from "@agora/contracts";
 import {
+  BadgeCheck,
+  Binoculars,
   BookOpen,
+  ChartLine,
   Check,
   Code,
+  Compass,
   GitPullRequest,
+  Handshake,
   Inbox,
   LifeBuoy,
   Lightbulb,
+  ListChecks,
   type LucideIcon,
+  Megaphone,
   PenLine,
   Plus,
   Search,
+  Send,
+  Settings2,
+  Share2,
   Siren,
   Sparkles,
   Target,
@@ -44,7 +54,7 @@ type Props = {
   step: OnboardingDialogStep;
   /** The step was answered or skipped: the setup as the server reads it now. */
   onAnswered: (onboarding: OnboardingResponse) => void;
-  /** The team was written into the default Room; its id. */
+  /** #1410: the team was written into a Room of its own; its id, `null` when the person cannot open it. */
   onTeamCreated?: (roomId: string | null) => void;
   /** The X or Esc: the dialog leaves for now, and comes back on the next visit at the same step. */
   onClose: () => void;
@@ -54,15 +64,25 @@ const STEP_NUMBER: Record<OnboardingDialogStep, number> = { company: 1, team: 2,
 
 /** The Lucide icons the team templates name; an unknown name falls back to a neutral one. */
 const ICONS: Record<string, LucideIcon> = {
+  "badge-check": BadgeCheck,
+  binoculars: Binoculars,
   "book-open": BookOpen,
+  "chart-line": ChartLine,
   code: Code,
+  compass: Compass,
   "git-pull-request": GitPullRequest,
+  handshake: Handshake,
   inbox: Inbox,
   "life-buoy": LifeBuoy,
   lightbulb: Lightbulb,
+  "list-checks": ListChecks,
+  megaphone: Megaphone,
   "pen-line": PenLine,
   plus: Plus,
   search: Search,
+  send: Send,
+  "settings-2": Settings2,
+  "share-2": Share2,
   siren: Siren,
   target: Target,
 };
@@ -256,7 +276,7 @@ function TeamStep({
     <StepFrame
       step="team"
       title="Start with a ready team"
-      description="Pick a team of agents. They join General right away, and you can edit them anytime in the Library."
+      description="Pick a team of agents. They get a Room of their own with you, and you can edit them anytime in the Library."
       submitLabel="Create team"
       submitDisabled={!canCreate || chosen === null}
       onSubmit={() => chosen !== null && apply(chosen)}
@@ -307,6 +327,11 @@ function TeamStep({
                   {template.agents.length > 0 && (
                     <span className="text-xs leading-normal text-muted-foreground">
                       {template.agents.map((agent) => agent.name).join(" · ")}
+                    </span>
+                  )}
+                  {template.suggestedTools.length > 0 && (
+                    <span className="text-xs leading-normal text-muted-foreground">
+                      Works well with {template.suggestedTools.join(", ")}
                     </span>
                   )}
                 </button>

@@ -122,6 +122,7 @@ export { findRoomRoster, type RoomRoster } from "./room-roster.ts";
 export {
   countCallEvents,
   dangerouslyFindCheckpointRooms,
+  findActiveTeamRoom,
   findCallPlatform,
   findCollectionsAnsweredWith,
   findConversationAgentId,
@@ -181,3 +182,4 @@ export { auditEntry, room } from "./rooms.schema.ts";
 export { searchMessages } from "./search-messages.ts";
 export { searchWork } from "./search-work.ts";
 export { changeRoomTurnTaking } from "./set-room-turn-taking.ts";
+export { openTeamRoom } from "./team-room.ts";

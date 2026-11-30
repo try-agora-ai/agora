@@ -22,6 +22,7 @@ it("every use case that inserts a Room member asks canJoin first", () => {
     "direct-messages.ts",
     "join-room.ts",
     "leave-rooms-of-workspace.ts",
+    "team-room.ts",
   ]);
   expect(entries.filter((name) => !/\bcanJoin\(/.test(readFileSync(join(ROOMS, name), "utf8")))).toEqual([]);
 });
