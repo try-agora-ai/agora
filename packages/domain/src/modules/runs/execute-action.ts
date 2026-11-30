@@ -2,7 +2,13 @@ import { toPublicId } from "@agora/contracts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
-import { listRoomTools, markToolNeedsReconnecting, type RoomTool, runToolIds } from "../library/index.ts";
+import {
+  holdOperationRevision,
+  listRoomTools,
+  markToolNeedsReconnecting,
+  type RoomTool,
+  runToolIds,
+} from "../library/index.ts";
 import { findEventByEventId, findPermissionsVersion, lockRoom } from "../rooms/index.ts";
 import { type ActDeps, type ActionResult, finished, recorded, requireApproval } from "./action-end.ts";
 import { hashOfArgs } from "./approval-args.ts";
@@ -129,8 +135,9 @@ async function prepare(
     approval.kind === "account" &&
     !tool.operations.some((each) => each.name === approval.operation && each.access === "read");
   // ADR-0119: a rule revoked after it approved the request, under this same lock, no longer lets the action run.
-  const ruleRevoked =
-    approval.ruleId !== null && (await findApprovalRule(tx, auth, approval.ruleId))?.revoked !== false;
+  // #1407: nor one of another revision of the operation than the one in force, held with a share lock until the
+  // transition to `executing` commits, so a refresh changing the operation waits for it instead of slipping between.
+  const ruleRevoked = approval.ruleId !== null && !(await ruleStillHolds(tx, auth, approval));
   if (tool === undefined || asksAgain || ruleRevoked) {
     const refused = await transitionApproval(tx, auth, {
       approvalId: approval.id,
@@ -237,4 +244,19 @@ async function call(
     result: labelled(tool, operation, called.value),
     reached: true,
   };
+}
+
+/**
+ * #1407: the rule that approved the request still holds: not revoked, and given for the revision of the operation in
+ * force, which stays held (`FOR SHARE`) until the caller's transaction ends.
+ */
+async function ruleStillHolds(
+  tx: Tx,
+  auth: AuthContext,
+  approval: { ruleId: string | null; toolId: string; operation: string },
+): Promise<boolean> {
+  if (approval.ruleId === null) return false;
+  const held = await holdOperationRevision(tx, auth, approval.toolId, approval.operation);
+  const rule = await findApprovalRule(tx, auth, approval.ruleId);
+  return rule !== undefined && !rule.revoked && held !== undefined && rule.operationRevisionId === held;
 }

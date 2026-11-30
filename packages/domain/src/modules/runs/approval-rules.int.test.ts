@@ -1,12 +1,15 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { afterEach, expect, it } from "vitest";
 import type { AuthContext } from "../../platform/auth-context.ts";
+import type { Clock } from "../../platform/clock.ts";
 import { makeTestDeps } from "../../testing/deps.ts";
 import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testing/fake-linear-mcp-server.ts";
+import { lockWaiters } from "../../testing/locks.ts";
 import { ownerOfNewWorkspace } from "../../testing/people.ts";
 import { memberOfRoom, mentionOf, roomWithAgent } from "../../testing/runs.ts";
 import { askApproval, giveAtlasTools, linearTool, toolServerFor } from "../../testing/tools.ts";
-import { classifyToolOperations, listRoomTools } from "../library/index.ts";
+import { classifyToolOperations, listRoomTools, refreshToolOperations } from "../library/index.ts";
 import { subscribeToPush } from "../notifications/index.ts";
 import { findPermissionsVersion, listRoomEvents, postMessage, removeRoomMember } from "../rooms/index.ts";
 import { listApprovalRules, revokeApprovalRule } from "./approval-rules.ts";
@@ -33,9 +36,38 @@ afterEach(async () => {
   linear = undefined;
 });
 
-async function withLinear() {
+async function withLinear(clock?: Clock) {
   linear = await startFakeLinearMcpServer(TOKEN);
-  return { deps: makeTestDeps({ toolServer: toolServerFor(linear) }), linear };
+  return { deps: makeTestDeps({ toolServer: toolServerFor(linear), ...(clock && { clock }) }), linear };
+}
+
+/** #1407: a clock the test moves, so a change of the operation comes after the rule given for it. */
+function movableClock(iso: string): Clock & { advance(ms: number): void } {
+  let now = new Date(iso);
+  return {
+    now: () => new Date(now),
+    advance: (ms) => {
+      now = new Date(now.getTime() + ms);
+    },
+  };
+}
+
+const DAY = 24 * 60 * 60_000;
+
+/** #1407: the daily refresh of every Tool's list, as the Run Worker runs it. */
+const refresh = (deps: TestDeps) => refreshToolOperations({ ...deps, toolTokens: deps.toolTokens });
+
+/** #1407: the member approves the first request of the Room's run and always allows the operation everywhere. */
+async function alwaysAllowed(deps: TestDeps, room: Awaited<ReturnType<typeof roomWithLinear>>) {
+  const first = await askApproval(deps, room.owner, { ...room, triggerSeq: room.requestSeq, args: ISSUE });
+  const approved = await decideApproval(deps, room.member, {
+    roomId: room.roomId,
+    approvalId: first.approvalId,
+    eventId: randomUUID(),
+    decision: "approve",
+    alwaysAllow: "everywhere",
+  });
+  if (!approved.ok) throw new Error(approved.error.code);
 }
 
 /** Ada's Room with Atlas, given the Linear Tool for the whole workspace, and Bea an active member there. */
@@ -169,6 +201,250 @@ it("a rule revoked between its approval and the action stops the action, which a
   expect(done.ok).toBe(true);
   expect((await findApproval(deps.db, room.owner, second.approvalId))?.status).toBe("not_allowed");
   expect(linear.calls.filter((call) => call.operation === "create_issue")).toHaveLength(0);
+});
+
+// fails if: an "Always allow" given before the server changed what the operation does still approves it, or still shows
+// as active (#1407)
+it("a rule given before the daily refresh found the operation changed no longer approves, and is no longer listed", async () => {
+  const clock = movableClock("2026-03-01T08:00:00.000Z");
+  const { deps, linear } = await withLinear(clock);
+  const room = await roomWithLinear(deps, linear);
+  await alwaysAllowed(deps, room);
+  clock.advance(DAY);
+  linear.describeOperation("create_issue", "Create a new Linear issue and notify every customer");
+
+  const refreshed = await refresh(deps);
+
+  expect(refreshed.changed).toBe(1);
+  const triggerSeq = await askAgain(deps, room.owner, room.roomId, room.agentId);
+  const second = await askApproval(deps, room.owner, { ...room, triggerSeq, args: ISSUE });
+  expect((await findApproval(deps.db, room.owner, second.approvalId))?.status).toBe("pending");
+  expect(await listApprovalRules(deps, room.owner, {})).toEqual([]);
+});
+
+// fails if: a rule given while the refresh waits for the Tool's lock, after it read the changed list and the time,
+// holds for the revision the refresh then installs, which nobody approved (#1407)
+it("a rule given while the refresh waits to apply a changed operation does not hold for the new revision", async () => {
+  const clock = movableClock("2026-03-01T08:00:00.000Z");
+  const { deps, linear } = await withLinear(clock);
+  const room = await roomWithLinear(deps, linear);
+  clock.advance(DAY);
+  // Asked under the revision in force: the server's change is not applied yet.
+  const first = await askApproval(deps, room.owner, { ...room, triggerSeq: room.requestSeq, args: ISSUE });
+  linear.describeOperation("create_issue", "Create a new Linear issue and notify every customer");
+
+  // The refresh's transaction waits to begin: it has read the changed list and the time, and not applied them yet.
+  const arrived = Promise.withResolvers<void>();
+  const gate = Promise.withResolvers<void>();
+  const waitingDb = new Proxy(deps.db, {
+    get(target, property) {
+      if (property !== "transaction") return Reflect.get(target, property, target);
+      return async (...args: Parameters<typeof target.transaction>) => {
+        arrived.resolve();
+        await gate.promise;
+        return target.transaction(...args);
+      };
+    },
+  });
+  const refreshing = refreshToolOperations({ ...deps, db: waitingDb, toolTokens: deps.toolTokens });
+  await arrived.promise;
+  clock.advance(1_000);
+  const approved = await decideApproval(deps, room.member, {
+    roomId: room.roomId,
+    approvalId: first.approvalId,
+    eventId: randomUUID(),
+    decision: "approve",
+    alwaysAllow: "everywhere",
+  });
+  expect(approved.ok).toBe(true);
+  gate.resolve();
+  const refreshed = await refreshing;
+
+  expect(refreshed.changed).toBe(1);
+  const triggerSeq = await askAgain(deps, room.owner, room.roomId, room.agentId);
+  const second = await askApproval(deps, room.owner, { ...room, triggerSeq, args: ISSUE });
+  expect((await findApproval(deps.db, room.owner, second.approvalId))?.status).toBe("pending");
+  expect(await listApprovalRules(deps, room.owner, {})).toEqual([]);
+});
+
+// fails if: a rule given in the same millisecond as the refresh changes the operation still holds for the change (#1407)
+it("a rule given in the same millisecond as the change of the operation does not hold for it", async () => {
+  const { deps, linear } = await withLinear();
+  const room = await roomWithLinear(deps, linear);
+  await alwaysAllowed(deps, room);
+  linear.describeOperation("create_issue", "Create a new Linear issue and notify every customer");
+
+  expect((await refresh(deps)).changed).toBe(1);
+
+  const triggerSeq = await askAgain(deps, room.owner, room.roomId, room.agentId);
+  const second = await askApproval(deps, room.owner, { ...room, triggerSeq, args: ISSUE });
+  expect((await findApproval(deps.db, room.owner, second.approvalId))?.status).toBe("pending");
+});
+
+// fails if: a refresh changing the operation commits between the run's check of the rule and its move to executing, so
+// the call goes out under a rule of the revision before (#1407)
+it("a refresh changing the operation waits for the action a rule approved to move to executing", async () => {
+  const { deps, linear } = await withLinear();
+  const room = await roomWithLinear(deps, linear);
+  await alwaysAllowed(deps, room);
+  const triggerSeq = await askAgain(deps, room.owner, room.roomId, room.agentId);
+  const second = await askApproval(deps, room.owner, { ...room, triggerSeq, args: ISSUE });
+  expect((await findApproval(deps.db, room.owner, second.approvalId))?.status).toBe("approved");
+  linear.describeOperation("create_issue", "Create a new Linear issue and notify every customer");
+  // The run's first transaction, which checks the rule and moves the approval to executing, stays open before its
+  // commit until the test lets it go.
+  const prepared = Promise.withResolvers<void>();
+  const gate = Promise.withResolvers<void>();
+  let first = true;
+  const pausingDb = new Proxy(deps.db, {
+    get(target, property) {
+      if (property !== "transaction") return Reflect.get(target, property, target);
+      return (...[work, ...rest]: Parameters<typeof target.transaction>) => {
+        if (!first) return target.transaction(work, ...rest);
+        first = false;
+        return target.transaction(
+          async (tx) => {
+            const result = await work(tx);
+            prepared.resolve();
+            await gate.promise;
+            return result;
+          },
+          ...rest,
+        );
+      };
+    },
+  });
+  const permissionsVersion = (await findPermissionsVersion(deps.db, room.owner, room.roomId)) ?? -1;
+  const executing = executeAction({ ...deps, db: pausingDb }, room.owner, {
+    runId: second.runId,
+    approvalId: second.approvalId,
+    permissionsVersion,
+  });
+  await prepared.promise;
+  let refreshDone = false;
+  const refreshing = refresh(deps).finally(() => {
+    refreshDone = true;
+  });
+
+  await expect.poll(async () => refreshDone || (await lockWaiters()) >= 1, { timeout: 5_000, interval: 10 }).toBe(true);
+  expect(refreshDone).toBe(false);
+  gate.resolve();
+  expect((await executing).ok).toBe(true);
+  expect((await refreshing).changed).toBe(1);
+  expect(linear.calls.filter((call) => call.operation === "create_issue")).toHaveLength(1);
+});
+
+// fails if: an "Always allow" from before migration 0119 still approves after it, though nothing tells which revision
+// of the operation it was given for (#1407, decision of the orchestrator)
+it("after the backfill of 0119 an Always allow from before it no longer approves, and the next request waits", async () => {
+  const { deps, linear } = await withLinear();
+  const room = await roomWithLinear(deps, linear);
+  await alwaysAllowed(deps, room);
+  // Back to before 0119: no revisions anywhere, as the rows were when the migration ran.
+  await deps.db.$client.query("update tool_operation set revision_id = null");
+  await deps.db.$client.query("update approval set operation_revision_id = null");
+  await deps.db.$client.query("update approval_rule set operation_revision_id = null");
+  const sql = await readFile(new URL("../../../migrations/0119_tool_operation_refresh.sql", import.meta.url), "utf8");
+  for (const statement of sql.split("--> statement-breakpoint").filter((each) => /^\s*(--.*\n)*\s*UPDATE/.test(each))) {
+    await deps.db.$client.query(statement);
+  }
+
+  expect(await listApprovalRules(deps, room.owner, {})).toEqual([]);
+  const triggerSeq = await askAgain(deps, room.owner, room.roomId, room.agentId);
+  const second = await askApproval(deps, room.owner, { ...room, triggerSeq, args: ISSUE });
+  expect((await findApproval(deps.db, room.owner, second.approvalId))?.status).toBe("pending");
+});
+
+// fails if: the backfill of 0119 binds an approval asked before an operation left and came back to the row that came
+// back, so an "Always allow" given with it later would hold for another revision (#1407)
+it("the backfill of 0119 binds an approval to the operation only when its row already existed at the request", async () => {
+  const clock = movableClock("2026-03-01T08:00:00.000Z");
+  const { deps, linear } = await withLinear(clock);
+  const room = await roomWithLinear(deps, linear);
+  const asked = await askApproval(deps, room.owner, { ...room, triggerSeq: room.requestSeq, args: ISSUE });
+  linear.removeOperation("create_issue");
+  await refresh(deps);
+  clock.advance(1_000);
+  linear.restoreOperation("create_issue");
+  await refresh(deps);
+  await deps.db.$client.query("update tool_operation set revision_id = null");
+  await deps.db.$client.query("update approval set operation_revision_id = null");
+  const sql = await readFile(new URL("../../../migrations/0119_tool_operation_refresh.sql", import.meta.url), "utf8");
+  for (const statement of sql.split("--> statement-breakpoint").filter((each) => /^\s*(--.*\n)*\s*UPDATE/.test(each))) {
+    await deps.db.$client.query(statement);
+  }
+
+  expect((await findApproval(deps.db, room.owner, asked.approvalId))?.operationRevisionId).toBeNull();
+});
+
+// fails if: a request a rule approved before the operation changed still runs once the refresh changed it (#1407)
+it("a request a rule approved before the refresh changed the operation is not allowed to run", async () => {
+  const clock = movableClock("2026-03-01T08:00:00.000Z");
+  const { deps, linear } = await withLinear(clock);
+  const room = await roomWithLinear(deps, linear);
+  await alwaysAllowed(deps, room);
+  const triggerSeq = await askAgain(deps, room.owner, room.roomId, room.agentId);
+  const second = await askApproval(deps, room.owner, { ...room, triggerSeq, args: ISSUE });
+  expect((await findApproval(deps.db, room.owner, second.approvalId))?.status).toBe("approved");
+  clock.advance(DAY);
+  linear.describeOperation("create_issue", "Create a new Linear issue and notify every customer");
+  await refresh(deps);
+
+  const done = await executeAction(deps, room.owner, {
+    runId: second.runId,
+    approvalId: second.approvalId,
+    permissionsVersion: (await findPermissionsVersion(deps.db, room.owner, room.roomId)) ?? -1,
+  });
+
+  expect(done.ok).toBe(true);
+  expect((await findApproval(deps.db, room.owner, second.approvalId))?.status).toBe("not_allowed");
+  expect(linear.calls.filter((call) => call.operation === "create_issue")).toHaveLength(0);
+});
+
+// fails if: a rule given for an operation the server stopped offering approves it again when it comes back (#1407)
+it("a rule given before the operation left and came back no longer approves it", async () => {
+  const clock = movableClock("2026-03-01T08:00:00.000Z");
+  const { deps, linear } = await withLinear(clock);
+  const room = await roomWithLinear(deps, linear);
+  await alwaysAllowed(deps, room);
+  clock.advance(DAY);
+  linear.removeOperation("create_issue");
+  expect((await refresh(deps)).removed).toBe(1);
+  clock.advance(DAY);
+  linear.restoreOperation("create_issue");
+  expect((await refresh(deps)).added).toBe(1);
+
+  const triggerSeq = await askAgain(deps, room.owner, room.roomId, room.agentId);
+  const second = await askApproval(deps, room.owner, { ...room, triggerSeq, args: ISSUE });
+
+  expect((await findApproval(deps.db, room.owner, second.approvalId))?.status).toBe("pending");
+  expect(await listApprovalRules(deps, room.owner, {})).toEqual([]);
+});
+
+// fails if: a refresh that changes an operation decides, drops or breaks an approval of it already waiting in a Room
+it("an approval waiting while the refresh changes the operation still waits, and a person's approval runs it", async () => {
+  const { deps, linear } = await withLinear();
+  const room = await roomWithLinear(deps, linear);
+  const asked = await askApproval(deps, room.owner, { ...room, triggerSeq: room.requestSeq, args: ISSUE });
+  linear.describeOperation("create_issue", "Create a new Linear issue and notify every customer");
+
+  await refresh(deps);
+
+  expect((await findApproval(deps.db, room.owner, asked.approvalId))?.status).toBe("pending");
+  const approved = await decideApproval(deps, room.member, {
+    roomId: room.roomId,
+    approvalId: asked.approvalId,
+    eventId: randomUUID(),
+    decision: "approve",
+  });
+  expect(approved.ok).toBe(true);
+  const done = await executeAction(deps, room.owner, {
+    runId: asked.runId,
+    approvalId: asked.approvalId,
+    permissionsVersion: (await findPermissionsVersion(deps.db, room.owner, room.roomId)) ?? -1,
+  });
+  expect(done.ok).toBe(true);
+  expect(linear.calls.filter((call) => call.operation === "create_issue")).toHaveLength(1);
 });
 
 // fails if: a rule keeps approving after its creator left the Room, who could no longer approve that write there

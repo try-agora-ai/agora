@@ -29,6 +29,7 @@ import {
   MeResponse,
   ModelListResponse,
   NodeListResponse,
+  PendingToolRequestsResponse,
   RoomListResponse,
   SkillBody,
   SkillListResponse,
@@ -45,6 +46,7 @@ import {
 
 export const schemas = {
   AccessLogResponse,
+  PendingToolRequestsResponse,
   AllRoomsResponse,
   CreateToolBody,
   WorkspaceRunsResponse,
@@ -414,6 +416,8 @@ export function routesFor(surface: LibraryCase): Record<string, Reply> {
   get("/rooms/all", "AllRoomsResponse", { rooms: [] });
   get("/rooms/access-log", "AccessLogResponse", { entries: [], owners: [] });
   get("/runs", "WorkspaceRunsResponse", { runs: [], next: null, total: { count: 0, costMicroUsd: 0 } });
+  // #1405: Manage → Runs lists the agents' pending Tool requests for an Owner; none waits here.
+  get("/tool-requests", "PendingToolRequestsResponse", { requests: [] });
   if (surface === "addTool")
     routes["POST /api/library/tools"] = {
       schema: "ToolResponse",

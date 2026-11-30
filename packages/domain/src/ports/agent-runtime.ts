@@ -173,7 +173,7 @@ export type AgentToolOutput = {
   resultCount: number;
   search?: { topK: number; cutByTime: boolean } | undefined;
   dropped?: number | undefined;
-  outcome?: ToolCallOutcome | WaitOutcome | OperationSearchOutcome | undefined;
+  outcome?: ToolCallOutcome | WaitOutcome | OperationSearchOutcome | ToolRequestOutcome | undefined;
   waitedMs?: number | undefined;
   /** #986: the call read the Room's own history (`agora.memory.recall`), counted by how many messages it gave. */
   recall?: true | undefined;
@@ -194,6 +194,13 @@ export type AgentToolOutput = {
  * `not_available` (what matched exists and is not available in the Room, or the Room's permissions changed).
  */
 export type OperationSearchOutcome = "loaded" | "none" | "limit_reached" | "not_available";
+
+/**
+ * #1405: how the run's request for a Tool ended: written (`requested`); the agent already waits on one for it
+ * (`pending`); an Owner declined it before (`declined`); or nothing the run may ask for is named so, or the Room's
+ * permissions changed (`not_available`).
+ */
+export type ToolRequestOutcome = "requested" | "pending" | "declined" | "not_available";
 
 /**
  * #385: how a wait for another run ended: `answered` (its reply was posted), `ended` (it ended without one), `timeout`

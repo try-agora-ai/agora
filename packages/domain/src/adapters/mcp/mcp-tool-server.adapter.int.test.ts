@@ -1,3 +1,5 @@
+import { once } from "node:events";
+import { createServer, type Server } from "node:http";
 import { afterEach, expect, it } from "vitest";
 import { type FakeLinearMcpServer, startFakeLinearMcpServer } from "../../testing/fake-linear-mcp-server.ts";
 import { createMcpToolServer } from "./mcp-tool-server.ts";
@@ -7,9 +9,97 @@ import { createMcpToolServer } from "./mcp-tool-server.ts";
 const TOKEN = "lin_api_dedicated-account";
 let linear: FakeLinearMcpServer | undefined;
 
+let paged: Server | undefined;
+
 afterEach(async () => {
   await linear?.close();
   linear = undefined;
+  paged?.closeAllConnections();
+  paged?.close();
+  paged = undefined;
+});
+
+const operation = (name: string, description: string) => ({
+  name,
+  description,
+  inputSchema: { type: "object", properties: {} },
+});
+
+/**
+ * #1407: an MCP server over plain JSON-RPC that lists its operations in two pages, the second as `second` says: the
+ * SDK's server lists them in one. Every page asked is counted.
+ */
+async function pagedServer(second: "ok" | "fails" | "repeats") {
+  const pages: Array<string | undefined> = [];
+  paged = createServer(async (request, out) => {
+    if (request.method !== "POST") {
+      out.writeHead(405).end();
+      return;
+    }
+    const chunks: Buffer[] = [];
+    for await (const chunk of request) chunks.push(Buffer.from(chunk));
+    const message = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    const answer = (result: unknown) => {
+      out.writeHead(200, { "content-type": "application/json" });
+      out.end(JSON.stringify({ jsonrpc: "2.0", id: message.id, result }));
+    };
+    if (message.id === undefined) {
+      out.writeHead(202).end();
+    } else if (message.method === "initialize") {
+      answer({
+        protocolVersion: message.params.protocolVersion,
+        capabilities: { tools: {} },
+        serverInfo: { name: "paged", version: "1.0.0" },
+      });
+    } else if (message.method === "tools/list") {
+      const cursor: string | undefined = message.params?.cursor;
+      pages.push(cursor);
+      if (cursor === undefined) answer({ tools: [operation("list_issues", "List issues")], nextCursor: "page-2" });
+      else if (second === "fails") out.writeHead(500).end();
+      else if (second === "repeats") answer({ tools: [operation("list_issues", "List and archive issues")] });
+      else answer({ tools: [operation("get_issue", "Get an issue")] });
+    } else {
+      out.writeHead(404).end();
+    }
+  });
+  paged.listen(0, "127.0.0.1");
+  await once(paged, "listening");
+  const address = paged.address();
+  if (address === null || typeof address === "string") throw new Error("the paged server is not on a TCP port");
+  const host = `127.0.0.1:${address.port}`;
+  return { url: `http://${host}/mcp`, client: createMcpToolServer({ allowedHosts: [host] }), pages };
+}
+
+// fails if: a list in pages is read only up to its first page
+it("reads every page of the server's list", async () => {
+  const { url, client, pages } = await pagedServer("ok");
+
+  const listed = await client.listOperations({ url, token: TOKEN });
+
+  if (!listed.ok) throw new Error(listed.error.code);
+  expect(listed.value.map((each) => each.name)).toEqual(["list_issues", "get_issue"]);
+  expect(pages).toEqual([undefined, "page-2"]);
+});
+
+// fails if: a list whose later page fails is used as far as it was read, so the operations past it look removed
+it("a later page that fails gives server_unavailable, not the pages read before it", async () => {
+  const { url, client, pages } = await pagedServer("fails");
+
+  expect(await client.listOperations({ url, token: TOKEN })).toEqual({
+    ok: false,
+    error: { code: "server_unavailable" },
+  });
+  expect(pages).toEqual([undefined, "page-2"]);
+});
+
+// fails if: a list that names an operation twice across pages, each page valid alone, is taken for a list (#1407)
+it("a list that names an operation twice across its pages gives server_unavailable", async () => {
+  const { url, client } = await pagedServer("repeats");
+
+  expect(await client.listOperations({ url, token: TOKEN })).toEqual({
+    ok: false,
+    error: { code: "server_unavailable" },
+  });
 });
 
 async function started() {
