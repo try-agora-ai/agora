@@ -18,9 +18,9 @@ import type { FakeLinearMcpServer } from "./fake-linear-mcp-server.ts";
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
 
-/** #384: the real client of the Tools, allowed to reach the fake Linear on this machine over plain HTTP. */
-export const toolServerFor = (linear: FakeLinearMcpServer): ToolServer =>
-  createMcpToolServer({ allowedHosts: [linear.host] });
+/** #384: the real client of the Tools, allowed to reach the fake Linears on this machine over plain HTTP. */
+export const toolServerFor = (...linears: FakeLinearMcpServer[]): ToolServer =>
+  createMcpToolServer({ allowedHosts: linears.map((linear) => linear.host) });
 
 /**
  * #384: a Tool of `owner`'s workspace bound to the fake Linear with `token`, its audience the workspace or the
@@ -31,13 +31,19 @@ export async function linearTool(
   deps: TestDeps,
   owner: AuthContext,
   linear: FakeLinearMcpServer,
-  input: { token: string; name?: string; audienceCollectionId?: string | null; read?: string[] },
+  input: {
+    token: string;
+    name?: string;
+    accountName?: string;
+    audienceCollectionId?: string | null;
+    read?: string[];
+  },
 ): Promise<string> {
   const created = await createTool(deps, owner, {
     name: input.name ?? "Linear",
     serverUrl: linear.url,
     token: input.token,
-    accountName: "agora-bot@acme.test",
+    accountName: input.accountName ?? "agora-bot@acme.test",
     audienceCollectionId: input.audienceCollectionId ?? null,
   });
   if (!created.ok) throw new Error(created.error.code);

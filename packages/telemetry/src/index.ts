@@ -8,7 +8,7 @@ export {
   recordCallReplyHop,
   recordCallVoiceDelegation,
 } from "./call-metrics.ts";
-export { recordContextCut } from "./context-metrics.ts";
+export { recordContextCut, recordToolsLoaded } from "./context-metrics.ts";
 export { recordCreditEntries } from "./credit-metrics.ts";
 export { recordDirectMessageOpened } from "./direct-message-metrics.ts";
 export { recordDraftRewrite } from "./draft-rewrite-metrics.ts";

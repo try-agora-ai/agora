@@ -13,6 +13,7 @@ import {
   markNeedsReconnecting,
   markOwnToolAccountNeedsReconnecting,
   type ToolAccess,
+  type ToolAccountMode,
   type ToolAccountRecord,
   type ToolRecord,
 } from "./tools.repo.ts";
@@ -25,6 +26,11 @@ import {
 export type RoomTool = {
   id: string;
   name: string;
+  /** #1401 (ADR-0166): the stable start of the names of the Tool's actions, `<prefix>__<operation>`. */
+  prefix: string;
+  /** #1401: the shared account, as its Connection names it; on a personal Tool, the Owner's, never the requester's. */
+  accountName: string;
+  accountMode: ToolAccountMode;
   serverUrl: string;
   connectionId: string;
   credentialId: string;
@@ -117,6 +123,9 @@ function toRoomTool(
   return {
     id: record.id,
     name: record.name,
+    prefix: record.prefix,
+    accountName: record.accountName,
+    accountMode: record.accountMode,
     serverUrl: record.serverUrl,
     connectionId: record.connectionId,
     credentialId: record.credentialId,

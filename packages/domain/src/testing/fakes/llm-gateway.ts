@@ -6,19 +6,28 @@ import { type FakeOpenAiAnswer, FakeOpenAiResponses } from "./openai-responses.t
 export type FakeGatewayAnswer =
   /** The OpenAI Responses API, as the provider answers it through the gateway. */
   | { kind: "openai"; answer: FakeOpenAiAnswer }
-  /** Anthropic's Messages API, streamed: a text reply. */
-  | { kind: "anthropic"; text: string }
+  /** Anthropic's Messages API, streamed: a text reply; #1403, or a call of the tool `toolCall` names. */
+  | { kind: "anthropic"; text: string; toolCall?: FakeToolCall | undefined }
   /**
    * DeepSeek's Chat Completions, streamed: a text reply. #1302: with `reasoning`, the model's reasoning streamed first
-   * as `reasoning_content`, and its tokens counted in the output's as DeepSeek reports them.
+   * as `reasoning_content`, and its tokens counted in the output's as DeepSeek reports them. #1403: with `toolCall`, a
+   * call of that tool instead of the text.
    */
-  | { kind: "deepseek"; text: string; reasoning?: { text: string; tokens: number } }
+  | {
+      kind: "deepseek";
+      text: string;
+      reasoning?: { text: string; tokens: number };
+      toolCall?: FakeToolCall | undefined;
+    }
   /**
    * An error. With `upstreamStatus`, the provider's, which the gateway passes on with `x-antirion-upstream-status`;
    * without it, the gateway's own refusal (a key it does not know, a model it has no deployment of). `said` is the
    * text of the error, which may echo the conversation.
    */
   | { kind: "error"; status: number; upstreamStatus?: number; said: string };
+
+/** #1403: a call of a tool the model asks for, with its arguments. */
+type FakeToolCall = { name: string; args: Record<string, unknown> };
 
 type ReceivedRequest = { path: string; headers: IncomingMessage["headers"]; body: unknown };
 
@@ -35,6 +44,8 @@ export class FakeLlmGateway {
   private readonly openai = new FakeOpenAiResponses();
   private openaiUrl = "";
   private readonly server = createServer((request, response) => void this.handle(request, response));
+  /** #1403: numbers the tool calls it answers, so each has an id of its own. */
+  private toolCalls = 0;
 
   willAnswer(...answers: FakeGatewayAnswer[]): this {
     this.answers.push(...answers);
@@ -97,10 +108,26 @@ export class FakeLlmGateway {
           usage: { input_tokens: 3, output_tokens: 0 },
         },
       });
-      send("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
-      send("content_block_delta", { index: 0, delta: { type: "text_delta", text: answer.text } });
+      const call = answer.toolCall;
+      if (call === undefined) {
+        send("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
+        send("content_block_delta", { index: 0, delta: { type: "text_delta", text: answer.text } });
+      } else {
+        this.toolCalls += 1;
+        send("content_block_start", {
+          index: 0,
+          content_block: { type: "tool_use", id: `toolu_fake_${this.toolCalls}`, name: call.name, input: {} },
+        });
+        send("content_block_delta", {
+          index: 0,
+          delta: { type: "input_json_delta", partial_json: JSON.stringify(call.args) },
+        });
+      }
       send("content_block_stop", { index: 0 });
-      send("message_delta", { delta: { stop_reason: "end_turn" }, usage: { output_tokens: 2 } });
+      send("message_delta", {
+        delta: { stop_reason: call === undefined ? "end_turn" : "tool_use" },
+        usage: { output_tokens: 2 },
+      });
       send("message_stop", {});
       response.end();
       return;
@@ -117,9 +144,16 @@ export class FakeLlmGateway {
         })}\n\n`,
       );
     if (answer.reasoning) chunk({ role: "assistant", reasoning_content: answer.reasoning.text }, null);
-    chunk({ role: "assistant", content: answer.text }, null);
+    const call = answer.toolCall;
+    if (call === undefined) chunk({ role: "assistant", content: answer.text }, null);
+    else {
+      this.toolCalls += 1;
+      const id = `call_fake_${this.toolCalls}`;
+      const fn = { name: call.name, arguments: JSON.stringify(call.args) };
+      chunk({ role: "assistant", tool_calls: [{ index: 0, id, type: "function", function: fn }] }, null);
+    }
     const reasoning = answer.reasoning?.tokens ?? 0;
-    chunk({}, "stop", {
+    chunk({}, call === undefined ? "stop" : "tool_calls", {
       prompt_tokens: 3,
       completion_tokens: 2 + reasoning,
       total_tokens: 5 + reasoning,

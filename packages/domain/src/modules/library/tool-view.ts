@@ -33,6 +33,8 @@ type ToolOperationView = {
 export type ToolView = {
   id: string;
   name: string;
+  /** #1401 (ADR-0166): the stable start of the names of its actions. */
+  prefix: string;
   serverUrl: string;
   audience: { collectionId: string; name: string } | null;
   accountName: string;
@@ -70,6 +72,7 @@ export async function toolViews(db: Db | Tx, auth: AuthContext, records: ToolRec
   return records.map((record) => ({
     id: record.id,
     name: record.name,
+    prefix: record.prefix,
     serverUrl: record.serverUrl,
     audience:
       record.audienceCollectionId === null
