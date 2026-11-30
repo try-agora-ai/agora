@@ -178,7 +178,13 @@ test("a change to Manage → Runs maps to every journey that opens it", () => {
     "apps/web/src/screens/Manage.runs.test.tsx",
   ]) {
     const journeys = new Set([...SMOKE, ...journeysFor(file)]);
-    for (const spec of ["library-reflow.spec.ts", "reflow-320.spec.ts", "sidebar-navigation.spec.ts"]) {
+    for (const spec of [
+      "library-reflow.spec.ts",
+      "reflow-320.spec.ts",
+      "permissoes-e-gate.spec.ts",
+      "room-viva.spec.ts",
+      "sidebar-navigation.spec.ts",
+    ]) {
       assert.ok(journeys.has(spec), `${file} must map to ${spec}: ${[...journeys]}`);
     }
   }
