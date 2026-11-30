@@ -116,6 +116,7 @@ it("uses the defaults when only the required variables are set", () => {
     fullErrorStack: false,
     devSignIn: false,
     signUp: "invite",
+    signUpLimits: { perIpPerDay: 5, perDay: 200 },
     ownerOpeningWindowMs: 1_800_000,
     agentRequestCaps: { messageMaxAgents: 3, agentMaxQueuedRuns: 5 },
     billingEnforcement: {
@@ -213,9 +214,26 @@ it("turns the sign-in without a provider on only with DEV_SIGN_IN=true and NODE_
 
 // fails if: sign-up cannot be opened without a code change, or a typo opens it (#1074)
 it("sign-up is by invitation unless SIGN_UP opens it", () => {
-  expect(loadConfig({ ...valid, SIGN_UP: "open" }).signUp).toBe("open");
+  expect(loadConfig({ ...valid, SIGN_UP: "open", BILLING_ENFORCEMENT: "on" }).signUp).toBe("open");
   expect(loadConfig({ ...valid, SIGN_UP: "invite" }).signUp).toBe("invite");
   expect(() => loadConfig({ ...valid, SIGN_UP: "true" })).toThrow("SIGN_UP");
+});
+
+// fails if: open sign-up starts while the Trial's credits are not enforced, so a stranger's Runs would spend the
+// models on Agora's account without a stop (#1413, ADR-0173)
+it("refuses open sign-up without billing enforcement", () => {
+  expect(() => loadConfig({ ...valid, SIGN_UP: "open", BILLING_ENFORCEMENT: "off" })).toThrow("SIGN_UP");
+  expect(() => loadConfig({ ...valid, SIGN_UP: "open" })).toThrow("BILLING_ENFORCEMENT=on");
+  expect(loadConfig({ ...valid, SIGN_UP: "invite", BILLING_ENFORCEMENT: "off" }).signUp).toBe("invite");
+});
+
+// fails if: the limits of open sign-up are fixed in code, or accept a negative or fractional number (#1413)
+it("reads the daily limits of open sign-up from the environment", () => {
+  expect(loadConfig(valid).signUpLimits).toEqual({ perIpPerDay: 5, perDay: 200 });
+  const config = loadConfig({ ...valid, SIGN_UP_DAILY_LIMIT_PER_IP: "2", SIGN_UP_DAILY_LIMIT: "30" });
+  expect(config.signUpLimits).toEqual({ perIpPerDay: 2, perDay: 30 });
+  expect(() => loadConfig({ ...valid, SIGN_UP_DAILY_LIMIT_PER_IP: "-1" })).toThrow("SIGN_UP_DAILY_LIMIT_PER_IP");
+  expect(() => loadConfig({ ...valid, SIGN_UP_DAILY_LIMIT: "1.5" })).toThrow("SIGN_UP_DAILY_LIMIT");
 });
 
 // fails if: the window that keeps one recorded opening per reading session of an Owner cannot be set (#21)

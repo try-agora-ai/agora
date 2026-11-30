@@ -172,6 +172,24 @@ export const waitlistEntry = pgTable("waitlist_entry", {
   createdAt: createdAt(),
 });
 
+/**
+ * #1413 (ADR-0173): the address that took a Trial by creating a workspace on the web, once. Global, as `signup_invite`:
+ * it outlives the workspace and the person, so a second workspace from the same address gets no second Trial. The
+ * unique email is what holds that under concurrency.
+ */
+export const trialClaim = pgTable(
+  "trial_claim",
+  {
+    id: uuid().primaryKey(),
+    /** Lowercase, so that the same address in other letters is the same claim. */
+    email: text().notNull().unique(),
+    /** Who took it; kept as `null` when the person is deleted, so the address still counts. */
+    userId: uuid("user_id").references(() => user.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (table) => [check("trial_claim_email_check", sql`${table.email} = lower(${table.email})`)],
+);
+
 /** The bytes of a file kept in the row; drizzle-orm 0.45 has no column of its own for it. */
 const bytea = customType<{ data: Uint8Array; driverData: Buffer }>({
   dataType: () => "bytea",

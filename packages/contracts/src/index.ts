@@ -158,6 +158,7 @@ export { HealthResponse } from "./health.ts";
 export {
   CreateWorkspaceBody,
   EmailSignInBody,
+  JoinInvitedWorkspaceBody,
   MeResponse,
   SignInAsParam,
   SignInParam,

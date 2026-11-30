@@ -1,12 +1,13 @@
+import { createHash } from "node:crypto";
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import { err, ok, type Result } from "../../platform/result.ts";
 import { countActiveAgents } from "../agents/index.ts";
 import { startTrialIn, type TrialStarted } from "../billing/index.ts";
-import { hasTeammates, type Viewer } from "../identity/index.ts";
+import { dangerouslyFindMembershipOfUser, hasTeammates, signUpRefusalOf, type Viewer } from "../identity/index.ts";
 import { createWorkspaceWithDefaultRoom, hasActiveTool, hasKnowledgeConnection } from "../library/index.ts";
-import { canSetUpWorkspace } from "../policy/index.ts";
+import { canSetUpWorkspace, type SignUpRefusal } from "../policy/index.ts";
 import { hasRequestedRun } from "../runs/index.ts";
 import { findOnboarding, insertOnboarding, type OnboardingRecord, updateOnboarding } from "./onboarding.repo.ts";
 
@@ -28,13 +29,26 @@ type OnboardingNotFound = { code: "onboarding_not_found" };
  * Launch pack (ADR-0121): the workspace, with General, Company and the row of its first-run setup, in one transaction.
  * Only the web's creation starts it; the sample and demo workspaces have none, and show no steps. #1074 (ADR-0127): it
  * is also the creation that sign-up by invitation gates. #1352 (ADR-0157): it also starts the workspace's Trial, with
- * its promotional credits; `trial` is what the caller counts.
+ * its promotional credits; `trial` is what the caller counts. #1413 (ADR-0173): with open sign-up, each network
+ * address the request came from tries at most `signUpLimits.perIpPerDay` creations a day, counted in Valkey by a hash of
+ * the address; and all addresses together take at most `signUpLimits.perDay` Trials, counted in the database by
+ * `takeSignUp`.
  */
 export async function createWorkspaceWithOnboarding(
-  deps: Pick<Deps, "db" | "clock" | "logger" | "signUp">,
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "signUp" | "signUpLimits">,
   viewer: { user: Pick<Viewer["user"], "id"> },
   input: { name: string },
+  origin: { clientIp?: string | undefined } = {},
 ) {
+  if (deps.signUp === "open") {
+    // A person in a workspace gets the answer the creation gives them (#9), not a sign-up refusal.
+    const refusalOf = async () =>
+      (await dangerouslyFindMembershipOfUser(deps.db, viewer.user.id))
+        ? { code: "already_in_workspace" as const }
+        : signUpRefusalOf(deps, viewer.user.id);
+    const limited = await overSignUpLimits(deps, origin.clientIp, refusalOf);
+    if (limited) return err(limited);
+  }
   let trial: TrialStarted | undefined;
   const created = await createWorkspaceWithDefaultRoom(
     deps,
@@ -44,7 +58,7 @@ export async function createWorkspaceWithOnboarding(
       await insertOnboarding(tx, auth, deps.clock.now());
       trial = await startTrialIn(tx, deps, auth);
     },
-    deps.signUp,
+    { mode: deps.signUp, trialsPerDay: deps.signUpLimits.perDay },
   );
   if (!created.ok) return created;
   if (trial === undefined) throw new Error("the workspace was created without its trial");
@@ -133,3 +147,25 @@ export const finishInviteStep = (deps: Pick<Deps, "db" | "clock" | "logger">, au
 /** The checklist closed for good; its rows are still done by the data. */
 export const dismissChecklist = (deps: Pick<Deps, "db" | "clock" | "logger">, auth: AuthContext) =>
   change(deps, auth, "checklist_dismissed", (now) => ({ checklistDismissedAt: now }));
+
+const DAY_SECONDS = 24 * 60 * 60;
+
+/**
+ * Whether the address's daily limit stops this attempt, or why sign-up refuses it, if either. The readable refusal comes
+ * after the address is counted, so that an address trying again and again is held whatever the answer; the budget of
+ * new Trials is counted in the creation's transaction, by the Trials given. Without an address (a request that did not
+ * come through the proxy, as in development) only the refusal is read.
+ */
+async function overSignUpLimits(
+  deps: Pick<Deps, "redis" | "signUpLimits">,
+  clientIp: string | undefined,
+  refusalOf: () => Promise<SignUpRefusal | { code: "already_in_workspace" } | undefined>,
+): Promise<SignUpRefusal | { code: "already_in_workspace" } | { code: "signup_rate_limited" } | undefined> {
+  if (clientIp) {
+    // The hash keeps the network address out of Valkey's keys; the day is a window from the first attempt.
+    const ip = createHash("sha256").update(clientIp).digest("hex");
+    const attempts = await deps.redis.countInWindow(`signup-ip-limit:${ip}`, DAY_SECONDS);
+    if (attempts.count > deps.signUpLimits.perIpPerDay) return { code: "signup_rate_limited" };
+  }
+  return refusalOf();
+}

@@ -6,6 +6,7 @@ const required = {
   API_DATABASE_URL: "postgres://user:pass@db.internal:5432/agora_api",
   REDIS_URL: "redis://cache.internal:6379",
   OPENAI_API_KEY: "sk-test",
+  SIGN_UP: "invite",
 };
 
 // fails if: the worker starts with a model the Room's memory calls through this runtime that it cannot price, so those

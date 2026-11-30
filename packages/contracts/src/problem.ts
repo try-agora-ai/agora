@@ -21,6 +21,10 @@ export const ProblemCode = z.enum([
   "signup_invite_required",
   "signup_invite_expired",
   "signup_invite_revoked",
+  // #1413 (ADR-0173): a member invited the address, so the person joins that workspace; or the address already took
+  // its Trial.
+  "workspace_invite_pending",
+  "trial_already_used",
   // Only Owners manage the people of the workspace (#10), and only admins of a Room manage its members (#14).
   "forbidden",
   // The change would leave the workspace without an Owner.

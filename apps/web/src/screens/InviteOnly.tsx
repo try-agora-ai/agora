@@ -33,6 +33,19 @@ const TEXTS: Record<Refusal, { title: string; text: string; icon: LucideIcon; wa
     icon: MailQuestion,
     waitlist: false,
   },
+  // #1413 (ADR-0173): the web shows "You've been invited" instead; kept for an invite answered meanwhile.
+  workspace_invite_pending: {
+    title: "You were invited to a workspace",
+    text: "Someone invited this address to their workspace. Open the link in your invite email to join it.",
+    icon: MailCheck,
+    waitlist: false,
+  },
+  trial_already_used: {
+    title: "This address already had a free trial",
+    text: "Each email address gets one free trial. Ask a teammate to invite you to their workspace.",
+    icon: Hourglass,
+    waitlist: false,
+  },
 };
 
 type Props = {
