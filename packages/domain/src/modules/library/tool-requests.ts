@@ -77,8 +77,10 @@ export async function requestToolForAgent(
       // The same Tool asked in the same run is the same request: a repeated step finds it.
       eventId: nameBasedUuid(`tool_request.created:${input.runId}:${name}`),
       type: "tool_request.created",
-      author: { type: "agent", id: input.agentId },
-      payload: { toolRequestId },
+      // #19: only a reply and an approval's request, past the Room Output Gate, are written as the agent; the request
+      // checks the Room's permissions version as the gate does, and says which agent asked.
+      author: { type: "system" },
+      payload: { toolRequestId, agentId: input.agentId },
     },
     {
       authorize: async (tx) => {

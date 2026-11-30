@@ -880,15 +880,16 @@ const CreationDeclined = z.lazy(() =>
 );
 
 /**
- * #1405: an agent's run asked the Owners for a Tool of the workspace it was not given. Only the request's id: the
- * Tool's name and the reason are read through `GET /tool-requests/room/:roomId`, by who may see them, at each read.
+ * #1405: an agent's run asked the Owners for a Tool of the workspace it was not given. Only ids: the Tool's name and
+ * the reason are read through `GET /tool-requests/room/:roomId`, by who may see them, at each read. The system writes
+ * it: only a reply and an approval's request, past the Room Output Gate, are written as the agent (#19).
  */
 const ToolRequestCreated = z.strictObject({
   seq: z.number().int().positive(),
   eventId: EventId,
   type: z.literal("tool_request.created"),
-  author: z.strictObject({ type: z.literal("agent"), id: AgentId }),
-  payload: z.strictObject({ toolRequestId: ToolRequestId }),
+  author: z.strictObject({ type: z.literal("system") }),
+  payload: z.strictObject({ toolRequestId: ToolRequestId, agentId: AgentId }),
   createdAt: z.iso.datetime(),
 });
 

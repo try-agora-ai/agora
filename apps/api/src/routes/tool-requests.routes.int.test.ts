@@ -118,7 +118,7 @@ it("a member reads the card, an Owner sees it in Manage without the reason, and 
     RoomEventsResponse,
   );
   expect(log.events.filter((event) => event.type.startsWith("tool_request.")).map((event) => event.payload)).toEqual([
-    { toolRequestId: id },
+    { toolRequestId: id, agentId: toPublicId("agent", agentId) },
     { toolRequestId: id, decidedBy: expect.stringMatching(/^user_/) },
   ]);
   const again = await expectJson(await decide(app, session, id, "decline"), 409, Problem);

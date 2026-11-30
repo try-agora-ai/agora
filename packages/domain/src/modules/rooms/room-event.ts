@@ -359,7 +359,7 @@ type CreationProposal =
 
 /** #1405: an agent's request to the Owners for a Tool, and an Owner's decision; ids only, bare. */
 type ToolRequestEvent =
-  | { type: "tool_request.created"; payload: { toolRequestId: string } }
+  | { type: "tool_request.created"; payload: { toolRequestId: string; agentId: string } }
   | { type: "tool_request.accepted"; payload: { toolRequestId: string; decidedBy: string } }
   | { type: "tool_request.declined"; payload: { toolRequestId: string; decidedBy: string } };
 

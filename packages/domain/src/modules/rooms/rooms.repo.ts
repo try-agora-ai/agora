@@ -1615,8 +1615,11 @@ export function toRoomEvent(row: EventRow): RoomEvent {
   }
   if (row.type === "tool_request.created") {
     const toolRequestId = field("toolRequestId");
-    if (typeof toolRequestId !== "string") throw new Error("A tool_request.created event has no request");
-    return { ...base, type: row.type, payload: { toolRequestId } };
+    const agentId = field("agentId");
+    if (typeof toolRequestId !== "string" || typeof agentId !== "string") {
+      throw new Error("A tool_request.created event has no request");
+    }
+    return { ...base, type: row.type, payload: { toolRequestId, agentId } };
   }
   if (row.type === "tool_request.accepted" || row.type === "tool_request.declined") {
     const toolRequestId = field("toolRequestId");
