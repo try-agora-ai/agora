@@ -574,10 +574,11 @@ export const toolOperation = pgTable(
      */
     fingerprint: text("fingerprint"),
     /**
-     * #1407: when the daily refresh last found the description or the schema changed. An "Always allow" made before it
-     * no longer approves the operation (ADR-0119): it was given for what the operation did then.
+     * #1407: the operation's revision: new when it is added and at each change of its description or schema. An "Always
+     * allow" holds for the revision its approval was asked under, and no other (ADR-0119). Null for a row from before
+     * it, or written by a worker that does not know it yet: its id is its revision then.
      */
-    contractChangedAt: timestamp("contract_changed_at", { withTimezone: true }),
+    revisionId: uuid("revision_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     status: text("status").notNull(),
     removedAt: timestamp("removed_at", { withTimezone: true }),

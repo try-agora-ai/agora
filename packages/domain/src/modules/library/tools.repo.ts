@@ -390,7 +390,8 @@ export async function applyToolOperationsDiff(
         readOnlyHint: offered.readOnlyHint,
         fingerprint: operationFingerprint(offered),
         access,
-        contractChangedAt: now,
+        // A new revision: an "Always allow" of the one before no longer holds (ADR-0119).
+        revisionId: uuidv7(now),
       })
       .where(ofOperation(offered.name));
     changes.push({
@@ -404,8 +405,11 @@ export async function applyToolOperationsDiff(
     await tx.update(toolOperation).set({ readOnlyHint: operation.readOnlyHint }).where(ofOperation(operation.name));
   }
   for (const operation of diff.added) {
+    const id = uuidv7(now);
     await tx.insert(toolOperation).values({
-      id: uuidv7(now),
+      id,
+      // Its first revision, never one of a row of the same name before it.
+      revisionId: id,
       workspaceId: auth.workspaceId,
       toolId,
       name: operation.name,
@@ -439,20 +443,48 @@ const stateOf = (
   access: ToolAccess,
 ): ToolOperationState => ({ description: operation.description, inputSchema: operation.inputSchema, access });
 
+/** #1407: an operation's revision; a row from before `revision_id` is its own first revision. */
+const revisionOf = sql<string>`coalesce(${toolOperation.revisionId}, ${toolOperation.id})`;
+
+/**
+ * #1407: the revision of the Tool's active operation `name`, `undefined` when the Tool does not offer it. A share lock
+ * holds the operation until the caller's transaction ends: a refresh that changes it waits, so the revision read is the
+ * one in force while the caller writes what depends on it.
+ */
+export async function holdOperationRevision(
+  tx: Tx,
+  auth: WorkspaceScope,
+  toolId: string,
+  name: string,
+): Promise<string | undefined> {
+  const [row] = await tx
+    .select({ revisionId: revisionOf })
+    .from(toolOperation)
+    .where(
+      and(
+        inWorkspace(toolOperation.workspaceId, auth),
+        eq(toolOperation.toolId, toolId),
+        eq(toolOperation.status, "active"),
+        eq(toolOperation.name, name),
+      ),
+    )
+    .for("share");
+  return row?.revisionId;
+}
+
 /**
  * #1407 (ADR-0063, amended): a condition true while the active operation `operation` of the Tool `toolId` is still in
- * the revision it had at `since`: its contract last changed, or it was last added, at or before then. An "Always allow"
- * given before a change of the description or the schema, or before the operation left and came back, no longer holds;
- * nor does one for an operation the Tool no longer offers. For the runs module, which keeps the rules; the operation
- * stays this module's table.
+ * the revision `revisionId`. An "Always allow" given for an earlier revision (its contract changed, or it left and came
+ * back), or with none known, no longer holds; nor does one for an operation the Tool no longer offers. For the runs
+ * module, which keeps the rules; the operation stays this module's table.
  */
-export function operationRevisionAtOrBefore(columns: {
+export function operationInRevision(columns: {
   workspaceId: PgColumn;
   toolId: PgColumn;
   operation: PgColumn;
-  since: PgColumn;
+  revisionId: PgColumn;
 }): SQL {
-  return sql`exists (select 1 from ${toolOperation} where ${toolOperation.workspaceId} = ${columns.workspaceId} and ${toolOperation.toolId} = ${columns.toolId} and ${toolOperation.name} = ${columns.operation} and ${toolOperation.status} = 'active' and coalesce(${toolOperation.contractChangedAt}, ${toolOperation.createdAt}) <= ${columns.since})`;
+  return sql`exists (select 1 from ${toolOperation} where ${toolOperation.workspaceId} = ${columns.workspaceId} and ${toolOperation.toolId} = ${columns.toolId} and ${toolOperation.name} = ${columns.operation} and ${toolOperation.status} = 'active' and ${revisionOf} = ${columns.revisionId})`;
 }
 
 /** #1407: a change of a Tool's list, as the refresh recorded it. */

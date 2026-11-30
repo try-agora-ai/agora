@@ -130,7 +130,8 @@ export {
   findActiveToolNames,
   findToolAccountMode,
   hasActiveTool,
-  operationRevisionAtOrBefore,
+  holdOperationRevision,
+  operationInRevision,
 } from "./tools.repo.ts";
 export { uploadCollectionFile } from "./upload-collection-file.ts";
 export { uploadLibraryFile } from "./upload-library-file.ts";

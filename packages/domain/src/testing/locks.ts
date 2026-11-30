@@ -72,6 +72,14 @@ export async function holdingAgent<T>(agentId: string, race: () => Promise<T>): 
   return holdingRow("select id from agent where id = $1 for update", agentId, race);
 }
 
+/**
+ * #1407: the same as `holdingRoom`, on a Tool's row, with the lock the daily refresh takes to apply a list it read: the
+ * refresh waits there, past the reading and the time it took.
+ */
+export async function holdingTool<T>(toolId: string, race: () => Promise<T>): Promise<T> {
+  return holdingRow("select id from tool where id = $1 for update", toolId, race);
+}
+
 async function holdingRow<T>(lockSql: string, params: string | string[], race: () => Promise<T>): Promise<T> {
   const holder = await testWorker().db.$client.connect();
   try {

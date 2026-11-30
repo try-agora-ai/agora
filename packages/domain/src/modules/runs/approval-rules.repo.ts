@@ -4,7 +4,7 @@ import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { agent } from "../agents/index.ts";
-import { operationRevisionAtOrBefore, tool } from "../library/index.ts";
+import { operationInRevision, tool } from "../library/index.ts";
 import { room } from "../rooms/index.ts";
 import { approvalRule } from "./runs.schema.ts";
 
@@ -23,14 +23,15 @@ export type ApprovalRuleRecord = {
 };
 
 /**
- * #1407: a rule given for an earlier revision of the operation (its contract changed, or it left and came back since)
- * no longer holds, no longer shows as active and no longer lets an action it approved run.
+ * #1407: a rule given for another revision of the operation than the one in force (its contract changed, or it left and
+ * came back since), or with none known, no longer holds, no longer shows as active and no longer lets an action it
+ * approved run.
  */
-const holdsForContract = operationRevisionAtOrBefore({
+const holdsForContract = operationInRevision({
   workspaceId: approvalRule.workspaceId,
   toolId: approvalRule.toolId,
   operation: approvalRule.operation,
-  since: approvalRule.createdAt,
+  revisionId: approvalRule.operationRevisionId,
 });
 
 const columns = {
@@ -43,7 +44,12 @@ const columns = {
   createdAt: approvalRule.createdAt,
 };
 
-export async function insertApprovalRule(tx: Tx, auth: AuthContext, values: ApprovalRuleRecord): Promise<void> {
+/** `operationRevisionId` (#1407): the revision of the operation its approval was asked under. */
+export async function insertApprovalRule(
+  tx: Tx,
+  auth: AuthContext,
+  values: ApprovalRuleRecord & { operationRevisionId: string | null },
+): Promise<void> {
   await tx.insert(approvalRule).values({ ...values, workspaceId: auth.workspaceId });
 }
 

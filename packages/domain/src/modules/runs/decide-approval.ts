@@ -145,6 +145,8 @@ export async function decideApproval(
               agentId: run.agentId,
               toolId: found.toolId,
               operation: found.operation,
+              // #1407: for the revision of the operation the person approved, not whatever is in force by now.
+              operationRevisionId: found.operationRevisionId,
               roomId: scope === "room" ? found.roomId : null,
               createdBy: auth.userId,
               createdAt: now,
