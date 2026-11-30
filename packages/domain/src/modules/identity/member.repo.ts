@@ -193,6 +193,20 @@ export async function holdActiveRole(tx: Tx, auth: AuthContext, userId: string):
 }
 
 /**
+ * ADR-0168: the person's role in the caller's workspace, their own row held `FOR SHARE` until the transaction ends: a
+ * change of their role or their removal waits for it. Not the workspace's row, which a caller already holding a Room's
+ * lock must not take after it (ADR-0026). `null` when they are no longer in it.
+ */
+export async function holdMemberRole(tx: Tx, auth: AuthContext, userId: string): Promise<WorkspaceRole | null> {
+  const [row] = await tx
+    .select({ role: workspaceMember.role })
+    .from(workspaceMember)
+    .where(and(inWorkspace(workspaceMember.workspaceId, auth), eq(workspaceMember.userId, userId), isActive))
+    .for("share");
+  return row ? asRole(row.role) : null;
+}
+
+/**
  * The person's role in the caller's workspace as it is now, `null` when they are no longer in it. Read on every
  * reading of a Room, not taken from the session, so an Owner who loses the role stops reading at once (#21).
  */

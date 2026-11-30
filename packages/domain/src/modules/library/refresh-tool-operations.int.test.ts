@@ -119,8 +119,9 @@ it("a new, a changed and a removed operation are applied and recorded, and a cha
 
   expect(counts).toEqual({ tools: 1, added: 1, changed: 1, removed: 1, failed: 0 });
   expect(await operationsOf(deps, owner.auth, toolId)).toEqual([
-    { name: "delete_issue", description: "Delete an issue", access: "write" },
-    { name: "get_issue", description: "Get an issue", access: "write" },
+    // ADR-0168: a new operation is classified by its verb and the server's hint: delete is sensitive.
+    { name: "delete_issue", description: "Delete an issue", access: "sensitive" },
+    { name: "get_issue", description: "Get an issue", access: "read" },
     { name: "list_issues", description: "List and archive issues", access: "write" },
   ]);
   const at = new Date("2026-03-02T08:00:00.000Z");
@@ -147,7 +148,7 @@ it("a new, a changed and a removed operation are applied and recorded, and a cha
   });
   expect(changes.find((each) => each.change === "added")).toMatchObject({
     before: null,
-    after: { description: "Delete an issue", access: "write" },
+    after: { description: "Delete an issue", access: "sensitive" },
   });
 });
 

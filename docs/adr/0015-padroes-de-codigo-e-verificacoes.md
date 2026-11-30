@@ -87,6 +87,7 @@ Medido na revisão independente do #41. Tudo o que está aqui é conferido pelo 
 | Formato de commits e do título | `scripts/check-commits.mjs`, no mesmo workflow |
 | Tamanho do `AGENTS.md` da raiz (100 linhas e 1.500 palavras) | `pnpm check:agents` (`scripts/check-agents-md.mjs`, com teste) |
 | Tokens, fontes e escala tipográfica do `index.css` iguais às variáveis da biblioteca do pen.dev (ADR-0028), e nenhum tamanho ou altura de linha literal nos componentes da web (#225) | `bun run check:tokens` (`scripts/check-tokens.mjs`, com teste) |
+| Toda leitura `GET` nova do cliente da web roteirizada pelas APIs falsas das jornadas ou listada como não lida por elas (#1430) | `bun run check:fake-api-reads` (`scripts/check-fake-api-reads.mjs`, com teste) |
 | Ponteiros dos documentos lidos por agentes (link relativo, `bun run <script>`, skill e ADR citados) e os três índices (mapa de `docs/README.md`, índice dos ADRs, catálogo das skills) | `bun run check:docs` (`scripts/check-docs.mjs`, com teste) |
 | Sem vulnerabilidade alta ou crítica no que vai para produção | `bun audit --prod --audit-level=high`, passo do job "Lint, types, tests and build" do CI. Fica fora do `bun run verify` porque consulta o registro de pacotes pela rede (#32) |
 | Migration aplicada não muda | o aplicador recusa (`packages/domain/src/platform/db/migrate.ts`, coberto por `migrate.int.test.ts`) |

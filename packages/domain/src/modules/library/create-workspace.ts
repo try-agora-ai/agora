@@ -3,8 +3,7 @@ import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { ok } from "../../platform/result.ts";
-import { createWorkspace, type Viewer } from "../identity/index.ts";
-import type { SignUpMode } from "../policy/index.ts";
+import { createWorkspace, type SignUpGate, type Viewer } from "../identity/index.ts";
 import { startDefaultRoom } from "../rooms/index.ts";
 import { startCompanyCollection } from "./start-company-collection.ts";
 
@@ -17,7 +16,7 @@ export async function createWorkspaceWithDefaultRoom(
   viewer: { user: Pick<Viewer["user"], "id"> },
   input: { name: string },
   alsoStart?: (tx: Tx, auth: AuthContext) => Promise<void>,
-  signUp?: SignUpMode,
+  signUp?: SignUpGate,
 ) {
   const created = await createWorkspace(
     deps,

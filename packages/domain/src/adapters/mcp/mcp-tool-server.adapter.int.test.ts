@@ -201,3 +201,247 @@ it("a resolver that never answers gives server_unavailable within the deadline",
 
   expect(listed).toEqual({ ok: false, error: { code: "server_unavailable" } });
 });
+
+// fails if: a 403 of a valid token, which GitHub, Linear and Notion give for a resource the account cannot see, is taken
+// for the token refused, so the Tool would need reconnecting for every Room (#1402, P12)
+it("a 403 of the server gives forbidden, not token_refused", async () => {
+  const { linear, client } = await started();
+  linear.answerWithStatus(403);
+
+  const listed = await client.listOperations({ url: linear.url, token: TOKEN });
+  const called = await client.callOperation({ url: linear.url, token: TOKEN }, { operation: "list_issues", args: {} });
+
+  expect(listed).toEqual({ ok: false, error: { code: "forbidden" } });
+  expect(called).toEqual({ ok: false, error: { code: "forbidden" } });
+});
+
+// fails if: a rate limit is taken for the server being down, or its Retry-After is lost (#1402, P12)
+it.each([
+  { name: "seconds", headers: { "retry-after": "30" }, retryAfterSeconds: 30 },
+  { name: "no Retry-After", headers: {}, retryAfterSeconds: null },
+  { name: "a date", headers: { "retry-after": "Wed, 21 Oct 2015 07:28:00 GMT" }, retryAfterSeconds: null },
+])("a 429 with $name gives rate_limited with how long to wait", async ({ headers, retryAfterSeconds }) => {
+  const { linear, client } = await started();
+  linear.answerWithStatus(429, headers);
+
+  const called = await client.callOperation({ url: linear.url, token: TOKEN }, { operation: "list_issues", args: {} });
+
+  expect(called).toEqual({ ok: false, error: { code: "rate_limited", retryAfterSeconds } });
+});
+
+// fails if: an operation the server no longer has is taken for the server being down (#1402, P11)
+it("an operation the server does not have gives operation_missing", async () => {
+  const { linear, client } = await started();
+
+  const called = await client.callOperation(
+    { url: linear.url, token: TOKEN },
+    { operation: "archive_issue", args: {} },
+  );
+
+  expect(called).toEqual({ ok: false, error: { code: "operation_missing" } });
+});
+
+// fails if: an answer with only images or resources gives the model an empty "ok", or one of them is not counted
+// (#1402, P11)
+it.each([
+  {
+    name: "only an image",
+    content: [{ type: "image" as const, data: "iVBORw0KGgo=", mimeType: "image/png" }],
+    text: "[1 image not shown]",
+  },
+  {
+    name: "text, two images and a resource",
+    content: [
+      { type: "text" as const, text: "Screenshots of ENG-1" },
+      { type: "image" as const, data: "iVBORw0KGgo=", mimeType: "image/png" },
+      { type: "image" as const, data: "iVBORw0KGgo=", mimeType: "image/png" },
+      { type: "resource" as const, resource: { uri: "file:///report.csv", text: "a,b" } },
+    ],
+    text: "Screenshots of ENG-1\n[2 images and 1 resource not shown]",
+  },
+])("an answer with $name names what was not shown", async ({ content, text }) => {
+  const { linear, client } = await started();
+  linear.addContentOperation("get_screenshots", content);
+
+  const called = await client.callOperation(
+    { url: linear.url, token: TOKEN },
+    { operation: "get_screenshots", args: {} },
+  );
+
+  expect(called).toEqual({ ok: true, value: { text, isError: false } });
+});
+
+const tool = (name: string, inputSchema: unknown) => ({ name, description: `${name} in Linear`, inputSchema });
+
+// fails if: one operation whose schema the SDK would refuse makes the whole list fail, so the Tool cannot be created,
+// instead of reaching the domain as it is, to be marked invalid there (#1402, P7)
+it("a page with an operation whose schema is not an object still lists every operation as the server gave it", async () => {
+  const { linear, client } = await started();
+  linear.listPages([
+    {
+      tools: [
+        tool("list_issues", { type: "object" }),
+        tool("list_teams", { type: "array", items: { type: "string" } }),
+      ],
+    },
+  ]);
+
+  const listed = await client.listOperations({ url: linear.url, token: TOKEN });
+
+  expect(listed.ok && listed.value.map(({ name, inputSchema }) => ({ name, inputSchema }))).toEqual([
+    { name: "list_issues", inputSchema: { type: "object" } },
+    { name: "list_teams", inputSchema: { type: "array", items: { type: "string" } } },
+  ]);
+});
+
+// fails if: an entry that is not an operation at all (no name, a schema that is not a JSON object) breaks the list, or
+// reaches the domain (#1402)
+it("an entry without a name or with a schema that is not an object is left out of the list", async () => {
+  const { linear, client } = await started();
+  linear.listPages([
+    { tools: [tool("list_issues", { type: "object" }), { description: "no name" }, tool("get_issue", "object")] },
+  ]);
+
+  const listed = await client.listOperations({ url: linear.url, token: TOKEN });
+
+  expect(listed.ok && listed.value.map(({ name, inputSchema }) => ({ name, inputSchema }))).toEqual([
+    { name: "list_issues", inputSchema: { type: "object" } },
+  ]);
+});
+
+// fails if: a cursor the server gives again holds the listing until the deadline, or loops forever (#1402)
+it("a cursor the server repeats ends the listing at once with server_unavailable", async () => {
+  linear = await startFakeLinearMcpServer(TOKEN);
+  const client = createMcpToolServer({ allowedHosts: [linear.host], timeoutMs: 10_000 });
+  linear.listPages([
+    { tools: [tool("list_issues", { type: "object" })], nextCursor: "page-2" },
+    { cursor: "page-2", tools: [tool("get_issue", { type: "object" })], nextCursor: "page-2" },
+  ]);
+
+  const startedAt = Date.now();
+  const listed = await client.listOperations({ url: linear.url, token: TOKEN });
+
+  expect(listed).toEqual({ ok: false, error: { code: "server_unavailable" } });
+  expect(Date.now() - startedAt).toBeLessThan(5_000);
+});
+
+// fails if: the pages after the first are lost
+it("the operations of every page are listed, in order", async () => {
+  const { linear, client } = await started();
+  linear.listPages([
+    { tools: [tool("list_issues", { type: "object" })], nextCursor: "page-2" },
+    { cursor: "page-2", tools: [tool("get_issue", { type: "object" })] },
+  ]);
+
+  const listed = await client.listOperations({ url: linear.url, token: TOKEN });
+
+  expect(listed.ok && listed.value.map(({ name }) => name)).toEqual(["list_issues", "get_issue"]);
+});
+
+// fails if: an answer with only structured content gives the model an empty "ok", or one with text gives the model
+// the same facts twice, or the structured content hides the line of what was not shown (#1402)
+it.each([
+  {
+    name: "only structured content",
+    content: [],
+    structured: { issues: [{ id: "ENG-1" }] },
+    text: '{"issues":[{"id":"ENG-1"}]}',
+  },
+  {
+    name: "text and structured content",
+    content: [{ type: "text" as const, text: "1 issue" }],
+    structured: { issues: [{ id: "ENG-1" }] },
+    text: "1 issue",
+  },
+  {
+    name: "structured content and an image",
+    content: [{ type: "image" as const, data: "iVBORw0KGgo=", mimeType: "image/png" }],
+    structured: { id: "ENG-1" },
+    text: '{"id":"ENG-1"}\n[1 image not shown]',
+  },
+])("an answer with $name gives the model its text once", async ({ content, structured, text }) => {
+  const { linear, client } = await started();
+  linear.addContentOperation("get_structured", content, structured);
+
+  const called = await client.callOperation(
+    { url: linear.url, token: TOKEN },
+    { operation: "get_structured", args: {} },
+  );
+
+  expect(called).toEqual({ ok: true, value: { text, isError: false } });
+});
+
+// fails if: a 403 with the OAuth challenge of a missing scope, which the SDK raises as its own error, is taken for the
+// server being down instead of the account without access (#1402)
+it("a 403 with an insufficient_scope challenge gives forbidden", async () => {
+  const { linear, client } = await started();
+  linear.answerWithStatus(403, { "www-authenticate": 'Bearer error="insufficient_scope", scope="issues:write"' });
+
+  const called = await client.callOperation({ url: linear.url, token: TOKEN }, { operation: "list_issues", args: {} });
+
+  expect(called).toEqual({ ok: false, error: { code: "forbidden" } });
+});
+
+// fails if: a 403 or 429 already received is lost because its body never ended before the deadline, so a write reads
+// "not known whether it was done" though the server refused it (#1402)
+it.each([
+  { status: 403, headers: {}, error: { code: "forbidden" } },
+  { status: 429, headers: { "retry-after": "7" }, error: { code: "rate_limited", retryAfterSeconds: 7 } },
+])("a $status whose body never ends still gives its own code", async ({ status, headers, error }) => {
+  linear = await startFakeLinearMcpServer(TOKEN);
+  const client = createMcpToolServer({ allowedHosts: [linear.host], timeoutMs: 500 });
+  linear.answerWithStatus(status, headers, { holdBody: true });
+
+  const called = await client.callOperation({ url: linear.url, token: TOKEN }, { operation: "list_issues", args: {} });
+
+  expect(called).toEqual({ ok: false, error });
+});
+
+// fails if: a page that is not a list of operations, or whose cursor is not text, reads as a server with fewer
+// operations, so the ones the Tool has are marked removed (#1402)
+it.each([
+  { name: "a page without tools", pages: [{ tools: "none" }] },
+  {
+    name: "a cursor that is not text",
+    pages: [{ tools: [tool("list_issues", { type: "object" })], nextCursor: 2 }],
+  },
+])("$name gives server_unavailable, not a shorter list", async ({ pages }) => {
+  const { linear, client } = await started();
+  linear.listPages(pages);
+
+  const listed = await client.listOperations({ url: linear.url, token: TOKEN });
+
+  expect(listed).toEqual({ ok: false, error: { code: "server_unavailable" } });
+});
+
+// fails if: the first page is not counted, so 101 pages pass the limit of 100 (#1402)
+it("a listing of 101 pages gives server_unavailable, and one of 100 lists them all", async () => {
+  const { linear, client } = await started();
+  const pagesOf = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      ...(index === 0 ? {} : { cursor: `p${index}` }),
+      tools: [tool(`op_${index}`, { type: "object" })],
+      ...(index === count - 1 ? {} : { nextCursor: `p${index + 1}` }),
+    }));
+
+  linear.listPages(pagesOf(101));
+  const over = await client.listOperations({ url: linear.url, token: TOKEN });
+  linear.listPages(pagesOf(100));
+  const within = await client.listOperations({ url: linear.url, token: TOKEN });
+
+  expect(over).toEqual({ ok: false, error: { code: "server_unavailable" } });
+  expect(within.ok && within.value).toHaveLength(100);
+});
+
+// fails if: a 429 of the stream the client opens beside the call (GET) is taken for the call's own, so a call that
+// hung after reaching the server reads as refused, and a write as "not done" (#1402)
+it("a 429 of the client's GET stream does not stand for the call, which ends server_unavailable", async () => {
+  linear = await startFakeLinearMcpServer(TOKEN);
+  const client = createMcpToolServer({ allowedHosts: [linear.host], timeoutMs: 1_000 });
+  linear.answerWithStatus(429, { "retry-after": "9" }, { only: "GET" });
+  linear.holdCalls();
+
+  const called = await client.callOperation({ url: linear.url, token: TOKEN }, { operation: "list_issues", args: {} });
+
+  expect(called).toEqual({ ok: false, error: { code: "server_unavailable" } });
+});

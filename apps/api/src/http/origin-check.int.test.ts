@@ -323,12 +323,14 @@ const WRITE_ROUTES = [
   "DELETE /library/connections/:connectionId",
   "DELETE /library/files/:fileId",
   "POST /library/tools",
+  "PUT /library/tools/:toolId/access/:agentId",
   "PUT /library/tools/:toolId/audience",
   "PUT /library/tools/:toolId/operations",
   "POST /library/tools/:toolId/token",
   "POST /library/tools/oauth/start",
   "POST /library/tools/:toolId/reconnect",
   "POST /me/waitlist",
+  "POST /me/join",
   // #1232: Send feedback to the Agora team.
   "POST /feedback",
   "POST /me/tools/:toolId/connect",
@@ -477,7 +479,10 @@ it.each(["google", "microsoft"] as const)(
       headers: { cookie, origin: APP, "content-type": "application/json" },
       body: JSON.stringify({ name: "Acme" }),
     });
-    expect(created.status).toBe(201);
+    // Past the origin check either way. #1413 (ADR-0173): open sign-up asks for a confirmed address, and a personal
+    // Microsoft account's ID token carries no `email_verified`, so its creation is refused by sign-up, not by origin.
+    expect(created.status).toBe(provider === "google" ? 201 : 403);
+    if (provider === "microsoft") expect(await created.json()).toMatchObject({ code: "email_unverified" });
   },
 );
 

@@ -13,6 +13,15 @@ export {
   startConversation,
   type TalkAudienceView,
 } from "./agent-talk.ts";
+export {
+  type AgentToolAccessView,
+  findAgentLevel,
+  findOperationAccess,
+  findWriteLevel,
+  holdApprovalGround,
+  listToolAccessLevels,
+  setAgentToolAccess,
+} from "./agent-tool-access.ts";
 export { listAgentToolChoices } from "./agent-tool-choices.ts";
 export { AGORA_HELP, BUILD_AGENTS_AND_SKILLS } from "./agora-skills.ts";
 export { archiveSkill } from "./archive-skill.ts";
@@ -85,6 +94,7 @@ export { listToolCatalog } from "./list-tool-catalog.ts";
 export { listTools } from "./list-tools.ts";
 export { listMetisChoices, listSkillMetisTools } from "./metis-choices.ts";
 export { openCitedFile } from "./open-cited-file.ts";
+export { operationSchemaProblem } from "./operation-schema.ts";
 export { type OperationSearchScope, readOperationSearchScope } from "./operation-search-scope.ts";
 export {
   disconnectOwnToolAccount,
@@ -144,12 +154,14 @@ export {
 export { listToolUsers } from "./tool-users.ts";
 export type { ToolView } from "./tool-view.ts";
 export {
+  dangerouslyListPendingOperationsAcrossWorkspaces,
   findActiveToolNames,
   findToolAccountMode,
   hasActiveTool,
   hasUsableTool,
   holdOperationRevision,
   operationInRevision,
+  setJudgedOperationAccess,
 } from "./tools.repo.ts";
 export { uploadCollectionFile } from "./upload-collection-file.ts";
 export { uploadLibraryFile } from "./upload-library-file.ts";

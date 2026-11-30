@@ -348,7 +348,7 @@ export const auditEntry = pgTable(
     ),
     check(
       "audit_entry_type_check",
-      sql`${table.type} in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed', 'gate.released', 'gate.redone', 'gate.held', 'connection.removed', 'file.removed', 'tool.created', 'tool.token_replaced', 'tool.retired', 'tool.account_connected', 'tool.account_disconnected', 'tool.account_withdrawn', 'approval.approved', 'approval.declined', 'run.stopped', 'domain.added', 'domain.verified', 'domain.removed')`,
+      sql`${table.type} in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed', 'gate.released', 'gate.redone', 'gate.held', 'connection.removed', 'file.removed', 'tool.created', 'tool.token_replaced', 'tool.retired', 'tool.account_connected', 'tool.account_disconnected', 'tool.account_withdrawn', 'approval.approved', 'approval.declined', 'approval.auto_approved', 'run.stopped', 'domain.added', 'domain.verified', 'domain.removed')`,
     ),
     // Each type carries what it is about, and only that. #685: a withdrawal of a personal account names whose it was.
     check(

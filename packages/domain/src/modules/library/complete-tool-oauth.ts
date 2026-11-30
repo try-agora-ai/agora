@@ -8,6 +8,7 @@ import type { ToolServerOperation } from "../../ports/tool-server.ts";
 import { holdActiveRole } from "../identity/index.ts";
 import { canManageTools } from "../policy/index.ts";
 import { insertToolAccountEntries, insertToolEntry } from "../rooms/index.ts";
+import { giveNewToolToAgents } from "./agent-tool-access.ts";
 import type { ProviderReturn } from "./complete-connection.ts";
 import { consumeToolOAuthState } from "./connections.repo.ts";
 import { holdCollectionRecord } from "./library.repo.ts";
@@ -137,6 +138,8 @@ async function create(
     });
     const operations = await syncToolOperations(tx, auth, toolId, listed.value, now);
     await insertToolEntry(tx, auth, { id: uuidv7(now), type: "tool.created", toolId, createdAt: now });
+    // ADR-0168: a new Tool is every active agent's, at "Read and write"; the Owner narrows it after.
+    await giveNewToolToAgents(tx, auth, { toolId, now });
     return ok(operations);
   });
   if (!created.ok) {

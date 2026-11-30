@@ -8,12 +8,18 @@ import { createMcpHandler, fromJsonSchema, McpServer } from "@modelcontextprotoc
 // the token it was given as a bearer, and counts every HTTP request it received, so a test can assert that a refused
 // address reached it with nothing.
 
+type Content =
+  | { type: "text"; text: string }
+  | { type: "image"; data: string; mimeType: string }
+  | { type: "resource"; resource: { uri: string; text: string } };
+
 type Operation = {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
   readOnlyHint: boolean;
-  answer: (args: Record<string, unknown>) => string;
+  answer: (args: Record<string, unknown>) => string | Content[];
+  structuredContent?: Record<string, unknown>;
 };
 
 const object = (properties: Record<string, unknown>, required: string[]) => ({
@@ -60,6 +66,11 @@ export type FakeLinearMcpServer = {
   acceptToken(token: string): void;
   /** The server offers one more operation from now on, as Linear's does when it adds one. */
   addOperation(name: string, readOnlyHint: boolean): void;
+  /**
+   * #1402: the server offers one more operation that answers `content` as it is, images and resources included, and
+   * `structuredContent` beside it when given.
+   */
+  addContentOperation(name: string, content: Content[], structuredContent?: Record<string, unknown>): void;
   /** #1407: the operation `name` is described as `description` from now on, as a server that changes what it does. */
   describeOperation(name: string, description: string): void;
   /** #1407: the server stops offering `name`, and `restoreOperation` offers it again as it was. */
@@ -67,6 +78,23 @@ export type FakeLinearMcpServer = {
   restoreOperation(name: string): void;
   /** The server holds every answer `ms` before giving it, as a server that does not answer in time. */
   delayAnswers(ms: number): void;
+  /**
+   * #1402: the server answers every request with the token with `status` and `headers`, before any MCP; with
+   * `holdBody`, it sends the status and never ends the body, as a slow proxy; with `only`, just to requests of that
+   * HTTP method (the stream a client opens with `GET`, say).
+   */
+  answerWithStatus(
+    status: number,
+    headers?: Record<string, string>,
+    options?: { holdBody?: boolean; only?: string },
+  ): void;
+  /** #1402: the server never answers a call of an operation (`tools/call`), as one that hangs after receiving it. */
+  holdCalls(): void;
+  /**
+   * #1402: the server answers `tools/list` with these pages as they are, by cursor (the first page has none), past the
+   * checks of the official server: a schema it would refuse to send, or a cursor that never ends.
+   */
+  listPages(pages: Array<{ cursor?: string; tools: unknown; nextCursor?: unknown }>): void;
   close(): Promise<void>;
 };
 
@@ -92,10 +120,41 @@ async function send(response: Response, out: ServerResponse): Promise<void> {
   out.end();
 }
 
+/** Whether `request` is a JSON-RPC call of an operation, `tools/call`. */
+async function isCall(request: Request): Promise<boolean> {
+  if (request.method !== "POST") return false;
+  const message: unknown = await request.json().catch(() => null);
+  return typeof message === "object" && message !== null && "method" in message && message.method === "tools/call";
+}
+
+/** The answer to a `tools/list` among `pages`, by its cursor; `undefined` for any other request. */
+async function rawList(
+  request: Request,
+  pages: Array<{ cursor?: string; tools: unknown; nextCursor?: unknown }>,
+): Promise<Response | undefined> {
+  if (request.method !== "POST") return undefined;
+  const message: unknown = await request.json();
+  if (typeof message !== "object" || message === null || !("method" in message) || message.method !== "tools/list") {
+    return undefined;
+  }
+  const params = "params" in message && typeof message.params === "object" ? message.params : null;
+  const cursor = params !== null && "cursor" in params ? params.cursor : undefined;
+  const id = "id" in message ? message.id : null;
+  const page = pages.find((each) => each.cursor === cursor) ?? { tools: [] };
+  const result = { tools: page.tools, ...(page.nextCursor === undefined ? {} : { nextCursor: page.nextCursor }) };
+  return new Response(JSON.stringify({ jsonrpc: "2.0", id, result }), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+}
+
 /** Starts the fake Linear on a free port of this machine, taking `token`. */
 export async function startFakeLinearMcpServer(token: string): Promise<FakeLinearMcpServer> {
   let accepted = token;
   let delayMs = 0;
+  let forced: { status: number; headers: Record<string, string>; holdBody: boolean; only?: string } | undefined;
+  let callsHeld = false;
+  let pages: Array<{ cursor?: string; tools: unknown; nextCursor?: unknown }> | undefined;
   const operations = [...LINEAR_OPERATIONS];
   const removed = new Map<string, Operation>();
   const requests: FakeLinearMcpServer["requests"] = [];
@@ -113,7 +172,11 @@ export async function startFakeLinearMcpServer(token: string): Promise<FakeLinea
         },
         async (args: Record<string, unknown>) => {
           calls.push({ operation: operation.name, args });
-          return { content: [{ type: "text" as const, text: operation.answer(args) }] };
+          const answer = operation.answer(args);
+          const content = typeof answer === "string" ? [{ type: "text" as const, text: answer }] : answer;
+          return operation.structuredContent === undefined
+            ? { content }
+            : { content, structuredContent: operation.structuredContent };
         },
       );
     }
@@ -127,7 +190,17 @@ export async function startFakeLinearMcpServer(token: string): Promise<FakeLinea
       if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
       // Linear answers a missing or wrong API key with 401, before any MCP.
       if (!authorized) return new Response(JSON.stringify({ error: "invalid_token" }), { status: 401 });
-      return handler.fetch(await toRequest(request, `http://${request.headers.host}${request.url}`));
+      if (forced && (forced.only === undefined || forced.only === request.method)) {
+        const { status, headers, holdBody } = forced;
+        const body = holdBody
+          ? new ReadableStream<Uint8Array>({ start: (stream) => stream.enqueue(new TextEncoder().encode("{")) })
+          : JSON.stringify({ error: "refused" });
+        return new Response(body, { status, headers });
+      }
+      const mcpRequest = await toRequest(request, `http://${request.headers.host}${request.url}`);
+      if (callsHeld && (await isCall(mcpRequest.clone()))) return new Promise<Response>(() => undefined);
+      const listed = pages && (await rawList(mcpRequest.clone(), pages));
+      return listed ?? handler.fetch(mcpRequest);
     };
     answer()
       .then((response) => send(response, out))
@@ -159,6 +232,16 @@ export async function startFakeLinearMcpServer(token: string): Promise<FakeLinea
         answer: () => "{}",
       });
     },
+    addContentOperation(name, content, structuredContent) {
+      operations.push({
+        name,
+        description: `${name} (added)`,
+        inputSchema: object({}, []),
+        readOnlyHint: true,
+        answer: () => content,
+        ...(structuredContent === undefined ? {} : { structuredContent }),
+      });
+    },
     describeOperation(name, description) {
       const index = operations.findIndex((operation) => operation.name === name);
       const operation = operations[index];
@@ -179,6 +262,20 @@ export async function startFakeLinearMcpServer(token: string): Promise<FakeLinea
     },
     delayAnswers(ms) {
       delayMs = ms;
+    },
+    answerWithStatus(status, headers = {}, options = {}) {
+      forced = {
+        status,
+        headers,
+        holdBody: options.holdBody === true,
+        ...(options.only === undefined ? {} : { only: options.only }),
+      };
+    },
+    holdCalls() {
+      callsHeld = true;
+    },
+    listPages(next) {
+      pages = next;
     },
     async close() {
       http.closeAllConnections();

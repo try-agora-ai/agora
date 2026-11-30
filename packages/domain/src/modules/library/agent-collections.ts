@@ -2,6 +2,7 @@ import type { AgentCollections } from "../agents/index.ts";
 import { findGrantedCollectionIds, holdGrantedCollectionIds } from "./grants.repo.ts";
 import {
   findCollectionStates,
+  findCompanyCollectionId,
   holdCollectionStates,
   insertVersionCollections,
   listVersionCollectionIds,
@@ -37,6 +38,7 @@ export const agentCollections: AgentCollections = {
     const states = await holdCollectionStates(tx, auth, collectionIds);
     return factsOf(states, await holdGrantedCollectionIds(tx, auth, auth.userId));
   },
+  companyCollectionId: findCompanyCollectionId,
   versionCollectionIds: listVersionCollectionIds,
   giveVersionCollections: insertVersionCollections,
 };

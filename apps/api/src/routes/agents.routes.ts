@@ -308,6 +308,8 @@ export const agentRoutes = (base: Deps) => {
           { ...deps, logger: c.get("logger") },
           c.get("auth"),
           fieldsOf(c.req.valid("json")),
+          // #1409 (ADR-0170): created without Collections, the agent reads the Company.
+          { readsCompanyByDefault: true },
         );
         if (!result.ok) return agentProblem(c, result.error);
         return c.json(toAgentDto(result.value, deps.calls?.calendarInvites?.domain), 201);

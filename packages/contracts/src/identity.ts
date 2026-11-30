@@ -66,7 +66,8 @@ export type WorkspaceResponse = z.infer<typeof WorkspaceResponse>;
 /**
  * #1074 (ADR-0127): whether a person without a workspace creates one (`allowed`), or why not: sign-up is by invitation
  * and their address has no sign-up invite, an expired or revoked one, or the provider did not confirm it. `waitlisted`:
- * they already asked for one.
+ * they already asked for one. #1413 (ADR-0173): `workspace_invite_pending`, a member invited the address, and the
+ * person joins one of `invitedTo` instead; `trial_already_used`, the address already took its Trial.
  */
 export const SignUpState = z.strictObject({
   status: z.enum([
@@ -75,10 +76,18 @@ export const SignUpState = z.strictObject({
     "signup_invite_expired",
     "signup_invite_revoked",
     "email_unverified",
+    "workspace_invite_pending",
+    "trial_already_used",
   ]),
   waitlisted: z.boolean(),
+  /** The workspaces whose members invited the address, the oldest invite first; absent from an API before #1413. */
+  invitedTo: z.array(z.strictObject({ workspaceId: WorkspaceId, workspaceName: z.string() })).default([]),
 });
 export type SignUpState = z.infer<typeof SignUpState>;
+
+/** #1413: body of `POST /me/join`, the workspace that invited the person; it answers with that workspace. */
+export const JoinInvitedWorkspaceBody = z.strictObject({ workspaceId: WorkspaceId });
+export type JoinInvitedWorkspaceBody = z.infer<typeof JoinInvitedWorkspaceBody>;
 
 /** Response of `POST /me/waitlist`. `alreadyWaiting`: the person had asked before, and nothing changed. */
 export const WaitlistResponse = z.strictObject({ alreadyWaiting: z.boolean() });

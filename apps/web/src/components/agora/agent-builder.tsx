@@ -52,6 +52,7 @@ import { FormDialog } from "./form-dialog.tsx";
 import { LoadError } from "./load-error.tsx";
 import { MetisTab, type SuggestionView, useMetisConversation } from "./metis-tab.tsx";
 import { Notice } from "./notice.tsx";
+import { ToolAccessLevels } from "./tool-access-levels.tsx";
 import { WorkEmptyState } from "./work-empty-state.tsx";
 
 type Common = {
@@ -192,8 +193,12 @@ function BuilderForm({
   const [skillIds, setSkillIds] = useState<string[]>(initialSkills);
   const [skillsError, setSkillsError] = useState<string | null>(null);
   // #756 (ADR-0082): the Collections the agent knows, of the ones the person reads.
-  const initialCollections = agent?.collections.map((collection) => collection.id) ?? [];
+  // #1409 (ADR-0170): a new agent starts with the Company ticked, once the Collections are read; left as is, the API
+  // gives it the Company, so nothing is sent for it and the form is not dirty.
+  const [companyStart, setCompanyStart] = useState<string[]>([]);
+  const initialCollections = agent?.collections.map((collection) => collection.id) ?? companyStart;
   const [collectionIds, setCollectionIds] = useState<string[]>(initialCollections);
+  const startsWithCompany = useRef(agent === null).current;
   const [collectionsError, setCollectionsError] = useState<string | null>(null);
   /** The Collections the person reads, to pick; `undefined` while being read. */
   const [collections, setCollections] = useState<CollectionListResponse["collections"] | "failed" | undefined>();
@@ -204,6 +209,12 @@ function BuilderForm({
   // Of setters alone, so the reading of the Collections, in the effect below, can use it.
   const listCollections = useRef((listed: CollectionListResponse["collections"]) => {
     setCollections(listed);
+    const company = listed.find((collection) => collection.isCompany === true);
+    if (startsWithCompany && company !== undefined) {
+      setCompanyStart([company.id]);
+      // Only while nothing was picked yet: a choice made before the list came stays.
+      setCollectionIds((now) => (now.length === 0 ? [company.id] : now));
+    }
     setCollectionNames((now) => new Map([...now, ...listed.map((one) => [one.id, one.name] as const)]));
   }).current;
   /** Whether the person reads the data sources (an Owner), as when the editor opened. */
@@ -763,6 +774,16 @@ function BuilderForm({
                     onSignedOut={onSignedOut}
                   />
                 </section>
+              )}
+              {/* ADR-0168: an Owner narrows the saved agent's level on each of its Tools, at once. */}
+              {canOpenTools && agent !== null && (
+                <ToolAccessLevels
+                  key={agent.version}
+                  client={client}
+                  by={{ agentId: agent.id }}
+                  failureText={failureText}
+                  onSignedOut={onSignedOut}
+                />
               )}
             </div>
           </div>

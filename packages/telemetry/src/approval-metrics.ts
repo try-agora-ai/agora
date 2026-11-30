@@ -1,7 +1,8 @@
-import { type Counter, type Histogram, metrics } from "@opentelemetry/api";
+import { type Counter, type Histogram, metrics, trace } from "@opentelemetry/api";
 import {
   ATTR_AGORA_ACTION_STATUS,
   ATTR_AGORA_APPROVAL_DECISION,
+  ATTR_AGORA_TOOL_OUTCOME,
   METRIC_ACTION_COUNT,
   METRIC_APPROVAL_COUNT,
   METRIC_APPROVAL_WAIT,
@@ -35,8 +36,16 @@ export function recordApprovalDecision(decided: {
   approvals.wait.record(decided.waitedMs / 1000);
 }
 
-/** #386: an approved action ended, counted by how: executed, failed, interrupted or not allowed. */
-export function recordActionEnd(status: "executed" | "failed" | "interrupted" | "not_allowed"): void {
+/**
+ * #386: an approved action ended, counted by how: executed, failed, interrupted or not allowed. #1402: how its call of
+ * the Tool ended (`forbidden`, `rate_limited`, `operation_missing`…), when it was called, goes on the active span, the
+ * activity's, as `agora.tool.outcome`; a code of ours, never what the Tool answered.
+ */
+export function recordActionEnd(
+  status: "executed" | "failed" | "interrupted" | "not_allowed",
+  outcome?: string | undefined,
+): void {
+  if (outcome !== undefined) trace.getActiveSpan()?.setAttribute(ATTR_AGORA_TOOL_OUTCOME, outcome);
   actions ??= meter().createCounter(METRIC_ACTION_COUNT, {
     unit: "{action}",
     description: "Approved actions of the runs that ended, by state",

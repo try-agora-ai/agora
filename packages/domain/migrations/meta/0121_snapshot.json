@@ -1,5 +1,5 @@
 {
-  "id": "3999f454-577f-47a3-b8db-fbcbbb27f455",
+  "id": "09029b4c-7c46-43c1-996f-ad31bea8a445",
   "prevId": "14f39374-84d1-4937-9324-b341a3d0844f",
   "version": "7",
   "dialect": "postgresql",
@@ -62,13 +62,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "talk_audience": {
-          "name": "talk_audience",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'workspace'"
         }
       },
       "indexes": {
@@ -172,10 +165,6 @@
         "agent_origin_check": {
           "name": "agent_origin_check",
           "value": "\"agent\".\"origin\" in ('workspace', 'agora')"
-        },
-        "agent_talk_audience_check": {
-          "name": "agent_talk_audience_check",
-          "value": "\"agent\".\"talk_audience\" in ('workspace', 'chosen')"
         },
         "agent_status_check": {
           "name": "agent_status_check",
@@ -2441,7 +2430,7 @@
       "checkConstraints": {
         "usage_event_source_check": {
           "name": "usage_event_source_check",
-          "value": "\"usage_event\".\"source\" in ('run', 'memory', 'turn_judge', 'call_notes', 'output_checker', 'assist', 'call_transcription', 'call_voice', 'call_session', 'meeting')"
+          "value": "\"usage_event\".\"source\" in ('run', 'memory', 'turn_judge', 'tool_judge', 'call_notes', 'output_checker', 'assist', 'call_transcription', 'call_voice', 'call_session', 'meeting')"
         },
         "usage_event_run_shape_check": {
           "name": "usage_event_run_shape_check",
@@ -4028,8 +4017,8 @@
       },
       "isRLSEnabled": false
     },
-    "public.agent_talker": {
-      "name": "agent_talker",
+    "public.agent_tool_access": {
+      "name": "agent_tool_access",
       "schema": "",
       "columns": {
         "id": {
@@ -4050,20 +4039,20 @@
           "primaryKey": false,
           "notNull": true
         },
-        "user_id": {
-          "name": "user_id",
+        "tool_id": {
+          "name": "tool_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
-        "group_id": {
-          "name": "group_id",
-          "type": "uuid",
+        "level": {
+          "name": "level",
+          "type": "text",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
-        "chosen_by": {
-          "name": "chosen_by",
+        "granted_by": {
+          "name": "granted_by",
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
@@ -4074,22 +4063,16 @@
           "primaryKey": false,
           "notNull": true
         },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "removed_at": {
-          "name": "removed_at",
+        "updated_at": {
+          "name": "updated_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         }
       },
       "indexes": {
-        "agent_talker_agent_id_user_id_active_key": {
-          "name": "agent_talker_agent_id_user_id_active_key",
+        "agent_tool_access_agent_id_tool_id_key": {
+          "name": "agent_tool_access_agent_id_tool_id_key",
           "columns": [
             {
               "expression": "agent_id",
@@ -4098,45 +4081,43 @@
               "nulls": "last"
             },
             {
-              "expression": "user_id",
+              "expression": "tool_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": true,
-          "where": "\"agent_talker\".\"status\" = 'active' and \"agent_talker\".\"user_id\" is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
         },
-        "agent_talker_agent_id_group_id_active_key": {
-          "name": "agent_talker_agent_id_group_id_active_key",
+        "agent_tool_access_workspace_id_tool_id_idx": {
+          "name": "agent_tool_access_workspace_id_tool_id_idx",
           "columns": [
             {
-              "expression": "agent_id",
+              "expression": "workspace_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             },
             {
-              "expression": "group_id",
+              "expression": "tool_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             }
           ],
-          "isUnique": true,
-          "where": "\"agent_talker\".\"status\" = 'active' and \"agent_talker\".\"group_id\" is not null",
+          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
         }
       },
       "foreignKeys": {
-        "agent_talker_agent_fk": {
-          "name": "agent_talker_agent_fk",
-          "tableFrom": "agent_talker",
+        "agent_tool_access_agent_fk": {
+          "name": "agent_tool_access_agent_fk",
+          "tableFrom": "agent_tool_access",
           "tableTo": "agent",
           "columnsFrom": [
             "workspace_id",
@@ -4149,28 +4130,13 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "agent_talker_user_fk": {
-          "name": "agent_talker_user_fk",
-          "tableFrom": "agent_talker",
-          "tableTo": "workspace_member",
+        "agent_tool_access_tool_fk": {
+          "name": "agent_tool_access_tool_fk",
+          "tableFrom": "agent_tool_access",
+          "tableTo": "tool",
           "columnsFrom": [
             "workspace_id",
-            "user_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "user_id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "agent_talker_group_fk": {
-          "name": "agent_talker_group_fk",
-          "tableFrom": "agent_talker",
-          "tableTo": "workspace_group",
-          "columnsFrom": [
-            "workspace_id",
-            "group_id"
+            "tool_id"
           ],
           "columnsTo": [
             "workspace_id",
@@ -4179,13 +4145,13 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "agent_talker_chosen_by_fk": {
-          "name": "agent_talker_chosen_by_fk",
-          "tableFrom": "agent_talker",
+        "agent_tool_access_granted_by_fk": {
+          "name": "agent_tool_access_granted_by_fk",
+          "tableFrom": "agent_tool_access",
           "tableTo": "workspace_member",
           "columnsFrom": [
             "workspace_id",
-            "chosen_by"
+            "granted_by"
           ],
           "columnsTo": [
             "workspace_id",
@@ -4199,17 +4165,9 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "agent_talker_subject_check": {
-          "name": "agent_talker_subject_check",
-          "value": "(\"agent_talker\".\"user_id\" is null) <> (\"agent_talker\".\"group_id\" is null)"
-        },
-        "agent_talker_status_check": {
-          "name": "agent_talker_status_check",
-          "value": "\"agent_talker\".\"status\" in ('active', 'removed')"
-        },
-        "agent_talker_removed_at_check": {
-          "name": "agent_talker_removed_at_check",
-          "value": "(\"agent_talker\".\"status\" = 'removed') = (\"agent_talker\".\"removed_at\" is not null)"
+        "agent_tool_access_level_check": {
+          "name": "agent_tool_access_level_check",
+          "value": "\"agent_tool_access\".\"level\" in ('read_only', 'read_write', 'ask')"
         }
       },
       "isRLSEnabled": false
@@ -6965,6 +6923,12 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "classified_by": {
+          "name": "classified_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -7010,6 +6974,22 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "tool_operation_judge_pending_idx": {
+          "name": "tool_operation_judge_pending_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"tool_operation\".\"classified_by\" = 'judge_pending' and \"tool_operation\".\"status\" = 'active'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -7035,7 +7015,11 @@
       "checkConstraints": {
         "tool_operation_access_check": {
           "name": "tool_operation_access_check",
-          "value": "\"tool_operation\".\"access\" in ('read', 'write', 'off')"
+          "value": "\"tool_operation\".\"access\" in ('read', 'write', 'sensitive', 'off')"
+        },
+        "tool_operation_classified_by_check": {
+          "name": "tool_operation_classified_by_check",
+          "value": "\"tool_operation\".\"classified_by\" in ('annotation', 'verb', 'judge', 'judge_pending', 'owner')"
         },
         "tool_operation_status_check": {
           "name": "tool_operation_status_check",
@@ -9704,7 +9688,7 @@
       "checkConstraints": {
         "audit_entry_type_check": {
           "name": "audit_entry_type_check",
-          "value": "\"audit_entry\".\"type\" in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed', 'gate.released', 'gate.redone', 'gate.held', 'connection.removed', 'file.removed', 'tool.created', 'tool.token_replaced', 'tool.retired', 'tool.account_connected', 'tool.account_disconnected', 'tool.account_withdrawn', 'approval.approved', 'approval.declined', 'run.stopped', 'domain.added', 'domain.verified', 'domain.removed')"
+          "value": "\"audit_entry\".\"type\" in ('owner.room_opened', 'access.granted', 'access.revoked', 'access.requested', 'output_check.passed', 'output_check.flagged', 'output_check.failed', 'gate.released', 'gate.redone', 'gate.held', 'connection.removed', 'file.removed', 'tool.created', 'tool.token_replaced', 'tool.retired', 'tool.account_connected', 'tool.account_disconnected', 'tool.account_withdrawn', 'approval.approved', 'approval.declined', 'approval.auto_approved', 'run.stopped', 'domain.added', 'domain.verified', 'domain.removed')"
         },
         "audit_entry_subject_check": {
           "name": "audit_entry_subject_check",
@@ -9974,12 +9958,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'natural'"
-        },
-        "agent_id": {
-          "name": "agent_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -10047,21 +10025,6 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
-        },
-        "room_agent_id_fk": {
-          "name": "room_agent_id_fk",
-          "tableFrom": "room",
-          "tableTo": "agent",
-          "columnsFrom": [
-            "workspace_id",
-            "agent_id"
-          ],
-          "columnsTo": [
-            "workspace_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -10077,10 +10040,6 @@
       },
       "policies": {},
       "checkConstraints": {
-        "room_agent_id_check": {
-          "name": "room_agent_id_check",
-          "value": "\"room\".\"agent_id\" is null or \"room\".\"kind\" = 'personal'"
-        },
         "room_default_not_archived_check": {
           "name": "room_default_not_archived_check",
           "value": "not (\"room\".\"is_default\" and \"room\".\"archived_at\" is not null)"
@@ -11301,6 +11260,13 @@
           "primaryKey": false,
           "notNull": false
         },
+        "by_level": {
+          "name": "by_level",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "operation_revision_id": {
           "name": "operation_revision_id",
           "type": "uuid",
@@ -11326,6 +11292,34 @@
             }
           ],
           "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "approval_by_level_tool_idx": {
+          "name": "approval_by_level_tool_idx",
+          "columns": [
+            {
+              "expression": "workspace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "tool_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"approval\".\"by_level\"",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -11450,6 +11444,10 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "approval_by_level_check": {
+          "name": "approval_by_level_check",
+          "value": "not \"approval\".\"by_level\" or (\"approval\".\"rule_id\" is null and \"approval\".\"kind\" = 'write')"
+        },
         "approval_kind_check": {
           "name": "approval_kind_check",
           "value": "\"approval\".\"kind\" in ('write', 'account')"

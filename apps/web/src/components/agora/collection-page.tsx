@@ -353,7 +353,7 @@ export function CollectionPage({
   const agentCount = rooms === null ? 0 : rooms.agents.length + rooms.otherAgents;
   const usedBy = rooms === null ? null : (roomCount(rooms) ?? 0) + agentCount;
   const accessError = grantsError ?? peopleError;
-  const audienceText = collectionAudience(collection.audience);
+  const audienceText = collectionAudience(collection.audience, collection.isCompany);
   const maintainersText = collectionMaintainers(collection.maintainers);
   const access = collectionAccess(collection, owners.length, given.length);
   const content = (

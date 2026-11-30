@@ -46,8 +46,9 @@ it.each(["google", "microsoft"] as const)(
         photoVersion: null,
       },
       workspace: null,
-      // #1074: the test deps open sign-up.
-      signUp: { status: "allowed", waitlisted: false },
+      // #1074: the test deps open sign-up. #1413 (ADR-0173): it asks for a confirmed address, and a personal Microsoft
+      // account's ID token carries no `email_verified`.
+      signUp: { status: provider === "google" ? "allowed" : "email_unverified", waitlisted: false, invitedTo: [] },
     });
     expect(deps.logger.lines).toContainEqual(
       expect.objectContaining({

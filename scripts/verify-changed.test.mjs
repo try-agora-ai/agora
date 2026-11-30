@@ -18,7 +18,7 @@ test("a single package selects only its tests after all static checks and typech
   assert.equal(steps[0].command[0], "bash");
   assert.equal(
     steps[0].command[2],
-    "bun run check:node && bun run lint && bun run check:deps && bun run check:boundaries && bun run check:unused && bun run check:patterns && bun run check:glossary && bun run check:skills && bun run check:agents && bun run check:tokens && bun run check:docs && bun run check:core-schemas && bun run check:dust",
+    "bun run check:node && bun run lint && bun run check:deps && bun run check:boundaries && bun run check:unused && bun run check:patterns && bun run check:glossary && bun run check:skills && bun run check:agents && bun run check:tokens && bun run check:docs && bun run check:core-schemas && bun run check:dust && bun run check:fake-api-reads",
   );
 });
 

@@ -287,6 +287,10 @@ export async function startStack(
       CREDENTIALS_URL: vaultUrl,
       CREDENTIALS_API_TOKEN: TOKENS.vaultApi,
       TOOL_SERVER_ALLOWED_HOSTS: linear.host,
+      // #1413 (ADR-0173): the sign-up journeys open sign-up, which starts only with the Trial's credits enforced. The
+      // seeded workspaces have no plan, so enforcement moves none of their credits.
+      SIGN_UP: "open",
+      BILLING_ENFORCEMENT: "on",
     };
     const finished = async (name: string, dir: string, args: string[], env: Record<string, string>) => {
       const step = startService(name, dir, args, env);
@@ -298,6 +302,7 @@ export async function startStack(
       "src/seed-library-demo.ts",
       "src/seed-permissions-demo.ts",
       "src/seed-actions-demo.ts",
+      "src/seed-signup-demo.ts",
     ])
       await finished(command, "apps/api/", [command], apiEnv);
 
@@ -350,6 +355,9 @@ export async function startStack(
         TOOL_SERVER_ALLOWED_HOSTS: linear.host,
         CREDENTIALS_URL: vaultUrl,
         CREDENTIALS_RUN_WORKER_TOKEN: TOKENS.vaultRunWorker,
+        // #1413 (ADR-0173): the API's sign-up mode, with the enforcement it requires, on the worker as well.
+        SIGN_UP: "open",
+        BILLING_ENFORCEMENT: "on",
         // The test waits for the line "run worker started", at level info.
         LOG_LEVEL: "info",
         API_DATABASE_URL: databaseUrl,

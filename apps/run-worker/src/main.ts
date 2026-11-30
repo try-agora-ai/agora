@@ -1,5 +1,6 @@
 import {
   checkSubscriptionAuth,
+  classifyPendingOperations,
   closeDb,
   createConnectorsLibrarySources,
   createCoreLibraryIndex,
@@ -9,6 +10,7 @@ import {
   createMcpToolServer,
   createOpenAiMeetingNotesWriter,
   createOpenAiOutputChecker,
+  createOpenAiToolOperationJudge,
   createOpenAiTurnJudge,
   createRedis,
   createResendMailer,
@@ -46,6 +48,7 @@ import {
   recordLifecycleEmail,
   recordOnboardingActivated,
   recordOnboardingFirstValue,
+  recordOperationsClassified,
   recordUsageEvent,
   shutdownTelemetry,
   traceFields,
@@ -56,6 +59,7 @@ import { createAgentRuntime } from "./agent-runtime.ts";
 import { ConfigError, loadConfig } from "./config.ts";
 import { createCreditSweep } from "./credit-sweep.ts";
 import { every } from "./every.ts";
+import { tracedToolServer } from "./traced-tool-server.ts";
 import { createRunWorker, workflowsFor } from "./worker.ts";
 
 // #1383: the billing sweeps run this long after the start, then at their interval: a deploy or a restart does not put
@@ -122,7 +126,7 @@ const deps = {
   // #1319: the files and attachments a workspace keeps, for the daily storage snapshot.
   librarySources: connectors,
   // #384: the Tools' MCP servers, and the vault where their tokens are read (ADR-0063, ADR-0064).
-  toolServer: createMcpToolServer({ allowedHosts: config.toolServerAllowedHosts }),
+  toolServer: tracedToolServer(createMcpToolServer({ allowedHosts: config.toolServerAllowedHosts })),
   toolTokens: createVaultToolTokens(config.credentials),
   // #302: the Output Checker in shadow, on the same provider and key as the agents' model; off without its model.
   ...(config.outputCheckerModel !== undefined && {
@@ -136,6 +140,8 @@ const deps = {
   runLauncher: createTemporalRunLauncher(config.temporal),
   // #1328: the judge of a line no rule of the turn decides, in a Room's chat and in a call.
   turnJudge: createOpenAiTurnJudge({ ...config.openai, model: config.turnJudgeModel }),
+  // ADR-0168: the judge of an operation of a Tool no rule classified, by the sweep below.
+  operationJudge: createOpenAiToolOperationJudge({ ...config.openai, model: config.toolOperationJudgeModel }),
   // #1043, #1217, #1307: the agents in the calls inside a Room: the wait of a question to the group, and the notes.
   ...(config.calls && {
     calls: {
@@ -212,6 +218,18 @@ const stopCheckpoints = every(logger, { everyMs: 60_000, failure: "room checkpoi
   for (const room of page.rooms) await checkpointLauncher.launch(room);
   checkpointAfter = page.after;
 });
+
+// ADR-0168: the operations of the Tools no rule classified, judged by the cheap model; sensitive until then.
+const operationJudge = deps.operationJudge;
+// Where the next pass of the judge starts: the pages of pending operations are walked, so the skipped ones hold no one.
+let judgeAfter: string | undefined;
+const stopOperationJudge =
+  operationJudge &&
+  every(logger, { everyMs: 30_000, failure: "tool operation judge sweep failed" }, async () => {
+    const classified = await classifyPendingOperations({ ...deps, operationJudge }, judgeAfter);
+    judgeAfter = classified.after;
+    recordOperationsClassified("judge", classified.judged + classified.cached);
+  });
 
 // ADR-0123: every Routine's schedule put back as the Postgres has it, for a save the API could not make.
 const stopRoutineSync = every(logger, { everyMs: 5 * 60_000, failure: "routine schedule sync failed" }, async () => {
@@ -366,6 +384,7 @@ try {
   stopDigests();
   stopGatewaySweep();
   stopRoutineSync();
+  stopOperationJudge?.();
   stopCheckpoints();
   await checkpointLauncher.close();
   stopStuckCheck();

@@ -25,6 +25,7 @@
   "sidebar-by-area.spec.ts": 22,
   "sidebar-navigation.spec.ts": 7,
   "sign-in-page.spec.ts": 10,
+  "sign-up.spec.ts": 6,
   "skill-proposal.spec.ts": 16,
   "agent-conversation.spec.ts": 16,
   "stack-startup.spec.ts": 24,

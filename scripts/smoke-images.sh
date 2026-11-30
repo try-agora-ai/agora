@@ -700,7 +700,7 @@ docker run -d --name "$id-otlp-worker" --network "$id" --network-alias otlp-work
   }).listen(4318);' >/dev/null
 docker run -d --name "$id-worker" --network "$id" \
   -e API_DATABASE_URL="$database_url" -e REDIS_URL=redis://redis:6379 -e TEMPORAL_ADDRESS=temporal:7233 \
-  -e OPENAI_API_KEY=smoke-key-not-real -e OPENAI_BASE_URL=http://openai:8080/v1 \
+  -e OPENAI_API_KEY=smoke-key-not-real -e OPENAI_BASE_URL=http://openai:8080/v1 -e SIGN_UP=invite \
   -e OTEL_EXPORTER_OTLP_ENDPOINT=http://otlp-worker:4318 -e OTEL_SERVICE_NAME=agora-run-worker-smoke \
   -e OTEL_BSP_SCHEDULE_DELAY=200 "agora-run-worker:$id" >/dev/null
 wait_for "the run worker" sh -c "docker logs '$id-worker' 2>&1 | grep -q 'run worker started'"

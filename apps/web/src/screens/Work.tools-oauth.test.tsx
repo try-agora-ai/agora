@@ -24,7 +24,14 @@ const LINEAR = {
   accountMode: "shared",
   connectedAccounts: 0,
   operations: [
-    { name: "list_issues", description: null, inputSchema: { type: "object" }, access: "write", readOnlyHint: true },
+    {
+      name: "list_issues",
+      description: null,
+      inputSchema: { type: "object" },
+      access: "write",
+      readOnlyHint: true,
+      problem: null,
+    },
   ],
 };
 const REFUSED = { ...LINEAR, needsReconnecting: true, needsReconnectingSince: "2026-10-24T10:30:00.000Z" };
@@ -120,7 +127,7 @@ it("the return with connected lands on the Tool's page, says it is connected, an
   expect(await screen.findByRole("heading", { name: "Linear" })).toBeVisible();
   expect(
     screen.getByText(
-      "Linear is connected with the shared account you signed in with. Every operation needs approval until you mark it Read, and agents can use it in every Room of the workspace until you choose an audience.",
+      "Linear is connected with the shared account you signed in with. Agora suggested what each operation does, every active agent can use it at Read and write, and in every Room of the workspace until you choose an audience. Check both on this page.",
     ),
   ).toBeVisible();
   expect(window.location.pathname).toBe(`/library/tools/${TOOL_ID}`);

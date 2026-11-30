@@ -23,6 +23,7 @@ import type { ModelProvider } from "./ports/model-provider.ts";
 import type { PaymentProvider } from "./ports/payment-provider.ts";
 import type { RoutineScheduler } from "./ports/routine-scheduler.ts";
 import type { RunLauncher } from "./ports/run-launcher.ts";
+import type { ToolOperationJudge } from "./ports/tool-operation-judge.ts";
 import type { ToolOperations } from "./ports/tool-operations.ts";
 import type { ToolServer } from "./ports/tool-server.ts";
 import type { TurnJudge } from "./ports/turn-judge.ts";
@@ -87,6 +88,11 @@ export type Deps = {
    * `open`, anyone signed in.
    */
   signUp: SignUpMode;
+  /**
+   * #1413 (ADR-0173): with open sign-up, how many workspaces one network address may try to create a day, and how many
+   * all of them together: the daily budget of new Trials.
+   */
+  signUpLimits: { perIpPerDay: number; perDay: number };
   /** The web's origin (`https://app.example`): the links in emails point to it. */
   webOrigin: string;
   /**
@@ -106,6 +112,11 @@ export type Deps = {
    * call (two or more people, no agent named); unset, such a line stays between the people.
    */
   turnJudge?: TurnJudge;
+  /**
+   * ADR-0168, on the Run Worker only: the cheap model that classifies the operations of the Tools no rule classified.
+   * Absent, they stay `sensitive` until an Owner classifies them.
+   */
+  operationJudge?: ToolOperationJudge;
   /**
    * #1328, on the API only: starts on the Run Worker the turn of a Room's agents after a person's message that
    * @mentions none; absent, only a mention calls an agent in the chat.

@@ -17,9 +17,11 @@ export type ApprovalState =
 export function approvalAfter(request: Request, events: RoomEvent[]) {
   // ADR-0119: a request a standing rule approved starts approved, by who made the rule.
   const rule = request.payload.rule;
-  let state: ApprovalState = rule ? "approved" : "pending";
-  let decidedBy: string | undefined = rule?.createdBy;
-  let decidedAt: string | undefined = rule ? request.createdAt : undefined;
+  // ADR-0168: one the agent's "Read and write" level ran starts approved too, by the Owner who set the level.
+  const byLevel = request.payload.byLevel;
+  let state: ApprovalState = rule || byLevel ? "approved" : "pending";
+  let decidedBy: string | undefined = rule?.createdBy ?? byLevel?.grantedBy;
+  let decidedAt: string | undefined = rule || byLevel ? request.createdAt : undefined;
   /** Launch pack: why it was declined, when the person said. */
   let reason: string | undefined;
   /** ADR-0119: the approval also made a rule, for this Room or every Room. */
@@ -78,5 +80,6 @@ export function approvalAfter(request: Request, events: RoomEvent[]) {
     reason,
     alwaysAllowed,
     byRule: rule !== undefined,
+    byLevel: byLevel !== undefined,
   };
 }

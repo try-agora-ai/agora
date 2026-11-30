@@ -6,12 +6,21 @@ const required = {
   API_DATABASE_URL: "postgres://user:pass@db.internal:5432/agora_api",
   REDIS_URL: "redis://cache.internal:6379",
   OPENAI_API_KEY: "sk-test",
+  // #1413 (ADR-0173): required in production, which NODE_ENV defaults to.
+  SIGN_UP: "invite",
 };
 
 // fails if: the turn's judge of the chat and the call does not default to the cheap model, or cannot be chosen (#1328)
 it("configures the turn's judge model and defaults to Luna", () => {
   expect(loadConfig(required).turnJudgeModel).toBe("gpt-6-luna");
   expect(loadConfig({ ...required, TURN_JUDGE_MODEL: "gpt-6.1-sol" }).turnJudgeModel).toBe("gpt-6.1-sol");
+});
+
+// fails if: the judge of the Tools' operations does not default to the cheap model, or cannot be chosen (ADR-0168)
+it("configures the operation judge's model and defaults to Luna", () => {
+  expect(loadConfig(required).toolOperationJudgeModel).toBe("gpt-6-luna");
+  const chosen = loadConfig({ ...required, TOOL_OPERATION_JUDGE_MODEL: "gpt-6.1-sol" });
+  expect(chosen.toolOperationJudgeModel).toBe("gpt-6.1-sol");
 });
 
 // fails if: the credit warnings (ADR-0160) cannot reach Resend, or a key without a sender starts a worker that sends nothing
@@ -81,6 +90,7 @@ it("with only the required variables, a run uses the starting values of #18, #20
     billing: { multipliers: { text: 3, voice: 3, meeting: 3 } },
     memoryMaintenanceModel: "gpt-6-luna",
     turnJudgeModel: "gpt-6-luna",
+    toolOperationJudgeModel: "gpt-6-luna",
     logLevel: "info",
     maxHeartbeatThrottleMs: 2_000,
     shutdownGraceMs: 0,
@@ -503,6 +513,27 @@ it("BILLING_ENFORCEMENT is off or on, and the reservation of a Run is read in cr
   });
   expect(() => loadConfig({ ...required, BILLING_ENFORCEMENT: "yes" })).toThrow(ConfigError);
   expect(() => loadConfig({ ...required, BILLING_RUN_RESERVE_CREDITS: "0" })).toThrow(ConfigError);
+});
+
+// fails if: the worker runs the Runs of open sign-up's Trials without stopping them when their credits end (#1413,
+// ADR-0173)
+it("refuses open sign-up without billing enforcement", () => {
+  expect(() => loadConfig({ ...required, SIGN_UP: "open" })).toThrow("SIGN_UP=open requires BILLING_ENFORCEMENT=on");
+  expect(() => loadConfig({ ...required, SIGN_UP: "open", BILLING_ENFORCEMENT: "off" })).toThrow(ConfigError);
+  expect(loadConfig({ ...required, SIGN_UP: "open", BILLING_ENFORCEMENT: "on" }).billingEnforcement.enforcement).toBe(
+    "on",
+  );
+  expect(() => loadConfig({ ...required, SIGN_UP: "true" })).toThrow(ConfigError);
+  expect(loadConfig({ ...required, BILLING_ENFORCEMENT: "off" }).billingEnforcement.enforcement).toBe("off");
+});
+
+// fails if: a production worker starts without saying the sign-up mode, so it could run open sign-up's Trials with
+// enforcement off beside an API that opened it (review of #1413); or development needs it
+it("in production, SIGN_UP is required; in development it defaults to invite", () => {
+  const { SIGN_UP: _, ...withoutSignUp } = required;
+  expect(() => loadConfig(withoutSignUp)).toThrow("SIGN_UP is required in production");
+  expect(() => loadConfig({ ...withoutSignUp, NODE_ENV: "production" })).toThrow(ConfigError);
+  expect(loadConfig({ ...withoutSignUp, NODE_ENV: "development" }).billingEnforcement.enforcement).toBe("off");
 });
 
 // fails if: the limit of Runs working at once per workspace is not read, or a limit of none is accepted (ADR-0164)

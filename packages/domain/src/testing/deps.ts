@@ -184,6 +184,7 @@ export function makeTestDeps(
     webOrigin: "http://web.test",
     // #1074: open, so the tests that create a workspace need no sign-up invite; the gate's own tests ask for `invite`.
     signUp: "open" as const,
+    signUpLimits: { perIpPerDay: 5, perDay: 1000 },
     ownerOpeningWindowMs: 30 * 60_000,
     // One per makeTestDeps, as one per API process: two of them are two instances.
     roomReaders: createRoomReaders(),

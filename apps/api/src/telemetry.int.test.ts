@@ -78,6 +78,8 @@ async function apiWithTelemetry(env: Record<string, string> = {}) {
         DEV_SIGN_IN: "true",
         // #1074: these tests create workspaces without a sign-up invite, as the rest of the suite does.
         SIGN_UP: "open",
+        // #1413 (ADR-0173): open sign-up starts only with the Trial's credits enforced.
+        BILLING_ENFORCEMENT: "on",
         BETTER_AUTH_SECRET: "a-secret-of-at-least-thirty-two-characters",
         BETTER_AUTH_URL: "http://127.0.0.1/api/auth",
         GOOGLE_CLIENT_ID: "unused",
@@ -407,7 +409,12 @@ it(
 
     const lists = api.receiver.spans.filter((span) => span.name === "tool_server.list");
     expect(lists.map((span) => span.attributes)).toEqual([
-      { "agora.tool_server.outcome": "ok", "agora.tool_server.operation_count": 3 },
+      {
+        "agora.tool_server.outcome": "ok",
+        "agora.tool_server.operation_count": 3,
+        // #1402: how many of them no run can be offered.
+        "agora.tool_server.invalid_operation_count": 0,
+      },
       { "agora.tool_server.outcome": "token_refused" },
     ]);
     const metrics = api.receiver.raw

@@ -216,6 +216,8 @@ type ApprovalRequested = {
     toolServer?: string;
     /** ADR-0119: a standing rule approved it as it was requested; `createdBy` made the rule. */
     rule?: { ruleId: string; createdBy: string };
+    /** ADR-0168: the agent's "Read and write" level ran it without asking; `grantedBy` set the level. */
+    byLevel?: { grantedBy: string };
   };
 };
 

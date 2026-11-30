@@ -25,6 +25,7 @@ export { canDismissRun } from "./can-dismiss-run.ts";
 export { canEditAgentKnowledge } from "./can-edit-agent-knowledge.ts";
 export { agentsAreIdleInCall, spendVelocityReached } from "./can-fire-routine.ts";
 export { canJoin, type JoinPerson } from "./can-join.ts";
+export { canJoinInvitedWorkspace, type InvitedJoinRefusal } from "./can-join-invited-workspace.ts";
 export { canJoinThemself } from "./can-join-themself.ts";
 export { canMaintainCollection } from "./can-maintain-collection.ts";
 export { canMakeApprovalRule, canRevokeApprovalRule } from "./can-make-approval-rule.ts";
@@ -63,6 +64,7 @@ export { canRequestAccess } from "./can-request-access.ts";
 export { canRetryRun } from "./can-retry-run.ts";
 export { canRewriteDraft } from "./can-rewrite-draft.ts";
 export { canAgentAnswer, canRunAnswerFor } from "./can-run-answer-for.ts";
+export { canOfferToolOperation, canRunWithoutApproval, type ToolAccessLevel } from "./can-run-tool-operation.ts";
 export {
   canSuggestToolInRoom,
   type UnavailableOperationReason,

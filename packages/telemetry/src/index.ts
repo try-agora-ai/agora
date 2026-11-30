@@ -36,6 +36,7 @@ export { recordProfilePhoto } from "./profile-photo-metrics.ts";
 export { primeFailedRunCounts, recordFinishedRun } from "./run-metrics.ts";
 export { recordRunPhase } from "./run-phases.ts";
 export { recordRunStarted } from "./schedule-metrics.ts";
+export { recordSignUp, recordSignUpRefusal } from "./signup-metrics.ts";
 export { recordRunStop } from "./stop-metrics.ts";
 export { recordSubscriptionRefresh } from "./subscription-metrics.ts";
 export { recordSyncDelayed } from "./sync-metrics.ts";
@@ -55,6 +56,7 @@ export {
   traceToolServerList,
   workflowSpans,
 } from "./telemetry.ts";
+export { recordOperationsClassified, recordToolWrite } from "./tool-access-metrics.ts";
 export { recordReplyCitations } from "./tool-metrics.ts";
 export { recordToolRequestDecision } from "./tool-request-metrics.ts";
 export { recordUpsertEnd, recordUpsertLaunchRecovery } from "./upsert-metrics.ts";

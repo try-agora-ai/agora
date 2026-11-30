@@ -161,6 +161,7 @@ export { HealthResponse } from "./health.ts";
 export {
   CreateWorkspaceBody,
   EmailSignInBody,
+  JoinInvitedWorkspaceBody,
   MeResponse,
   SignInAsParam,
   SignInParam,
@@ -387,13 +388,18 @@ export {
   ToolRequestParam,
 } from "./tool-requests.ts";
 export {
+  AgentToolAccessParam,
+  AgentToolAccessQuery,
+  AgentToolAccessResponse,
   ChangeToolAudienceBody,
   ClassifyToolOperationsBody,
   CreateToolBody,
   OwnToolAccountListResponse,
   ReplaceToolTokenBody,
   RoomToolListResponse,
+  SetAgentToolAccessBody,
   StartToolOAuthBody,
+  ToolAccessLevel,
   ToolCatalogResponse,
   ToolListResponse,
   ToolOAuthErrorCode,
@@ -401,6 +407,7 @@ export {
   ToolParam,
   ToolResponse,
   ToolUsersResponse,
+  UnapprovedWritesResponse,
 } from "./tools.ts";
 export {
   RUNS_CURSOR,

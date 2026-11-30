@@ -264,6 +264,18 @@ export const ATTR_AGORA_APPROVAL_DECISION = "agora.approval.decision";
 export const METRIC_ACTION_COUNT = "agora.action.count";
 export const ATTR_AGORA_ACTION_STATUS = "agora.action.status";
 
+/**
+ * ADR-0168: the approved writes of the runs' Tools that ended, by what let each one run (`person`, asked in the Room;
+ * `rule`, a standing "Always allow"; `level`, the agent's "Read and write") and how it ended (`agora.action.status`),
+ * and the operations of the Tools classified, by where the class
+ * came from (`annotation`, `verb`, `judge`). Never the workspace, the Tool, the operation nor an argument.
+ */
+export const METRIC_TOOL_WRITE_COUNT = "agora.tool.write.count";
+export const ATTR_AGORA_TOOL_WRITE_APPROVED_BY = "agora.tool.write.approved_by";
+export const ATTR_AGORA_TOOL_ACCESS_LEVEL = "agora.tool.access_level";
+export const METRIC_TOOL_OPERATION_CLASSIFIED = "agora.tool.operation.classified";
+export const ATTR_AGORA_TOOL_OPERATION_SOURCE = "agora.tool.operation.source";
+
 /** #388: the notices sent to people inside the product, by kind only; never the workspace (E10 of epic #4). */
 export const METRIC_ATTENTION_SENT = "agora.attention.sent";
 export const ATTR_AGORA_ATTENTION_KIND = "agora.attention.kind";
@@ -326,6 +338,8 @@ export const METRIC_OUTPUT_CHECK_DURATION = "agora.output_check.duration";
 export const SPAN_TOOL_SERVER_LIST = "tool_server.list";
 export const ATTR_AGORA_TOOL_SERVER_OUTCOME = "agora.tool_server.outcome";
 export const ATTR_AGORA_TOOL_SERVER_OPERATION_COUNT = "agora.tool_server.operation_count";
+/** #1402: how many of the operations listed no run can be offered, their input schema being invalid; a count only. */
+export const ATTR_AGORA_TOOL_SERVER_INVALID_OPERATION_COUNT = "agora.tool_server.invalid_operation_count";
 export const ATTR_AGORA_TOOL_SERVER_REQUEST = "agora.tool_server.request";
 export const METRIC_TOOL_SERVER_CALL_COUNT = "agora.tool_server.call.count";
 
@@ -383,6 +397,7 @@ export const ALLOWED_SPAN_ATTRIBUTES: ReadonlySet<string> = new Set([
   // A Tool's server read: its outcome and how many operations it offers; never its address nor the token (#382).
   ATTR_AGORA_TOOL_SERVER_OUTCOME,
   ATTR_AGORA_TOOL_SERVER_OPERATION_COUNT,
+  ATTR_AGORA_TOOL_SERVER_INVALID_OPERATION_COUNT,
 ]);
 
 /** An exception event keeps only its type: the message and the stack can repeat what a person wrote. */
@@ -555,3 +570,13 @@ export const ATTR_AGORA_LIFECYCLE_EMAIL_KIND = "agora.onboarding.lifecycle_email
 export const ATTR_AGORA_LIFECYCLE_EMAIL_OUTCOME = "agora.onboarding.lifecycle_email.outcome";
 export const METRIC_ONBOARDING_FIRST_VALUE = "agora.onboarding.first_value";
 export const METRIC_ONBOARDING_ACTIVATED = "agora.onboarding.activated";
+
+/**
+ * #1413 (ADR-0173): the people who got a workspace at sign-up, by path: `new`, their own on the Trial, or `invite`, the
+ * workspace that invited them. Never the address nor the person.
+ */
+export const METRIC_SIGNUP_COUNT = "agora.signup.count";
+export const ATTR_AGORA_SIGNUP_PATH = "agora.signup.path";
+/** #1413: the creations refused at sign-up, by reason, the code of the refusal. Never the address nor the person. */
+export const METRIC_SIGNUP_REFUSAL_COUNT = "agora.signup.refusal.count";
+export const ATTR_AGORA_SIGNUP_REFUSAL_REASON = "agora.signup.refusal_reason";

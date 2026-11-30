@@ -6,7 +6,7 @@ import {
   type WorkspaceResponse,
 } from "@agora/contracts";
 import { createWorkspaceWithOnboarding, type Deps, getWorkspace, type WorkspaceView } from "@agora/domain";
-import { recordCreditEntries, recordPlanTransition } from "@agora/telemetry";
+import { recordCreditEntries, recordPlanTransition, recordSignUp, recordSignUpRefusal } from "@agora/telemetry";
 import { factory } from "../http/factory.ts";
 import { requireSession, requireWorkspace } from "../http/middlewares/session.ts";
 import { problem } from "../http/problem.ts";
@@ -33,6 +33,8 @@ export const workspaceRoutes = (deps: Deps) =>
         { ...deps, logger: c.get("logger") },
         c.get("viewer"),
         c.req.valid("json"),
+        // nginx sets X-Real-IP from the connection; X-Forwarded-For can be written by the client (as Better Auth reads).
+        { clientIp: c.req.header("x-real-ip") },
       );
       if (!result.ok) {
         switch (result.error.code) {
@@ -54,11 +56,32 @@ export const workspaceRoutes = (deps: Deps) =>
           case "signup_invite_expired":
           case "signup_invite_revoked":
           case "email_unverified":
+          case "workspace_invite_pending":
+          case "trial_already_used":
+            recordSignUpRefusal(result.error.code);
             return problem(c, { status: 403, ...signUpRefusal(result.error.code) });
+          // #1413 (ADR-0173): the daily limits of open sign-up.
+          case "signup_rate_limited":
+            recordSignUpRefusal("rate_limited");
+            return problem(c, {
+              status: 429,
+              code: "rate_limited",
+              title: "Too many new workspaces from this network today",
+              detail: "Try again tomorrow, or ask a teammate to invite you to their workspace.",
+            });
+          case "signup_budget_exhausted":
+            recordSignUpRefusal("budget_exhausted");
+            return problem(c, {
+              status: 429,
+              code: "rate_limited",
+              title: "New workspaces are paused for today",
+              detail: "We have reached today's limit of new workspaces. Try again tomorrow.",
+            });
           default:
             return assertNever(result.error);
         }
       }
+      recordSignUp("new");
       // #1352 (ADR-0157): the workspace's Trial, in the counters of plan transitions and ledger entries.
       recordCreditEntries(result.value.trial.entries);
       if (result.value.trial.statusChange) recordPlanTransition("system", result.value.trial.statusChange.to);
