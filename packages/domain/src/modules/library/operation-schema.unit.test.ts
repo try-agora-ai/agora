@@ -168,6 +168,76 @@ describe("the input schema of an operation", () => {
       schema: { type: "object", properties: { t: { $ref: "#/$defs/A" } }, $defs: { A: { $ref: "#/$defs/B" } } },
       problem: 'The input schema refers to "#/$defs/B", which it does not define.',
     },
+    ...["$id", "$anchor", "$dynamicRef", "$recursiveRef", "$dynamicAnchor", "$recursiveAnchor"].map((keyword) => ({
+      name: `${keyword} inside`,
+      schema: { type: "object", properties: { t: { [keyword]: keyword === "$recursiveAnchor" ? true : "#x" } } },
+      problem: `The input schema uses ${keyword}, which the run does not resolve.`,
+    })),
+    {
+      name: "a cycle of references",
+      schema: {
+        type: "object",
+        properties: { t: { $ref: "#/$defs/A" } },
+        $defs: { A: { $ref: "#/$defs/B" }, B: { $ref: "#/$defs/A" } },
+      },
+      problem: 'The input schema refers in a cycle through "#/$defs/A".',
+    },
+    {
+      name: "a reference to a map, not a schema",
+      schema: { type: "object", properties: { t: { $ref: "#/properties" } } },
+      problem: 'The input schema refers to "#/properties", which it does not define.',
+    },
+    {
+      name: "a reference with a bad escape",
+      schema: { type: "object", properties: { t: { $ref: "#/$defs/a~2b" } }, $defs: { "a~2b": { type: "string" } } },
+      problem: 'The input schema refers to "#/$defs/a~2b", which it does not define.',
+    },
+    {
+      name: "a repeated type",
+      schema: { type: "object", properties: { n: { type: ["integer", "integer"] } } },
+      problem: "The input schema has a list of types with one repeated.",
+    },
+    {
+      name: "a repeated required name",
+      schema: { type: "object", required: ["a", "a"] },
+      problem: "The input schema has a required list that is not a list of names.",
+    },
+    ...[
+      ["title", 1],
+      ["description", ["x"]],
+      ["$comment", false],
+      ["$schema", 7],
+      ["examples", "x"],
+      ["readOnly", "yes"],
+      ["deprecated", 1],
+      ["contentMediaType", 2],
+    ].map(([keyword, value]) => ({
+      name: `${keyword} of the wrong type`,
+      schema: { type: "object", properties: { t: { type: "string", [String(keyword)]: value } } },
+      problem: `The input schema has ${keyword} of the wrong type.`,
+    })),
+    {
+      name: "dependencies with an entry that is neither a schema nor names",
+      schema: { type: "object", dependencies: { a: 3 } },
+      problem: "The input schema has dependencies that is not a map of schemas or lists of names.",
+    },
+    {
+      name: "a contentSchema that is not a schema",
+      schema: { type: "object", properties: { t: { type: "string", contentSchema: "json" } } },
+      problem: "The input schema has contentSchema that is not a schema.",
+    },
+    {
+      name: "a nesting deeper than 64",
+      schema: {
+        type: "object",
+        properties: {
+          t: Array.from({ length: 70 }).reduce<object>((inner) => ({ type: "array", items: inner }), {
+            type: "string",
+          }),
+        },
+      },
+      problem: "The input schema is nested deeper than 64 levels.",
+    },
   ])("refuses $name", ({ schema, problem }) => {
     expect(operationSchemaProblem(schema)).toBe(problem);
   });
@@ -195,6 +265,26 @@ describe("the input schema of an operation", () => {
         additionalProperties: false,
         $defs: { Team: { type: "object", properties: { key: { type: "string" } } } },
         dependentRequired: { title: ["team"] },
+      },
+    },
+    {
+      name: "a reference with an escaped slash and an encoded space",
+      schema: {
+        type: "object",
+        properties: { a: { $ref: "#/$defs/a~1b" }, c: { $ref: "#/$defs/c%20d" }, l: { $ref: "#/$defs/L/items/0" } },
+        $defs: {
+          "a/b": { type: "string" },
+          "c d": { type: "string" },
+          L: { type: "array", items: [{ type: "string" }] },
+        },
+      },
+    },
+    {
+      name: "a recursive reference that advances",
+      schema: {
+        type: "object",
+        properties: { node: { $ref: "#/$defs/Node" } },
+        $defs: { Node: { type: "object", properties: { next: { $ref: "#/$defs/Node" } } } },
       },
     },
     {

@@ -18,11 +18,26 @@ const ONE_SCHEMA = [
   "if",
   "then",
   "else",
+  "contentSchema",
 ];
 /** Keywords whose value is a list of schemas. */
 const SCHEMA_LIST = ["anyOf", "oneOf", "allOf", "prefixItems"];
 /** Keywords whose value maps names to schemas. */
 const SCHEMA_MAP = ["patternProperties", "$defs", "definitions", "dependentSchemas"];
+
+/**
+ * Keywords whose reference or anchor resolves by identifiers or by the dynamic scope, which the run's validator resolves
+ * otherwise than a pointer inside the schema; rare in the tools of an MCP server, so refused rather than guessed.
+ */
+const UNRESOLVED = ["$id", "$anchor", "$dynamicRef", "$recursiveRef", "$dynamicAnchor", "$recursiveAnchor"];
+
+/** Annotations whose value is text, or true or false. */
+const TEXTS = ["title", "description", "$comment", "$schema", "contentEncoding", "contentMediaType"];
+const FLAGS = ["readOnly", "writeOnly", "deprecated"];
+
+/** How deep and how large an input schema may be: past that it is not walked, and the operation is not offered. */
+const MAX_DEPTH = 64;
+const MAX_SUBSCHEMAS = 10_000;
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -54,7 +69,7 @@ export function operationSchemaProblem(schema: Record<string, unknown>): string 
   if (combined !== undefined) {
     return `The input schema combines schemas at the top (${combined}), which the models do not take.`;
   }
-  return problemIn(schema, schema);
+  return problemIn(schema, schema, 0, { subschemas: 0 });
 }
 
 /** Keywords whose value is a whole number of zero or more. */
@@ -77,15 +92,27 @@ const NUMBERS = ["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"];
  * since the run's validator (TypeBox, in pi) compiles most malformed ones without a word and then refuses every call,
  * or a provider refuses the whole request. A keyword it does not know is left alone, as the validators do.
  */
-function problemIn(schema: unknown, root: Record<string, unknown>): string | null {
+function problemIn(
+  schema: unknown,
+  root: Record<string, unknown>,
+  depth: number,
+  walked: { subschemas: number },
+): string | null {
+  if (depth > MAX_DEPTH) return `The input schema is nested deeper than ${MAX_DEPTH} levels.`;
+  walked.subschemas++;
+  if (walked.subschemas > MAX_SUBSCHEMAS) return `The input schema has more than ${MAX_SUBSCHEMAS} subschemas.`;
   if (typeof schema === "boolean") return null;
   if (!isObject(schema)) return "The input schema has a subschema that is not an object.";
+  const unresolved = UNRESOLVED.find((key) => key in schema);
+  if (unresolved !== undefined) return `The input schema uses ${unresolved}, which the run does not resolve.`;
   if (Array.isArray(schema.type) && schema.type.length === 0) return "The input schema has an empty list of types.";
   const types = Array.isArray(schema.type) ? schema.type : schema.type === undefined ? [] : [schema.type];
   const unknown = types.find((type) => typeof type !== "string" || !TYPES.has(type));
   if (unknown !== undefined) return `The input schema has an unknown type "${String(unknown)}".`;
-  if (schema.$ref !== undefined && (typeof schema.$ref !== "string" || !resolves(schema.$ref, root))) {
-    return `The input schema refers to "${String(schema.$ref)}", which it does not define.`;
+  if (new Set(types).size !== types.length) return "The input schema has a list of types with one repeated.";
+  if (schema.$ref !== undefined) {
+    const problem = refProblem(schema.$ref, root);
+    if (problem !== null) return problem;
   }
   // #1402: a pattern that does not compile fails the validator on every call, as a type it does not know.
   const patterns = [
@@ -105,9 +132,11 @@ function problemIn(schema: unknown, root: Record<string, unknown>): string | nul
       const value = schema[key];
       return isObject(value) ? Object.values(value) : [];
     }),
+    // Draft 7's `dependencies`: a schema, or a list of names, by property.
+    ...(isObject(schema.dependencies) ? Object.values(schema.dependencies).filter((each) => !Array.isArray(each)) : []),
   ];
   for (const child of children) {
-    const problem = problemIn(child, root);
+    const problem = problemIn(child, root, depth + 1, walked);
     if (problem !== null) return problem;
   }
   return null;
@@ -151,6 +180,24 @@ function formProblem(schema: Record<string, unknown>): string | null {
       return "The input schema has dependentRequired that is not a map of lists of names.";
     }
   }
+  if (schema.dependencies !== undefined) {
+    const value = schema.dependencies;
+    if (!isObject(value) || !Object.values(value).every((each) => isSchema(each) || isNames(each))) {
+      return "The input schema has dependencies that is not a map of schemas or lists of names.";
+    }
+  }
+  for (const key of TEXTS) {
+    if (schema[key] !== undefined && typeof schema[key] !== "string")
+      return `The input schema has ${key} of the wrong type.`;
+  }
+  for (const key of FLAGS) {
+    if (schema[key] !== undefined && typeof schema[key] !== "boolean") {
+      return `The input schema has ${key} of the wrong type.`;
+    }
+  }
+  if (schema.examples !== undefined && !Array.isArray(schema.examples)) {
+    return "The input schema has examples of the wrong type.";
+  }
   if (schema.enum !== undefined && !Array.isArray(schema.enum))
     return "The input schema has an enum that is not a list.";
   for (const key of COUNTS) {
@@ -179,17 +226,70 @@ function formProblem(schema: Record<string, unknown>): string | null {
   return null;
 }
 
-const isNames = (value: unknown) => Array.isArray(value) && value.every((each) => typeof each === "string");
+/** A list of names, each once. */
+const isNames = (value: unknown) =>
+  Array.isArray(value) && value.every((each) => typeof each === "string") && new Set(value).size === value.length;
 
-/** Whether `ref` is a pointer inside the schema itself (`#` or `#/…`) that reaches a schema. */
-function resolves(ref: string, root: Record<string, unknown>): boolean {
-  if (ref === "#") return true;
-  if (!ref.startsWith("#/")) return false;
-  let at: unknown = root;
-  for (const raw of ref.slice(2).split("/")) {
-    const key = raw.replaceAll("~1", "/").replaceAll("~0", "~");
-    if (!isObject(at) || !(key in at)) return false;
-    at = at[key];
+/**
+ * What is wrong with the reference `ref`: it must be a pointer inside the schema (`#` or `#/…`) that reaches a schema
+ * through the places schemas stand (a property, a definition, an entry of `anyOf`…), not any value of the JSON; and a
+ * chain of references that only leads back to itself never reaches one.
+ */
+function refProblem(ref: unknown, root: Record<string, unknown>): string | null {
+  const undefinedRef = `The input schema refers to "${String(ref)}", which it does not define.`;
+  if (typeof ref !== "string") return undefinedRef;
+  const seen = new Set<string>([ref]);
+  let target = resolveRef(ref, root);
+  while (target !== undefined) {
+    if (!isObject(target) || typeof target.$ref !== "string") return null;
+    if (seen.has(target.$ref)) return `The input schema refers in a cycle through "${ref}".`;
+    seen.add(target.$ref);
+    target = resolveRef(target.$ref, root);
   }
-  return isSchema(at);
+  // A link of the chain that reaches nothing is said where it stands, as its own reference.
+  return seen.size === 1 ? undefinedRef : null;
+}
+
+/** Keywords whose value maps names to schemas, for a pointer. */
+const MAP_KEYWORDS = ["properties", ...SCHEMA_MAP, "dependencies"];
+
+/** The schema the pointer `ref` reaches inside `root`, through the places schemas stand; `undefined` when none. */
+function resolveRef(ref: string, root: Record<string, unknown>): unknown {
+  if (ref === "#") return root;
+  if (!ref.startsWith("#/")) return undefined;
+  const segments: string[] = [];
+  for (const raw of ref.slice(2).split("/")) {
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(raw);
+    } catch {
+      return undefined;
+    }
+    // RFC 6901: `~` is only `~0` or `~1`.
+    if (/~(?![01])/.test(decoded)) return undefined;
+    segments.push(decoded.replaceAll("~1", "/").replaceAll("~0", "~"));
+  }
+  let at: unknown = root;
+  for (let index = 0; index < segments.length; ) {
+    const key = segments[index] ?? "";
+    if (!isObject(at) || !Object.hasOwn(at, key)) return undefined;
+    const value = at[key];
+    const next = segments[index + 1];
+    if (MAP_KEYWORDS.includes(key)) {
+      if (next === undefined || !isObject(value) || !Object.hasOwn(value, next)) return undefined;
+      at = value[next];
+      index += 2;
+    } else if (SCHEMA_LIST.includes(key) || (key === "items" && Array.isArray(value))) {
+      if (next === undefined || !Array.isArray(value) || !/^(0|[1-9]\d*)$/.test(next)) return undefined;
+      at = value[Number(next)];
+      index += 2;
+    } else if (ONE_SCHEMA.includes(key)) {
+      at = value;
+      index += 1;
+    } else {
+      return undefined;
+    }
+    if (!isSchema(at)) return undefined;
+  }
+  return at;
 }

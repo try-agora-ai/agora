@@ -8,6 +8,7 @@ const RUN_TAGS = [
   ["tool", "result"],
   ["run", "reply"],
   ["room", "snapshot"],
+  ["decline", "reason"],
   ["attachment"],
   ["message"],
   ["chunk"],
@@ -15,10 +16,16 @@ const RUN_TAGS = [
   ["file"],
 ];
 
-/** After a `<`, once folded: spaces around an optional `/`, then a tag of the run as a whole word. */
+/**
+ * After a `<`, once folded: spaces around an optional `/`, then a tag of the run as a whole word, its words apart by an
+ * underscore as the run writes them, or a hyphen or spaces; run together (`toolresult`) they are another name.
+ */
 const TAG_START = new RegExp(
-  `^\\s*/?\\s*(?:${RUN_TAGS.map((words) => words.join("[\\s_-]*")).join("|")})(?![a-z0-9_])`,
+  `^\\s*/?\\s*(?:${RUN_TAGS.map((words) => words.join("[\\s_-]+")).join("|")})(?![a-z0-9_])`,
 );
+
+/** What may stand between the words of a tag's name; it does not use up the probe. */
+const BETWEEN_WORDS = /[\s_-]/u;
 
 /** A `<` in any form NFKD folds to it: the ASCII one, the full-width and the small one. */
 const BRACKETS = new Set(["<", "\u{FF1C}", "\u{FE64}"]);
@@ -95,10 +102,12 @@ function opensRunTag(text: string, start: number): boolean {
   let seen = 0;
   let inName = false;
   while (end < text.length && seen < NAME_LENGTH) {
-    const char = text.charAt(end);
-    end++;
+    // By code point: an unseen character beyond the first plane is one character, not two halves that count.
+    const char = String.fromCodePoint(text.codePointAt(end) ?? 0);
+    end += char.length;
     if (UNSEEN.test(char)) continue;
     if (!inName && BEFORE_NAME.test(char)) continue;
+    if (inName && BETWEEN_WORDS.test(char)) continue;
     inName = true;
     seen++;
   }
