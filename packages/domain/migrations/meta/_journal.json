@@ -845,8 +845,15 @@
     {
       "idx": 120,
       "version": "7",
-      "when": 1796007660547,
-      "tag": "0120_trial_claim",
+      "when": 1796007371589,
+      "tag": "0120_lifecycle_email",
+      "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1796009238656,
+      "tag": "0121_trial_claim",
       "breakpoints": true
     }
   ]

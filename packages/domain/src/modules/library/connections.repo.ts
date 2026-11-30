@@ -1,5 +1,5 @@
-import { and, asc, countDistinct, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
-import type { AuthContext } from "../../platform/auth-context.ts";
+import { and, asc, countDistinct, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
+import type { AuthContext, WorkspaceScope } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
@@ -553,6 +553,25 @@ export async function hasKnowledgeConnection(db: Db | Tx, auth: AuthContext): Pr
   const n = await db.$count(
     connection,
     and(inWorkspace(connection.workspaceId, auth), eq(connection.status, "active"), ne(connection.kind, "mcp")),
+  );
+  return n > 0;
+}
+
+/**
+ * #1414 (ADR-0174): whether the workspace has a knowledge Connection an agent can read: active, not a Tool's, with its
+ * data source in the Core and no load of a reconnection pending. A source of "activated"; whether its content already
+ * reached the Core's index is the Core's to know.
+ */
+export async function hasUsableKnowledgeConnection(db: Db | Tx, scope: WorkspaceScope): Promise<boolean> {
+  const n = await db.$count(
+    connection,
+    and(
+      inWorkspace(connection.workspaceId, scope),
+      eq(connection.status, "active"),
+      ne(connection.kind, "mcp"),
+      isNotNull(connection.dataSourceId),
+      eq(connection.fullLoadPending, false),
+    ),
   );
   return n > 0;
 }

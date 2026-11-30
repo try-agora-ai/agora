@@ -24,6 +24,11 @@ export {
 } from "./library-metrics.ts";
 export { recordMemberAccessChanges } from "./member-access-metrics.ts";
 export { recordNotionCall, recordNotionCycleLag } from "./notion-metrics.ts";
+export {
+  recordLifecycleEmail,
+  recordOnboardingActivated,
+  recordOnboardingFirstValue,
+} from "./onboarding-metrics.ts";
 export { recordOriginRefusal } from "./origin-metrics.ts";
 export { recordPaymentWebhook } from "./payment-metrics.ts";
 export { recordPlanTransition } from "./plan-metrics.ts";

@@ -547,6 +547,15 @@ export const METRIC_PLAN_TRANSITION_COUNT = "agora.billing.plan.transition.count
 export const ATTR_AGORA_PLAN_TRANSITION_SOURCE = "agora.billing.plan.transition.source";
 export const ATTR_AGORA_PLAN_STATUS = "agora.billing.plan.status";
 
+// #1414 (ADR-0174): the onboarding's lifecycle emails, by kind and outcome (`sent`, `not_sent`, `failed`), and the two
+// activation signals: the first value, with the seconds since the workspace was created, and "activated". Never the
+// workspace, the person or the address.
+export const METRIC_ONBOARDING_LIFECYCLE_EMAIL_COUNT = "agora.onboarding.lifecycle_email.count";
+export const ATTR_AGORA_LIFECYCLE_EMAIL_KIND = "agora.onboarding.lifecycle_email.kind";
+export const ATTR_AGORA_LIFECYCLE_EMAIL_OUTCOME = "agora.onboarding.lifecycle_email.outcome";
+export const METRIC_ONBOARDING_FIRST_VALUE = "agora.onboarding.first_value";
+export const METRIC_ONBOARDING_ACTIVATED = "agora.onboarding.activated";
+
 /**
  * #1413 (ADR-0173): the people who got a workspace at sign-up, by path: `new`, their own on the Trial, or `invite`, the
  * workspace that invited them. Never the address nor the person.
