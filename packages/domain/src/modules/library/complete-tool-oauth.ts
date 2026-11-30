@@ -133,6 +133,7 @@ async function create(
       now,
       authMethod: "oauth",
       accountMode: pending.accountMode ?? "shared",
+      ...(pending.prefix === undefined ? {} : { prefix: pending.prefix }),
     });
     const operations = await syncToolOperations(tx, auth, toolId, listed.value, now);
     await insertToolEntry(tx, auth, { id: uuidv7(now), type: "tool.created", toolId, createdAt: now });

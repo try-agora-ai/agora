@@ -1,5 +1,5 @@
 {
-  "id": "a212b308-32c4-4276-9808-d018aecf0670",
+  "id": "dbb18e33-a805-43b0-a998-18b522f3e39c",
   "prevId": "af89a4e3-9d7e-4770-9331-4184926e3ae9",
   "version": "7",
   "dialect": "postgresql",
@@ -3387,71 +3387,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.trial_claim": {
-      "name": "trial_claim",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "email": {
-          "name": "email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "trial_claim_user_id_user_id_fk": {
-          "name": "trial_claim_user_id_user_id_fk",
-          "tableFrom": "trial_claim",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "trial_claim_email_unique": {
-          "name": "trial_claim_email_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "email"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "trial_claim_email_check": {
-          "name": "trial_claim_email_check",
-          "value": "\"trial_claim\".\"email\" = lower(\"trial_claim\".\"email\")"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.user": {
       "name": "user",
       "schema": "",
@@ -6473,6 +6408,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'shared'"
+        },
+        "prefix": {
+          "name": "prefix",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
         }
       },
       "indexes": {
@@ -6548,6 +6489,14 @@
           "columns": [
             "workspace_id",
             "id"
+          ]
+        },
+        "tool_workspace_id_prefix_key": {
+          "name": "tool_workspace_id_prefix_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "workspace_id",
+            "prefix"
           ]
         },
         "tool_connection_id_key": {
