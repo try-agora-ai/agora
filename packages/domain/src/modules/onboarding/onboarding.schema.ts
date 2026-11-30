@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
-import { check, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { workspace } from "../identity/index.ts";
+import { check, foreignKey, pgTable, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { workspace, workspaceMember } from "../identity/index.ts";
 
 /**
  * The first-run setup of a workspace (launch pack, ADR-0121): one row, written with the workspace by
@@ -44,14 +44,14 @@ export const LIFECYCLE_EMAIL_KINDS = [
 ] as const;
 export type LifecycleEmailKind = (typeof LIFECYCLE_EMAIL_KINDS)[number];
 
-/** What came of a lifecycle email: sent to every Owner, not sent (no provider), or failed for one Owner at least. */
+/** What came of a lifecycle email to one Owner: sent, not sent (no provider) or failed (the provider refused it). */
 export const LIFECYCLE_EMAIL_OUTCOMES = ["sent", "not_sent", "failed"] as const;
 export type LifecycleEmailOutcome = (typeof LIFECYCLE_EMAIL_OUTCOMES)[number];
 
 /**
- * #1414 (ADR-0174): each lifecycle email a workspace got, once per kind. The sweep writes the row before it sends, with
- * `ON CONFLICT DO NOTHING`: only the sweep that wrote it sends, so two sweeps at once send one email. Never the address
- * nor the text.
+ * #1414 (ADR-0174): each lifecycle email an Owner of a workspace got, once per kind and Owner. The sweep writes the row
+ * before it sends, with `ON CONFLICT DO NOTHING`: only the sweep that wrote it sends, so two sweeps at once send one
+ * email, and an email is never tried again. Never the address nor the text.
  */
 export const lifecycleEmail = pgTable(
   "lifecycle_email",
@@ -60,13 +60,20 @@ export const lifecycleEmail = pgTable(
     workspaceId: uuid("workspace_id")
       .notNull()
       .references(() => workspace.id, { onDelete: "cascade" }),
+    /** The Owner it went to. */
+    userId: uuid("user_id").notNull(),
     kind: text("kind").$type<LifecycleEmailKind>().notNull(),
     /** `null` while the sweep that wrote it is sending. */
     outcome: text("outcome").$type<LifecycleEmailOutcome>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
   },
   (table) => [
-    uniqueIndex("lifecycle_email_workspace_id_kind_key").on(table.workspaceId, table.kind),
+    foreignKey({
+      name: "lifecycle_email_user_fk",
+      columns: [table.workspaceId, table.userId],
+      foreignColumns: [workspaceMember.workspaceId, workspaceMember.userId],
+    }).onDelete("cascade"),
+    uniqueIndex("lifecycle_email_workspace_id_kind_user_id_key").on(table.workspaceId, table.kind, table.userId),
     check(
       "lifecycle_email_kind_check",
       sql`${table.kind} in ('welcome', 'first_task_nudge', 'invite_nudge', 'trial_ending_5_days', 'trial_ending_1_day', 'trial_ended')`,

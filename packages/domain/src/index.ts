@@ -311,6 +311,7 @@ export {
   getOnboarding,
   listTeamTemplates,
   type OnboardingView,
+  sweepOnboarding,
   type TeamTemplate,
 } from "./modules/onboarding/index.ts";
 export { decideTurn } from "./modules/participation/index.ts";
