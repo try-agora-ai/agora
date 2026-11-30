@@ -5,6 +5,7 @@ import type {
   archiveRoomStoppingRuns,
   changeMemberRole,
   changeRoomTurnTaking,
+  changeRoomWelcome,
   decideApproval,
   dismissRun,
   joinRoom,
@@ -457,6 +458,28 @@ export function turnTakingProblem(error: TurnTakingError): ProblemInput<403 | 40
         code: "forbidden",
         title: "Forbidden",
         detail: "Only admins of the Room can change how its agents join the conversation.",
+      };
+    case "room_archived":
+      return ROOM_ARCHIVED;
+    default:
+      return assertNever(error);
+  }
+}
+
+type RoomWelcomeError = Extract<Awaited<ReturnType<typeof changeRoomWelcome>>, { ok: false }>["error"];
+
+/** #1411 (ADR-0171): a Room of no team has no welcome to switch, as if it were not there. */
+export function roomWelcomeProblem(error: RoomWelcomeError): ProblemInput<403 | 404 | 409> {
+  switch (error.code) {
+    case "room_not_found":
+    case "not_a_team_room":
+      return NOT_FOUND;
+    case "not_room_admin":
+      return {
+        status: 403,
+        code: "forbidden",
+        title: "Forbidden",
+        detail: "Only admins of the Room can change whether its team welcomes new members.",
       };
     case "room_archived":
       return ROOM_ARCHIVED;

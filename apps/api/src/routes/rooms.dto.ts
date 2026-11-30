@@ -39,6 +39,8 @@ export const toRoomDto = (room: RoomDetail): RoomResponse => ({
   canBringAgentToMeeting: room.canBringAgentToMeeting,
   turnTaking: room.turnTaking,
   canChangeTurnTaking: room.canChangeTurnTaking,
+  welcomeNewMembers: room.welcomeNewMembers,
+  canChangeWelcome: room.canChangeWelcome,
 });
 
 export const toMentionDto = <M extends Mention>(mention: M): M => ({

@@ -12,12 +12,12 @@ import {
   toPublicId,
 } from "@agora/contracts";
 import {
-  addRoomMember,
+  addRoomMemberAndWelcome,
   agentReturns,
   changeMemberRole,
   type Deps,
   entryAccess,
-  joinRoom,
+  joinRoomAndWelcome,
   listRoomCandidates,
   removeRoomMember,
   requestAccess,
@@ -55,7 +55,8 @@ export const roomMemberRoutes = (deps: Deps) =>
     })
     // "Join Room" (#21): an Owner who reads the Room adds themself, without an admin.
     .post("/:roomId/join", validate("param", RoomParam), validate("json", JoinRoomBody), async (c) => {
-      const result = await joinRoom(
+      // #1411 (ADR-0171): entering a team Room, the person is welcomed by its lead agent.
+      const result = await joinRoomAndWelcome(
         { ...deps, logger: c.get("logger") },
         c.get("auth"),
         { roomId: fromPublicId("room", c.req.valid("param").roomId) ?? "", eventId: c.req.valid("json").eventId },
@@ -66,7 +67,7 @@ export const roomMemberRoutes = (deps: Deps) =>
     })
     .post("/:roomId/members", validate("param", RoomParam), validate("json", AddRoomMemberBody), async (c) => {
       const body = c.req.valid("json");
-      const result = await addRoomMember(
+      const result = await addRoomMemberAndWelcome(
         { ...deps, logger: c.get("logger") },
         c.get("auth"),
         {

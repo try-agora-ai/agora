@@ -46,6 +46,10 @@ const TurnTaking = z.enum(["natural", "called_only"]);
 export const RoomTurnTakingBody = z.strictObject({ turnTaking: TurnTaking });
 export type RoomTurnTakingBody = z.infer<typeof RoomTurnTakingBody>;
 
+/** #1411 (ADR-0171): an admin of a team Room switches whether its lead agent welcomes each person who enters it. */
+export const RoomWelcomeBody = z.strictObject({ welcomeNewMembers: z.boolean() });
+export type RoomWelcomeBody = z.infer<typeof RoomWelcomeBody>;
+
 export const RoomParam = z.strictObject({ roomId: RoomId });
 
 /** #439: body of `POST /rooms/:roomId/archive` and `…/restore`; `eventId` as in a message, a resend changes nothing. */
@@ -217,6 +221,10 @@ export const RoomResponse = RoomSummary.extend({
   // answer of an API from before #1328.
   turnTaking: TurnTaking.default("natural"),
   canChangeTurnTaking: z.boolean().default(false),
+  // #1411 (ADR-0171): whether the team Room's lead welcomes new members, and whether the person switches it (an admin
+  // of a team Room); true and false in an answer of an API from before #1411.
+  welcomeNewMembers: z.boolean().default(true),
+  canChangeWelcome: z.boolean().default(false),
 });
 export type RoomResponse = z.infer<typeof RoomResponse>;
 
