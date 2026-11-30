@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { toPublicId } from "@agora/contracts";
 import type { Deps } from "../../deps.ts";
 import type { AuthContext } from "../../platform/auth-context.ts";
@@ -28,13 +29,20 @@ type OnboardingNotFound = { code: "onboarding_not_found" };
  * Launch pack (ADR-0121): the workspace, with General, Company and the row of its first-run setup, in one transaction.
  * Only the web's creation starts it; the sample and demo workspaces have none, and show no steps. #1074 (ADR-0127): it
  * is also the creation that sign-up by invitation gates. #1352 (ADR-0157): it also starts the workspace's Trial, with
- * its promotional credits; `trial` is what the caller counts.
+ * its promotional credits; `trial` is what the caller counts. #1413 (ADR-0173): with open sign-up, each network
+ * address the request came from tries at most `signUpLimits.perIpPerDay` creations a day, and all of them together
+ * `signUpLimits.perDay`, the budget of new Trials; both are counted in Valkey, the address by a hash.
  */
 export async function createWorkspaceWithOnboarding(
-  deps: Pick<Deps, "db" | "clock" | "logger" | "signUp">,
+  deps: Pick<Deps, "db" | "redis" | "clock" | "logger" | "signUp" | "signUpLimits">,
   viewer: { user: Pick<Viewer["user"], "id"> },
   input: { name: string },
+  origin: { clientIp?: string | undefined } = {},
 ) {
+  if (deps.signUp === "open") {
+    const limited = await overSignUpLimits(deps, origin.clientIp);
+    if (limited) return err({ code: limited });
+  }
   let trial: TrialStarted | undefined;
   const created = await createWorkspaceWithDefaultRoom(
     deps,
@@ -133,3 +141,24 @@ export const finishInviteStep = (deps: Pick<Deps, "db" | "clock" | "logger">, au
 /** The checklist closed for good; its rows are still done by the data. */
 export const dismissChecklist = (deps: Pick<Deps, "db" | "clock" | "logger">, auth: AuthContext) =>
   change(deps, auth, "checklist_dismissed", (now) => ({ checklistDismissedAt: now }));
+
+const DAY_SECONDS = 24 * 60 * 60;
+
+/**
+ * Which daily limit of open sign-up this attempt passes, if any. The address is counted first, so that one address
+ * spends at most its own limit of the shared budget. Without an address (a request that did not come through the
+ * proxy, as in development) only the budget counts.
+ */
+async function overSignUpLimits(
+  deps: Pick<Deps, "redis" | "signUpLimits">,
+  clientIp: string | undefined,
+): Promise<"signup_rate_limited" | "signup_budget_exhausted" | undefined> {
+  if (clientIp) {
+    // The hash keeps the network address out of Valkey's keys; the day is a window from the first attempt.
+    const ip = createHash("sha256").update(clientIp).digest("hex");
+    const attempts = await deps.redis.countInWindow(`signup-ip-limit:${ip}`, DAY_SECONDS);
+    if (attempts.count > deps.signUpLimits.perIpPerDay) return "signup_rate_limited";
+  }
+  const all = await deps.redis.countInWindow("signup-daily-budget", DAY_SECONDS);
+  return all.count > deps.signUpLimits.perDay ? "signup_budget_exhausted" : undefined;
+}

@@ -12,13 +12,14 @@ export {
   holdWorkspaceRoomMemory,
   listOwners,
   listPeople,
+  nameUnnamedUserByEmail,
   type Person,
   readWorkspaceRoomMemory,
   updateWorkspaceRoomMemory,
   type WorkspaceView,
 } from "./identity.repo.ts";
 export { type PhotoMediaType, user, workspace, workspaceMember } from "./identity.schema.ts";
-export { hasTeammates, type InviteView } from "./invite.repo.ts";
+export { hasTeammates, type InviteView, isSecondWorkspaceRefusal } from "./invite.repo.ts";
 export { invitePerson } from "./invite-person.ts";
 export {
   findAgentCreationOfPeople,
@@ -54,6 +55,11 @@ export { sendEmail } from "./send-email.ts";
 export { type SendFeedbackError, sendFeedback } from "./send-feedback.ts";
 export { setAgentPermission } from "./set-agent-permission.ts";
 export { setWorkspaceRole } from "./set-workspace-role.ts";
+export {
+  dangerouslyJoinAsMember,
+  dangerouslyLockPendingInviteFor,
+  dangerouslyMarkInviteAccepted,
+} from "./sign-up-entry.repo.ts";
 export {
   issueSignupInvite,
   joinWaitlist,

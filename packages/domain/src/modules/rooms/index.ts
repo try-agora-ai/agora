@@ -1,4 +1,8 @@
-export { acceptInviteIntoDefaultRoom } from "./accept-invite-into-default-room.ts";
+export {
+  acceptInviteIntoDefaultRoom,
+  announceEntered,
+  enterDefaultRoom,
+} from "./accept-invite-into-default-room.ts";
 export { addRoomAgent } from "./add-room-agent.ts";
 export { addRoomMember } from "./add-room-member.ts";
 export { appendCollectionEvents } from "./agent-collection-events.ts";

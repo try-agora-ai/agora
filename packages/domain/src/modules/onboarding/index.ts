@@ -7,4 +7,5 @@ export {
   getOnboarding,
   type OnboardingView,
 } from "./onboarding.ts";
+export { joinInvitedWorkspace } from "./sign-up-entry.ts";
 export type { TeamTemplate } from "./team-templates.ts";

@@ -40,6 +40,7 @@ it("without a sign-up invite, the workspace is not created", async () => {
   expect(await signUpStateOf(deps, viewer)).toEqual({
     status: "signup_invite_required",
     waitlisted: false,
+    invitedTo: [],
   });
 });
 
@@ -48,11 +49,11 @@ it("a sign-up invite lets its address create one workspace, once", async () => {
   const deps = byInvitation();
   await issueSignupInvite(deps, { email: "  ADA@acme.test ", days: 7 });
   const viewer = await personOf(deps, ada);
-  expect(await signUpStateOf(deps, viewer)).toEqual({ status: "allowed", waitlisted: false });
+  expect(await signUpStateOf(deps, viewer)).toEqual({ status: "allowed", waitlisted: false, invitedTo: [] });
 
   expect(await createOf(deps, viewer)).toBe("created");
   // Used, it no longer lets the address create a workspace: were the person to leave theirs, they would need another.
-  expect(await signUpStateOf(deps, viewer)).toEqual({ status: "signup_invite_required", waitlisted: false });
+  expect(await signUpStateOf(deps, viewer)).toEqual({ status: "signup_invite_required", waitlisted: false, invitedTo: [] });
   expect((await listSignupInvites(deps)).map(({ email, status }) => ({ email, status }))).toEqual([
     { email: "ada@acme.test", status: "used" },
   ]);
@@ -120,7 +121,7 @@ it("issuing a sign-up invite emails the address, and issuing it again renews the
 it("with sign-up open, anyone signed in creates a workspace", async () => {
   const deps = makeTestDeps({ signUp: "open" });
   const viewer = await personOf(deps, ada);
-  expect(await signUpStateOf(deps, viewer)).toEqual({ status: "allowed", waitlisted: false });
+  expect(await signUpStateOf(deps, viewer)).toEqual({ status: "allowed", waitlisted: false, invitedTo: [] });
 
   expect(await createOf(deps, viewer)).toBe("created");
 });
@@ -133,7 +134,7 @@ it("a person without a sign-up invite joins the waitlist once", async () => {
   expect(await joinWaitlist(deps, viewer)).toEqual({ ok: true, value: { alreadyWaiting: false } });
   expect(await joinWaitlist(deps, viewer)).toEqual({ ok: true, value: { alreadyWaiting: true } });
 
-  expect(await signUpStateOf(deps, viewer)).toEqual({ status: "signup_invite_required", waitlisted: true });
+  expect(await signUpStateOf(deps, viewer)).toEqual({ status: "signup_invite_required", waitlisted: true, invitedTo: [] });
   expect((await listWaitlist(deps)).map(({ email, name }) => ({ email, name }))).toEqual([
     { email: "ada@acme.test", name: "Ada" },
   ]);

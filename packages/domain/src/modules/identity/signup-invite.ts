@@ -6,6 +6,12 @@ import { canCreateWorkspace, type SignUpMode, type SignUpRefusal } from "../poli
 import type { Viewer } from "./resolve-viewer.ts";
 import { sendEmail } from "./send-email.ts";
 import {
+  dangerouslyClaimTrial,
+  dangerouslyHasTrialClaim,
+  dangerouslyListPendingInvitesFor,
+  type PendingInviteFor,
+} from "./sign-up-entry.repo.ts";
+import {
   dangerouslyFindEmailOfUser,
   dangerouslyFindSignupInvite,
   dangerouslyInsertWaitlistEntry,
@@ -18,6 +24,7 @@ import {
   type SignupInviteRecord,
   type WaitlistEntryView,
 } from "./signup-invite.repo.ts";
+import { trialIdentityOf } from "./trial-identity.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -81,28 +88,40 @@ export async function listSignupInvites(deps: Pick<Deps, "db" | "clock">): Promi
   return (await dangerouslyListSignupInvites(deps.db)).map((record) => toView(record, now));
 }
 
-/** What the web shows a signed-in person without a workspace: whether they create one, or why not. */
-type SignUpState = { status: "allowed" | SignUpRefusal["code"]; waitlisted: boolean };
+/**
+ * What the web shows a signed-in person without a workspace: whether they create one, or why not, and the workspaces
+ * whose members invited their address (#1413), which they join instead.
+ */
+type SignUpState = { status: "allowed" | SignUpRefusal["code"]; waitlisted: boolean; invitedTo: PendingInviteFor[] };
 
 export async function signUpStateOf(
   deps: Pick<Deps, "db" | "clock" | "signUp">,
   viewer: Pick<Viewer, "user">,
 ): Promise<SignUpState> {
-  const invite =
-    deps.signUp === "open" ? undefined : await dangerouslyFindSignupInvite(deps.db, normalized(viewer.user.email));
+  const email = normalized(viewer.user.email);
+  const now = deps.clock.now();
+  const [invite, invitedTo, trialUsed, waitlisted] = await Promise.all([
+    deps.signUp === "open" ? undefined : dangerouslyFindSignupInvite(deps.db, email),
+    dangerouslyListPendingInvitesFor(deps.db, email, now),
+    dangerouslyHasTrialClaim(deps.db, trialIdentityOf(email)),
+    dangerouslyIsOnWaitlist(deps.db, viewer.user.id),
+  ]);
   const refusal = canCreateWorkspace({
     signUp: deps.signUp,
     invite,
     emailVerified: viewer.user.emailVerified,
-    now: deps.clock.now(),
+    memberInvitePending: invitedTo.length > 0,
+    trialUsed,
+    now,
   });
-  return { status: refusal?.code ?? "allowed", waitlisted: await dangerouslyIsOnWaitlist(deps.db, viewer.user.id) };
+  return { status: refusal?.code ?? "allowed", waitlisted, invitedTo };
 }
 
 /**
  * Inside the transaction that creates the workspace: whether `userId` may create it and, when it took a sign-up
  * invite, that invite marked used. The invite is locked first, so two creations at once use it once. The address is
- * the one the login library keeps, read here rather than taken from the caller.
+ * the one the login library keeps, read here rather than taken from the caller. #1413 (ADR-0173): the address takes
+ * its one Trial here too; the unique `trial_claim` refuses a second one, under concurrency too.
  */
 export async function takeSignUp(
   tx: Tx,
@@ -110,12 +129,23 @@ export async function takeSignUp(
   userId: string,
   now: Date,
 ): Promise<Result<{ signupInviteId: string | null }, SignUpRefusal>> {
-  if (signUp === "open") return ok({ signupInviteId: null });
   const person = await dangerouslyFindEmailOfUser(tx, userId);
   if (!person) throw new Error("the person creating a workspace disappeared");
-  const invite = await dangerouslyFindSignupInvite(tx, normalized(person.email), { lock: true });
-  const refusal = canCreateWorkspace({ signUp, invite, emailVerified: person.emailVerified, now });
+  const email = normalized(person.email);
+  const invite = signUp === "open" ? undefined : await dangerouslyFindSignupInvite(tx, email, { lock: true });
+  const refusal = canCreateWorkspace({
+    signUp,
+    invite,
+    emailVerified: person.emailVerified,
+    memberInvitePending: (await dangerouslyListPendingInvitesFor(tx, email, now)).length > 0,
+    trialUsed: await dangerouslyHasTrialClaim(tx, trialIdentityOf(email)),
+    now,
+  });
   if (refusal) return err(refusal);
+  if (!(await dangerouslyClaimTrial(tx, { email: trialIdentityOf(email), userId, now }))) {
+    return err({ code: "trial_already_used" });
+  }
+  if (signUp === "open") return ok({ signupInviteId: null });
   if (!invite) throw new Error("canCreateWorkspace allowed a sign-up by invitation without an invite");
   await dangerouslyUseSignupInvite(tx, invite.id, userId, now);
   return ok({ signupInviteId: invite.id });
