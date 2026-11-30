@@ -1,5 +1,5 @@
 {
-  "id": "5c6457ad-9516-4e11-bdad-b523389a0e6f",
+  "id": "dbb18e33-a805-43b0-a998-18b522f3e39c",
   "prevId": "af89a4e3-9d7e-4770-9331-4184926e3ae9",
   "version": "7",
   "dialect": "postgresql",
@@ -343,7 +343,7 @@
         },
         "agent_version_system_change_check": {
           "name": "agent_version_system_change_check",
-          "value": "\"agent_version\".\"system_change\" in ('model_retired', 'company_collection')"
+          "value": "\"agent_version\".\"system_change\" in ('model_retired')"
         }
       },
       "isRLSEnabled": false
@@ -6408,6 +6408,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'shared'"
+        },
+        "prefix": {
+          "name": "prefix",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
         }
       },
       "indexes": {
@@ -6483,6 +6489,14 @@
           "columns": [
             "workspace_id",
             "id"
+          ]
+        },
+        "tool_workspace_id_prefix_key": {
+          "name": "tool_workspace_id_prefix_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "workspace_id",
+            "prefix"
           ]
         },
         "tool_connection_id_key": {

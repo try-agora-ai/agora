@@ -65,7 +65,7 @@ it("the agent reads Linear through its Tool, and the reply on what it read is po
   linear = await startFakeLinearMcpServer(TOKEN);
   const deps = makeTestDeps({ toolServer: toolServerFor(linear) });
   const { request, owner } = await queuedRun(deps, linear);
-  const runtime = new FakeAgentRuntime().willCallTool("linear__list_issues", { team: "ENG" }, (output) =>
+  const runtime = new FakeAgentRuntime().willCallTool("linear_acme__list_issues", { team: "ENG" }, (output) =>
     output.includes('"ENG-1"') ? "ENG-1 is open: Checkout fails on Safari." : "I could not read Linear.",
   );
   const worker = await runWorkerFor(env, runtime, { deps });

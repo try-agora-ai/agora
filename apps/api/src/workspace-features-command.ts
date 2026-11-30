@@ -15,7 +15,7 @@ export const USAGE = [
   "  on <workspace_…> <feature>    turn <feature> on for the workspace",
   "  off <workspace_…> <feature>   turn <feature> off for the workspace",
   "  list <workspace_…>            the features turned on for the workspace",
-  "Features: subscription_models",
+  "Features: subscription_models, operation_search",
 ].join("\n");
 
 type CommandDeps = Pick<Deps, "db" | "clock" | "logger">;

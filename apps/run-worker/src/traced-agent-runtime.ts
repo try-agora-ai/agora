@@ -5,7 +5,7 @@ import {
   configuredSubscriptionModel,
   MODEL_PRICES_VERSION,
 } from "@agora/domain";
-import { recordContextCut, traceMcpToolCall, traceModelCall, traceToolCall } from "@agora/telemetry";
+import { recordContextCut, recordToolsLoaded, traceMcpToolCall, traceModelCall, traceToolCall } from "@agora/telemetry";
 
 /** #250: a tool whose every call runs in a span of its own; #384: an operation of a Tool in the span of its kind. */
 function tracedTool(tool: AgentTool): AgentTool {
@@ -16,9 +16,13 @@ function tracedTool(tool: AgentTool): AgentTool {
         traceToolCall(tool.name, () => tool.execute(args, signal)),
     };
   }
-  const { trace } = tool;
+  const { trace, whenUndeclared } = tool;
   return {
     ...tool,
+    // #1404 (ADR-0167): a deferred operation called by its name is a search of it by `select:`, measured as one.
+    ...(whenUndeclared !== undefined && {
+      whenUndeclared: () => traceToolCall("find_operations", whenUndeclared),
+    }),
     execute: (args: Record<string, unknown>, signal: AbortSignal) =>
       trace === undefined
         ? traceToolCall(tool.name, () => tool.execute(args, signal))
@@ -30,7 +34,7 @@ function tracedTool(tool: AgentTool): AgentTool {
  * The agent runtime with its reply in the span of the call to the model (#173): the model, the tokens, the cost and
  * the duration, in the trace of the run's activity. A reply sums every call to the model it made, as its usage does.
  * #250: and each call of one of its tools in a span of its own, with the tool and how many results it gave. #315: and
- * the tokens of the section of the run's context.
+ * the tokens of the section of the run's context. #1403: and how many deferred tools it loaded, when it had any.
  */
 export function tracedAgentRuntime(
   runtime: AgentRuntime,
@@ -49,17 +53,42 @@ export function tracedAgentRuntime(
       // a Run that began on a model since retired (#1309), goes to OpenAI directly.
       const catalog = catalogModel(input.model);
       const throughGateway = !subscription && routing.gateway && catalog !== undefined;
+      // #1403 (ADR-0167), the orchestrator's decision on the issue: one measure per attempt of generation that ends without
+      // a pause, none loaded included; the resume starts from what the paused transcript loaded. So a retried attempt
+      // measures again, and a Run stopped while it waits for an approval is not measured. No deferred tools, no measure.
+      const mayLoad = input.tools?.some((tool) => tool.deferred) === true;
+      let loaded = input.resume?.transcript.loaded?.length ?? 0;
+      const measure = () => {
+        if (mayLoad) recordToolsLoaded(input.model, loaded);
+      };
       return traceModelCall(
         input.model,
         (timing) =>
-          runtime.reply({
-            ...input,
-            tools: input.tools?.map(tracedTool),
-            onModelTiming: (event) => {
-              timing(event);
-              input.onModelTiming?.(event);
-            },
-          }),
+          runtime
+            .reply({
+              ...input,
+              tools: input.tools?.map(tracedTool),
+              onModelTiming: (event) => {
+                timing(event);
+                input.onModelTiming?.(event);
+              },
+              ...(mayLoad && {
+                onToolsLoaded: (count: number) => {
+                  loaded += count;
+                  input.onToolsLoaded?.(count);
+                },
+              }),
+            })
+            .then(
+              (reply) => {
+                if (reply.kind !== "paused") measure();
+                return reply;
+              },
+              (error: unknown) => {
+                measure();
+                throw error;
+              },
+            ),
         {
           contextSectionTokens: input.contextSectionTokens,
           contextBandTokens: input.contextBandTokens,

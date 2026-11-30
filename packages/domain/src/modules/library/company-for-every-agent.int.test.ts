@@ -12,7 +12,7 @@ import { createCollection } from "./create-collection.ts";
 import { listCollections } from "./list-collections.ts";
 import { listRoomCollections } from "./list-room-collections.ts";
 
-// #1409 (ADR-0170): migration 0116 gives every workspace its Company and every active agent the Company, in a version
+// #1409 (ADR-0170): migration 0118 gives every workspace its Company and every active agent the Company, in a version
 // Agora saves itself, and brings it into the agent's Rooms.
 
 type TestDeps = ReturnType<typeof makeTestDeps>;
@@ -21,7 +21,7 @@ const ada = { subject: "google-ada", email: "ada@acme.test", name: "Ada" };
 const linus = { subject: "google-linus", email: "linus@globex.test", name: "Linus" };
 const grace = { subject: "google-grace", email: "grace@initech.test", name: "Grace" };
 const MIGRATION = readFileSync(
-  new URL("../../../migrations/0116_company_for_every_agent.sql", import.meta.url),
+  new URL("../../../migrations/0118_company_for_every_agent.sql", import.meta.url),
   "utf8",
 );
 
