@@ -119,6 +119,15 @@
       "specs": ["library-reflow.spec.ts", "web-chunks.spec.ts"]
     },
     {
+      "area": "Manage → Runs",
+      "why": "#1421: library-reflow opens Runs with a fake API that fails on any read it does not script, and reflow-320 measures it at 320 px; #1405 added the Tool requests section there and only the night caught it",
+      "paths": [
+        "^apps/web/src/components/agora/(workspace-runs|pending-tool-requests)",
+        "^apps/web/src/screens/Manage\\.runs"
+      ],
+      "specs": ["library-reflow.spec.ts", "reflow-320.spec.ts", "sidebar-navigation.spec.ts"]
+    },
+    {
       "area": "loading",
       "why": "The bundle's split decides what each page downloads",
       "paths": ["^apps/web/(vite\\.config|index\\.html)", "^apps/web/src/(main|App)"],
