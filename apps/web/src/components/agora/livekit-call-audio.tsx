@@ -7,7 +7,7 @@ import {
   useParticipants,
 } from "@livekit/components-react";
 import { ConnectionState, DisconnectReason, MediaDeviceFailure, type RoomOptions } from "livekit-client";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import type { CallAudioProps, CallAudioSession } from "@/lib/call-audio.ts";
 
 type MicrophoneProblem = "blocked" | "unavailable" | null;
@@ -120,6 +120,23 @@ export default function LiveKitCallAudio({ url, token, onGone, children }: CallA
   const [problem, setProblem] = useState<MicrophoneProblem>(null);
   // A failure to connect also disconnects: the person is told it failed, not that the call let them go.
   const failed = useRef(false);
+  // LiveKit connects again whenever `onError` is a new function. While it is resuming, that second connect abandons
+  // the resume and joins from scratch (livekit-client 2.23); offline, the join fails and the person is told the call
+  // is gone. The resume, including the one LiveKit finishes when the browser is back online, only completes if this
+  // stays mounted, so the callbacks keep one identity and read the latest `onGone` through a ref.
+  const onGoneRef = useRef(onGone);
+  onGoneRef.current = onGone;
+  const handleError = useCallback(() => {
+    if (failed.current) return;
+    failed.current = true;
+    onGoneRef.current("failed");
+  }, []);
+  const handleDisconnected = useCallback((reason?: DisconnectReason) => {
+    // The person's own Leave unmounts this; nothing to tell. A duplicate identity is the other tab, and is not joined
+    // again: joining would put the two tabs back to kicking each other out.
+    if (failed.current || reason === DisconnectReason.CLIENT_INITIATED) return;
+    onGoneRef.current("left");
+  }, []);
   return (
     <LiveKitRoom
       serverUrl={url}
@@ -129,16 +146,8 @@ export default function LiveKitCallAudio({ url, token, onGone, children }: CallA
       video={false}
       options={ROOM_OPTIONS}
       className="contents"
-      onError={() => {
-        if (failed.current) return;
-        failed.current = true;
-        onGone("failed");
-      }}
-      onDisconnected={(reason) => {
-        // The person's own Leave unmounts this; nothing to tell.
-        if (failed.current || reason === DisconnectReason.CLIENT_INITIATED) return;
-        onGone("left");
-      }}
+      onError={handleError}
+      onDisconnected={handleDisconnected}
     >
       <RoomAudioRenderer />
       <Session problem={problem} onProblem={setProblem}>
