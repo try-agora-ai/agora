@@ -74,11 +74,15 @@ export class FakeOAuthProviders {
   /** The account each access token was issued for, as the provider knows who calls Graph. */
   private readonly issued = new Map<string, FakeAccount>();
   private readonly approved = new Map<string, { provider: SignInProvider; account: FakeAccount }>();
+  // Codes count every approval made, not the ones still open: a redeemed code leaves `approved`, so its size would
+  // repeat a code that another person, still on the way back, holds (#1440).
+  private codesIssued = 0;
   private realFetch: typeof fetch | undefined;
 
   /** The person signs in at the provider: returns the code the provider sends back to the callback. */
   approve(provider: SignInProvider, account: FakeAccount): string {
-    const code = `code-${this.approved.size + 1}`;
+    this.codesIssued += 1;
+    const code = `code-${this.codesIssued}`;
     this.approved.set(code, { provider, account });
     return code;
   }
