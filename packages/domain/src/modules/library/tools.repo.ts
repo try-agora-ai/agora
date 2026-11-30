@@ -7,7 +7,6 @@ import type { Tx } from "../../platform/db/tx.ts";
 import { uuidv7 } from "../../platform/ids.ts";
 import type { ToolServerOperation } from "../../ports/tool-server.ts";
 import { agent } from "../agents/index.ts";
-<<<<<<< HEAD
 import {
   agentVersionTool,
   connection,
@@ -18,12 +17,7 @@ import {
   toolOperationChange,
 } from "./library.schema.ts";
 import { type KeptToolOperation, operationFingerprint, type ToolOperationsDiff } from "./tool-operation-diff.ts";
-||||||| 5841acd6
-import { agentVersionTool, connection, tool, toolAccount, toolOperation } from "./library.schema.ts";
-=======
-import { agentVersionTool, connection, tool, toolAccount, toolOperation } from "./library.schema.ts";
 import { freeToolPrefix, suggestToolPrefix } from "./tool-prefix.ts";
->>>>>>> origin/development
 
 // #382: the only functions that touch `tool` and `tool_operation`, and the Connections of `kind = 'mcp'`. Each one is
 // limited to the caller's workspace, and no reading sees a retired Tool or a removed operation (ADR-0024).

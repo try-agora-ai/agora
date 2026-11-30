@@ -1,5 +1,5 @@
 {
-  "id": "86ef3c8d-d59b-47c7-b837-642d7fa5542b",
+  "id": "3233653f-15b8-4bda-a02a-22f66e926447",
   "prevId": "488af4a1-b8ba-4809-977e-f5c8a3a3aeb0",
   "version": "7",
   "dialect": "postgresql",
@@ -3870,7 +3870,7 @@
         },
         "workspace_feature_feature_check": {
           "name": "workspace_feature_feature_check",
-          "value": "\"workspace_feature\".\"feature\" in ('subscription_models')"
+          "value": "\"workspace_feature\".\"feature\" in ('subscription_models', 'operation_search')"
         }
       },
       "isRLSEnabled": false
@@ -6408,6 +6408,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'shared'"
+        },
+        "prefix": {
+          "name": "prefix",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
         }
       },
       "indexes": {
@@ -6483,6 +6489,14 @@
           "columns": [
             "workspace_id",
             "id"
+          ]
+        },
+        "tool_workspace_id_prefix_key": {
+          "name": "tool_workspace_id_prefix_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "workspace_id",
+            "prefix"
           ]
         },
         "tool_connection_id_key": {
