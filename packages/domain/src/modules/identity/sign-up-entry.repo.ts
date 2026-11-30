@@ -9,8 +9,9 @@ import { invite, trialClaim, workspace, workspaceMember } from "./identity.schem
 
 /** Whether `email` already took a Trial by creating a workspace on the web. */
 export async function dangerouslyHasTrialClaim(db: Db | Tx, email: string): Promise<boolean> {
-  const [row] = await db.select({ id: trialClaim.id }).from(trialClaim).where(eq(trialClaim.email, email)).limit(1);
-  return row !== undefined;
+  // The email is unique: there is one claim or none.
+  const claims = await db.$count(trialClaim, eq(trialClaim.email, email));
+  return claims > 0;
 }
 
 /**
