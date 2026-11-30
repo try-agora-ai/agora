@@ -578,7 +578,8 @@ model {
           lidos dos dados do workspace e não do navegador; só o Owner os vê.
           Os modelos de time são dados: um clique cria os agents pelo caso de
           uso do catálogo (Governance, versão 1 imutável), no modelo padrão do
-          workspace ou no GPT-6 Luna, e os põe na Room padrão, sem chamar modelo.
+          workspace ou no GPT-6 Luna (nunca GPT-5), e uma Room do time com eles,
+          marcada pelo modelo e com um agent principal (ADR-0175), sem chamar modelo.
           ADR-0174 (#1414): a varredura de minuto em minuto do run-worker manda
           aos Owners os e-mails do ciclo de vida (boas-vindas, primeira tarefa,
           convite, fim do Trial), uma vez por tipo e Owner (lifecycle_email), e
@@ -1245,7 +1246,7 @@ model {
   agora.api.library -> agora.api.identity 'cria workspace e Owner na transação que inicializa Company e General (ADR-0103)'
   agora.api.onboarding -> agora.api.library 'cria o workspace com a linha do primeiro uso na mesma transação (ADR-0121)'
   agora.api.onboarding -> agora.api.catalog 'cria os agents de um modelo de time pelo caso de uso do catálogo'
-  agora.api.onboarding -> agora.api.roomEngine 'põe os agents do time na Room padrão (agent.added)'
+  agora.api.onboarding -> agora.api.roomEngine 'cria a Room do time, uma ativa por modelo, e põe nela os agents do time (agent.added; #1410, ADR-0175)'
   agora.api.onboarding -[dados]-> agora.postgres 'workspace_onboarding: respostas dos passos e checklist dispensado; lifecycle_email e os sinais de ativação (#1414, ADR-0174)'
   agora.api.library -> agora.api.roomEngine 'inicializa General com o Owner como admin na transação do cadastro (ADR-0103)'
   agora.api.roomEngine -> agora.api.identity 'aceita o convite com entrada na Room padrão na mesma transação'

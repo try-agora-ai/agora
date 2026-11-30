@@ -40,8 +40,20 @@ const TEMPLATES = {
           { name: "PM", description: "Priorities", icon: "target" },
           { name: "Researcher", description: "Research", icon: "search" },
         ],
+        roomName: "Product",
+        suggestedTools: ["Linear", "Notion"],
+        firstTasks: [{ agent: "PM", text: "what should we build next?" }],
       },
-      { id: "scratch", name: "Start from scratch", description: "No agents yet.", icon: "plus", agents: [] },
+      {
+        id: "scratch",
+        name: "Start from scratch",
+        description: "No agents yet.",
+        icon: "plus",
+        agents: [],
+        roomName: null,
+        suggestedTools: [],
+        firstTasks: [],
+      },
     ],
   } satisfies TeamTemplateListResponse,
 };
@@ -60,6 +72,12 @@ it("the Owner answers what the company does, then picks a team that is created i
       body: {
         agents: [{ id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", name: "PM" }],
         roomId: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1",
+        firstTasks: [
+          {
+            agent: { id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", name: "PM" },
+            text: "what should we build next?",
+          },
+        ],
       },
     },
   });
@@ -74,6 +92,7 @@ it("the Owner answers what the company does, then picks a team that is created i
   expect(within(team).getByText("Step 2 of 3")).toBeVisible();
   const product = await within(team).findByRole("button", { name: /Product team/ });
   expect(product).toHaveAttribute("aria-pressed", "true");
+  expect(product).toHaveTextContent("Works well with Linear, Notion");
   fireEvent.click(within(team).getByRole("button", { name: "Create team" }));
 
   expect(await screen.findByRole("form", { name: "Invite your teammates" })).toBeVisible();
@@ -230,7 +249,7 @@ it("after the team is created, the home no longer offers Create your first agent
               name: "PM",
               description: "Priorities",
               instructions: "Keep the roadmap.",
-              model: { id: "gpt-5", name: "GPT-5" },
+              model: { id: "gpt-6-luna", name: "GPT-6 Luna" },
               reasoningLevel: "low",
               version: 1,
               archived: false,
@@ -255,6 +274,12 @@ it("after the team is created, the home no longer offers Create your first agent
       body: {
         agents: [{ id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", name: "PM" }],
         roomId: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1",
+        firstTasks: [
+          {
+            agent: { id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", name: "PM" },
+            text: "what should we build next?",
+          },
+        ],
       },
     },
   });
