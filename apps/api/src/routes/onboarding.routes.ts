@@ -50,7 +50,11 @@ const toTemplateDto = (template: TeamTemplate): TeamTemplateListResponse["templa
 });
 
 const toCreatedTeamDto = (team: CreatedTeam): CreatedTeamResponse => ({
-  agents: team.agents.map((agent) => ({ id: toPublicId("agent", agent.id), name: agent.name })),
+  agents: team.agents.map((agent) => ({
+    id: toPublicId("agent", agent.id),
+    name: agent.name,
+    inRoom: agent.inRoom,
+  })),
   roomId: team.roomId === null ? null : toPublicId("room", team.roomId),
   firstTasks: team.firstTasks.map((task) => ({
     agent: { id: toPublicId("agent", task.agent.id), name: task.agent.name },

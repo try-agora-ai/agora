@@ -105,7 +105,8 @@ it("POST /team-templates/:id/team writes the team into a Room of its own with on
   expect(product?.suggestedTools).toEqual(["Linear", "Notion", "Figma", "Slack"]);
   expect(product?.firstTasks.map((task) => task.agent)).toEqual(["PM", "Researcher", "Writer"]);
   expect(team.agents.map((agent) => agent.name)).toEqual(["PM", "Researcher", "Writer"]);
-  expect(team.firstTasks.map((task) => task.agent)).toEqual(team.agents);
+  expect(team.agents.map((agent) => agent.inRoom)).toEqual([true, true, true]);
+  expect(team.firstTasks.map((task) => task.agent)).toEqual(team.agents.map(({ id, name }) => ({ id, name })));
   const room = await expectJson(await app.request(`/rooms/${team.roomId}`, { headers: owner }), 200, RoomResponse);
   expect(room.name).toBe("Product");
   expect(room.agents.map((agent) => agent.name).sort()).toEqual(["PM", "Researcher", "Writer"]);

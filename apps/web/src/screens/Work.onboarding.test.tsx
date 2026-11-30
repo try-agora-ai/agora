@@ -70,7 +70,7 @@ it("the Owner answers what the company does, then picks a team that is created i
     "POST /api/team-templates/product/team": {
       status: 201,
       body: {
-        agents: [{ id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", name: "PM" }],
+        agents: [{ id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", name: "PM", inRoom: true }],
         roomId: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1",
         firstTasks: [
           {
@@ -272,7 +272,7 @@ it("after the team is created, the home no longer offers Create your first agent
     "POST /api/team-templates/product/team": {
       status: 201,
       body: {
-        agents: [{ id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", name: "PM" }],
+        agents: [{ id: "agent_0199e5c2-7f3a-7b4c-8d5e-6f708192a3d1", name: "PM", inRoom: true }],
         roomId: "room_0199e5c2-7f3a-7b4c-8d5e-6f708192a3c1",
         firstTasks: [
           {
