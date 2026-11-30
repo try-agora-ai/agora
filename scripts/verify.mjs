@@ -18,6 +18,7 @@ export const staticChecks = [
   "check:docs",
   "check:core-schemas",
   "check:dust",
+  "check:fake-api-reads",
 ];
 
 export function verificationConcurrency(value, cpus = availableParallelism()) {

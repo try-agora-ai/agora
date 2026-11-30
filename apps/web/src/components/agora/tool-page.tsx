@@ -283,17 +283,22 @@ export function ToolPage({
         }}
         className="flex shrink-0 flex-col gap-5 sm:min-h-0 sm:flex-1"
       >
-        <TabsList aria-label="Tool details" className="h-10">
-          <TabsTrigger value="info" className="px-3 text-muted-foreground">
+        {/* #1430: four tabs outgrow a 320 px screen, as in the Collection page (#1140): the list wraps instead of
+            scrolling sideways, and each trigger keeps the one-row height. */}
+        <TabsList
+          aria-label="Tool details"
+          className="max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto group-data-horizontal/tabs:min-h-10"
+        >
+          <TabsTrigger value="info" className="h-8.5 flex-none px-3 text-muted-foreground">
             Info
           </TabsTrigger>
-          <TabsTrigger value="used-by" className="px-3 text-muted-foreground">
+          <TabsTrigger value="used-by" className="h-8.5 flex-none px-3 text-muted-foreground">
             {users.agents === null ? "Used by" : `Used by · ${users.agents.length}`}
           </TabsTrigger>
-          <TabsTrigger value="access" className="px-3 text-muted-foreground">
+          <TabsTrigger value="access" className="h-8.5 flex-none px-3 text-muted-foreground">
             Access
           </TabsTrigger>
-          <TabsTrigger value="changes" className="px-3 text-muted-foreground">
+          <TabsTrigger value="changes" className="h-8.5 flex-none px-3 text-muted-foreground">
             Changes
           </TabsTrigger>
         </TabsList>
