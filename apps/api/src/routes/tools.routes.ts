@@ -10,6 +10,7 @@ import {
   type ToolCatalogResponse,
   type ToolListResponse,
   type ToolOAuthErrorCode,
+  type ToolOperationChangesResponse,
   ToolParam,
   type ToolResponse,
   type ToolUsersResponse,
@@ -25,6 +26,7 @@ import {
   type Deps,
   getTool,
   listToolCatalog,
+  listToolOperationChanges,
   listTools,
   listToolUsers,
   replaceToolToken,
@@ -80,6 +82,13 @@ const toToolDto = (tool: ToolView): ToolResponse => ({
 
 /** The bare id of the Tool of the route; the schema already checked its prefix. */
 const toolIdOf = (param: { toolId: string }) => fromPublicId("tool", param.toolId) ?? "";
+
+/** #1407: an operation as a change of the Tool's list recorded it. */
+const operationStateDto = (state: NonNullable<ToolOperationChangesResponse["changes"][number]["after"]>) => ({
+  description: state.description,
+  inputSchema: state.inputSchema,
+  access: state.access,
+});
 
 /** The bare id of the audience's Collection, `null` for the whole workspace; the schema already checked the prefix. */
 const audienceOf = (audience: { collectionId: string } | null) =>
@@ -271,6 +280,21 @@ export const toolRoutes = (deps: Deps) =>
           id: toPublicId("agent", agent.id),
           name: agent.name,
           archived: agent.archived,
+        })),
+      };
+      return c.json(body, 200);
+    })
+    // #1407: what the daily refresh changed in the Tool's list.
+    .get("/:toolId/changes", validate("param", ToolParam), async (c) => {
+      const result = await listToolOperationChanges(deps, c.get("auth"), toolIdOf(c.req.valid("param")));
+      if (!result.ok) return toolProblem(c, result.error);
+      const body: ToolOperationChangesResponse = {
+        changes: result.value.map((each) => ({
+          operation: each.operationName,
+          change: each.change,
+          before: each.before && operationStateDto(each.before),
+          after: each.after && operationStateDto(each.after),
+          at: each.createdAt.toISOString(),
         })),
       };
       return c.json(body, 200);

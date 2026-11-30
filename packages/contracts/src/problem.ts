@@ -136,6 +136,11 @@ export const ProblemCode = z.enum([
   "approval_expired",
   // #848: the proposal was already declined, or created; it takes no other decision.
   "proposal_decided",
+  // #1405: the request for a Tool was accepted or declined already; it takes no other decision.
+  "tool_request_decided",
+  // #1405: the Tool asked for is no longer one the agent can be given (retired, for a Collection), or the agent is
+  // archived: nothing was given.
+  "tool_request_unavailable",
   // #387: the run already ended, so there is nothing to stop nor to remove from the queue.
   "run_not_stoppable",
   // #365: the message was written in an opening of the Room read before the author's suspension in it; it is not sent.

@@ -212,6 +212,11 @@ export function createMcpToolServer(options: {
           }
           cursor = page.nextCursor;
         } while (cursor !== undefined);
+        // #1407: the SDK checks each page alone; a list that names an operation twice, even across pages, is not one,
+        // and nothing of it is used (server_unavailable, as an answer that is not MCP).
+        if (new Set(operations.map((each) => each.name)).size !== operations.length) {
+          throw new Error("the server listed an operation twice");
+        }
         return operations;
       });
     },

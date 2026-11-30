@@ -378,6 +378,13 @@ export {
 export { DomainBody, DomainListResponse, DomainParam, DomainResponse } from "./security.ts";
 export { SkillBody, SkillListResponse, SkillParam, SkillResponse } from "./skills.ts";
 export {
+  PendingToolRequestsResponse,
+  RoomToolRequestsResponse,
+  ToolRequestDecisionBody,
+  ToolRequestDecisionResponse,
+  ToolRequestParam,
+} from "./tool-requests.ts";
+export {
   ChangeToolAudienceBody,
   ClassifyToolOperationsBody,
   CreateToolBody,
@@ -388,6 +395,7 @@ export {
   ToolCatalogResponse,
   ToolListResponse,
   ToolOAuthErrorCode,
+  ToolOperationChangesResponse,
   ToolParam,
   ToolResponse,
   ToolUsersResponse,

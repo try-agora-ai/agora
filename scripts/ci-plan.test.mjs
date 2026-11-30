@@ -167,6 +167,31 @@ test("every journey is on the map, and every name on the map is a journey", () =
   }
 });
 
+// fails if: a change to Manage → Runs leaves out the journeys that open it, and a read the fake API of library-reflow
+// does not script turns development red only at night (#1421, after #1405 added the Tool requests section there)
+test("a change to Manage → Runs maps to every journey that opens it", () => {
+  const journeysFor = (file) =>
+    MAP.areas.filter(({ paths }) => paths.some((path) => new RegExp(path).test(file))).flatMap(({ specs }) => specs);
+  for (const file of [
+    "apps/web/src/components/agora/workspace-runs.tsx",
+    "apps/web/src/components/agora/pending-tool-requests.tsx",
+    "apps/web/src/screens/ManageArea.tsx",
+    "apps/web/src/screens/Manage.runs.test.tsx",
+    "apps/web/src/lib/api.ts",
+  ]) {
+    const journeys = new Set([...SMOKE, ...journeysFor(file)]);
+    for (const spec of [
+      "library-reflow.spec.ts",
+      "reflow-320.spec.ts",
+      "permissoes-e-gate.spec.ts",
+      "room-viva.spec.ts",
+      "sidebar-navigation.spec.ts",
+    ]) {
+      assert.ok(journeys.has(spec), `${file} must map to ${spec}: ${[...journeys]}`);
+    }
+  }
+});
+
 // fails if: a package's dependents keep their old tests: the web imports the API and the contracts (#665, #718, #642)
 test("a change selects the tests of everything that depends on it, transitively", () => {
   has(["apps/api/src/routes/rooms.dto.ts"], "test apps/api", "test apps/web");

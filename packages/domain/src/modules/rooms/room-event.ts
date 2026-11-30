@@ -292,6 +292,7 @@ type RoomEventBody =
   | ActionFinished
   | ApprovalCancelled
   | CreationProposal
+  | ToolRequestEvent
   | MemoryChange
   | CallEvent;
 
@@ -355,6 +356,15 @@ type CreationProposal =
       payload: { proposalId: string; decidedBy: string; item: { kind: "skill"; id: string; name: string } };
     }
   | { type: "creation.declined"; payload: { proposalId: string; decidedBy: string } };
+
+/**
+ * #1405: an agent's request to the Owners for a Tool, and an Owner's decision. Nothing in them: the request is only for
+ * who may see it, and records the `seq` of its `created` (`tool_request.room_seq`).
+ */
+type ToolRequestEvent = {
+  type: "tool_request.created" | "tool_request.accepted" | "tool_request.declined";
+  payload: Record<string, never>;
+};
 
 export type NewRoomEvent = RoomEventBody & {
   roomId: string;
