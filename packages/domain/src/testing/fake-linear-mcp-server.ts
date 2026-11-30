@@ -60,6 +60,11 @@ export type FakeLinearMcpServer = {
   acceptToken(token: string): void;
   /** The server offers one more operation from now on, as Linear's does when it adds one. */
   addOperation(name: string, readOnlyHint: boolean): void;
+  /** #1407: the operation `name` is described as `description` from now on, as a server that changes what it does. */
+  describeOperation(name: string, description: string): void;
+  /** #1407: the server stops offering `name`, and `restoreOperation` offers it again as it was. */
+  removeOperation(name: string): void;
+  restoreOperation(name: string): void;
   /** The server holds every answer `ms` before giving it, as a server that does not answer in time. */
   delayAnswers(ms: number): void;
   close(): Promise<void>;
@@ -92,6 +97,7 @@ export async function startFakeLinearMcpServer(token: string): Promise<FakeLinea
   let accepted = token;
   let delayMs = 0;
   const operations = [...LINEAR_OPERATIONS];
+  const removed = new Map<string, Operation>();
   const requests: FakeLinearMcpServer["requests"] = [];
   const calls: FakeLinearMcpServer["calls"] = [];
 
@@ -152,6 +158,24 @@ export async function startFakeLinearMcpServer(token: string): Promise<FakeLinea
         readOnlyHint,
         answer: () => "{}",
       });
+    },
+    describeOperation(name, description) {
+      const index = operations.findIndex((operation) => operation.name === name);
+      const operation = operations[index];
+      if (!operation) throw new Error(`the fake Linear has no operation ${name}`);
+      operations[index] = { ...operation, description };
+    },
+    removeOperation(name) {
+      const index = operations.findIndex((operation) => operation.name === name);
+      const [operation] = operations.splice(index, 1);
+      if (index < 0 || !operation) throw new Error(`the fake Linear has no operation ${name}`);
+      removed.set(name, operation);
+    },
+    restoreOperation(name) {
+      const operation = removed.get(name);
+      if (!operation) throw new Error(`the fake Linear did not remove ${name}`);
+      removed.delete(name);
+      operations.push(operation);
     },
     delayAnswers(ms) {
       delayMs = ms;

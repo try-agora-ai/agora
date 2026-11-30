@@ -28,6 +28,7 @@ import {
   pauseFastSpenders,
   queuedMeetingGateway,
   RUN_FAILURES,
+  refreshToolOperations,
   relaunchQueuedRuns,
   reportStuckRuns,
   resendUnheardDecisions,
@@ -60,6 +61,8 @@ import { createRunWorker, workflowsFor } from "./worker.ts";
 // #1383: the billing sweeps run this long after the start, then at their interval: a deploy or a restart does not put
 // them off by a whole interval, and the worker has taken its first tasks by then.
 const BILLING_FIRST_SWEEP_AFTER_MS = 30_000;
+// #1407: the daily refresh of the Tools' lists waits this long after the start, past the worker's first tasks.
+const TOOL_REFRESH_FIRST_AFTER_MS = 5 * 60_000;
 // How long the exit waits for the telemetry to send what is queued; an exporter that is down never holds it longer.
 const TELEMETRY_SHUTDOWN_MS = 3_000;
 
@@ -334,6 +337,19 @@ const stopStorageSnapshots = every(
   },
 );
 
+// #1407 (ADR-0063, amended): each active Tool's list read again once a day, and a few minutes after each start (#1383),
+// so a worker restarted more often than daily still reads it; the line counts the Tools read and what changed.
+const stopToolRefresh = every(
+  logger,
+  {
+    everyMs: 24 * 60 * 60_000,
+    firstAfterMs: TOOL_REFRESH_FIRST_AFTER_MS,
+    failure: "tool operations refresh failed",
+    ran: "tool operations refresh ran",
+  },
+  () => refreshToolOperations(deps),
+);
+
 logger.info("run worker started", { namespace: config.temporal.namespace });
 try {
   // The SDK stops the worker on SIGTERM and SIGINT: run() resolves once activities in flight were handed back.
@@ -346,6 +362,7 @@ try {
   stopOnboardingSweep();
   stopSpendVelocity();
   stopStorageSnapshots();
+  stopToolRefresh();
   stopDigests();
   stopGatewaySweep();
   stopRoutineSync();

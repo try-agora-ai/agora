@@ -1,10 +1,10 @@
-import { and, desc, eq, isNull, or } from "drizzle-orm";
+import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
 import type { AuthContext } from "../../platform/auth-context.ts";
 import type { Db } from "../../platform/db/create-db.ts";
 import { inWorkspace } from "../../platform/db/in-workspace.ts";
 import type { Tx } from "../../platform/db/tx.ts";
 import { agent } from "../agents/index.ts";
-import { tool } from "../library/index.ts";
+import { operationInRevision, tool } from "../library/index.ts";
 import { room } from "../rooms/index.ts";
 import { approvalRule } from "./runs.schema.ts";
 
@@ -22,6 +22,18 @@ export type ApprovalRuleRecord = {
   createdAt: Date;
 };
 
+/**
+ * #1407: a rule given for another revision of the operation than the one in force (its contract changed, or it left and
+ * came back since), or with none known, no longer holds, no longer shows as active and no longer lets an action it
+ * approved run.
+ */
+const holdsForContract = operationInRevision({
+  workspaceId: approvalRule.workspaceId,
+  toolId: approvalRule.toolId,
+  operation: approvalRule.operation,
+  revisionId: approvalRule.operationRevisionId,
+});
+
 const columns = {
   id: approvalRule.id,
   agentId: approvalRule.agentId,
@@ -32,7 +44,12 @@ const columns = {
   createdAt: approvalRule.createdAt,
 };
 
-export async function insertApprovalRule(tx: Tx, auth: AuthContext, values: ApprovalRuleRecord): Promise<void> {
+/** `operationRevisionId` (#1407): the revision of the operation its approval was asked under. */
+export async function insertApprovalRule(
+  tx: Tx,
+  auth: AuthContext,
+  values: ApprovalRuleRecord & { operationRevisionId: string | null },
+): Promise<void> {
   await tx.insert(approvalRule).values({ ...values, workspaceId: auth.workspaceId });
 }
 
@@ -55,6 +72,7 @@ export async function findMatchingApprovalRules(
         eq(approvalRule.toolId, match.toolId),
         eq(approvalRule.operation, match.operation),
         isNull(approvalRule.revokedAt),
+        holdsForContract,
         or(eq(approvalRule.roomId, match.roomId), isNull(approvalRule.roomId)),
       ),
     )
@@ -66,15 +84,21 @@ export async function findApprovalRule(
   db: Db | Tx,
   auth: AuthContext,
   ruleId: string,
-): Promise<(ApprovalRuleRecord & { revoked: boolean }) | undefined> {
+): Promise<(ApprovalRuleRecord & { revoked: boolean; operationRevisionId: string | null }) | undefined> {
   const [row] = await db
-    .select({ ...columns, revokedAt: approvalRule.revokedAt })
+    .select({
+      ...columns,
+      operationRevisionId: approvalRule.operationRevisionId,
+      revokedAt: approvalRule.revokedAt,
+      holds: sql<boolean>`${holdsForContract}`,
+    })
     .from(approvalRule)
     .where(and(inWorkspace(approvalRule.workspaceId, auth), eq(approvalRule.id, ruleId)))
     .limit(1);
   if (!row) return undefined;
-  const { revokedAt, ...rule } = row;
-  return { ...rule, revoked: revokedAt !== null };
+  const { revokedAt, holds, ...rule } = row;
+  // #1407: a rule of an earlier revision of the operation counts as revoked, though its row was never revoked.
+  return { ...rule, revoked: revokedAt !== null || !holds };
 }
 
 /** Revokes the rule when it is active; whether this call did. */
@@ -115,6 +139,7 @@ export async function listActiveApprovalRules(
       and(
         inWorkspace(approvalRule.workspaceId, auth),
         isNull(approvalRule.revokedAt),
+        holdsForContract,
         filter.agentId === undefined ? undefined : eq(approvalRule.agentId, filter.agentId),
         filter.createdBy === undefined ? undefined : eq(approvalRule.createdBy, filter.createdBy),
       ),

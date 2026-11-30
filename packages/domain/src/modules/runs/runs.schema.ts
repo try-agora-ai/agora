@@ -201,6 +201,11 @@ export const approvalRule = pgTable(
     agentId: uuid("agent_id").notNull(),
     toolId: uuid("tool_id").notNull(),
     operation: text("operation").notNull(),
+    /**
+     * #1407: the revision of the operation the rule was given for, the one its approval was asked under; it approves
+     * nothing once the operation is in another (its contract changed, or it left and came back). Null: none known.
+     */
+    operationRevisionId: uuid("operation_revision_id"),
     roomId: uuid("room_id"),
     createdBy: uuid("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
@@ -279,6 +284,11 @@ export const approval = pgTable(
     declineReason: text("decline_reason"),
     /** Launch pack: the standing rule that approved it, without a person deciding now; `decided_by` is its creator. */
     ruleId: uuid("rule_id"),
+    /**
+     * #1407: the revision of the operation when the request was written, read under the Room's lock and a share lock on
+     * the operation; an "Always allow" given with the decision holds for it alone. Null: the Tool no longer offered it.
+     */
+    operationRevisionId: uuid("operation_revision_id"),
   },
   (table) => [
     uniqueIndex("approval_run_id_park_key").on(table.runId, table.park),
