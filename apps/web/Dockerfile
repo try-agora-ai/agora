@@ -2,7 +2,7 @@
 # Build context: the repository root.
 #   docker build -f apps/web/Dockerfile -t agora-web .
 # Bun installs and bundles; Node runs (ADR-0019). The version is the one in `packageManager` of package.json.
-FROM oven/bun:1.4.3-alpine@sha256:629e17411f1f129dbec3af78d5af9c9f2a937435c80349437206c6b0b7422373 AS bun
+FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS bun
 
 # The build stage is Node with the Bun binary, not the Bun image: there `node` is Bun itself, and the tools the
 # build runs (Vite, for the web) must run on Node.
@@ -36,7 +36,7 @@ RUN find apps/web/dist -type f \( -name '*.js' -o -name '*.css' -o -name '*.svg'
   -exec gzip -9 -k {} +
 
 # Static files served by nginx, which also forwards /api to the API.
-FROM nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+FROM nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e
 ENV PORT=8080
 # API_ORIGIN (for example http://api:3000) and NGINX_RESOLVER (for example 127.0.0.11) are required at startup;
 # without them nginx does not start.
