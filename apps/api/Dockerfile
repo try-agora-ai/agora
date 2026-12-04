@@ -2,7 +2,7 @@
 # Build context: the repository root.
 #   docker build -f apps/api/Dockerfile -t agora-api .
 # Bun installs and bundles; Node runs (ADR-0019). The version is the one in `packageManager` of package.json.
-FROM oven/bun:1.4.3-alpine@sha256:629e17411f1f129dbec3af78d5af9c9f2a937435c80349437206c6b0b7422373 AS bun
+FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS bun
 
 # The build stage is Node with the Bun binary, not the Bun image: there `node` is Bun itself, and the tools the
 # build runs (Vite, for the web) must run on Node.
