@@ -1,73 +1,77 @@
 # Ágora
 
-Workspace colaborativo em que pessoas e agents de IA trabalham juntos em Rooms.
+**Pessoas e agentes. Um só time.**
 
-O trabalho é organizado em Milestones (entregas apresentáveis), épicos (etapas demonstráveis) e issues no GitHub. O [mapa da documentação](docs/README.md) leva às regras e aos guias; [DEVELOPMENT](docs/DEVELOPMENT.md) explica o ambiente e a validação de cada entrega.
+A Ágora é uma plataforma para criar **agentes colaborativos** de IA. Eles trabalham com pessoas e outros agentes para construir estratégias, tomar decisões e executar tarefas em conjunto. A visão é que os agentes contribuam por iniciativa própria e deem continuidade ao trabalho entre conversas, reuniões e ferramentas.
+
+## Como funciona
+
+- **Rooms** são conversas compartilhadas de trabalho. A equipe reúne pessoas e agentes na mesma conversa e chama um agente com `@nome` para que ele responda ali mesmo.
+- **Agents** são criados na Library, onde recebem instruções e Skills reutilizáveis. Podem consultar fontes e usar Tools para agir em outros serviços, conforme as permissões e aprovações aplicáveis.
+- **Collections** reúnem conhecimento de arquivos e de serviços que a equipe conectou. Juntas, formam um segundo cérebro coletivo que dá contexto às contribuições dos agentes.
+
+## Demonstração
+
+Na demo **Room viva**, duas pessoas planejam um lançamento na mesma Room. Elas pedem ao `@Atlas` um resumo do que combinaram e uma lista dos próximos passos. O roteiro roda localmente com dados fictícios e um provedor de modelos simulado. [Passo a passo da demo](docs/DEVELOPMENT.md#demonstração-do-épico-room-viva).
 
 ## Como rodar
 
-Você precisa de [Node.js 24](https://nodejs.org) (a versão está em `.nvmrc`), que roda tudo; do [Bun](https://bun.com) na versão de `packageManager` do `package.json`, que instala as dependências e faz o bundle da API (ADR-0019); e de Docker com `docker compose`. Em outra versão do Node, `bun run verify` e `bun run dev` param logo no início com um aviso. Os scripts do `package.json` rodam sempre com `bun run <script>`: `bun test` e `bun build` são ferramentas do próprio Bun, não os nossos scripts.
+Use Node.js 24 (indicado em `.nvmrc`), o Bun na versão de `packageManager` no `package.json` e Docker com `docker compose`. Rode os comandos abaixo na raiz do repositório.
 
 ```bash
 bun install
 bun run dev
 ```
 
-O `bun run dev` faz tudo, nesta ordem:
+O `bun run dev` prepara o `.env` a partir de `.env.example`, sobe Postgres, Valkey e Temporal, aplica as migrations e inicia a web, a API e o run worker. Abra `http://localhost:5173`. Para conferir a API, execute `curl -i http://localhost:3000/health`.
 
-1. cria o `.env` a partir do `.env.example`, se ele não existir (e acrescenta as variáveis que faltarem num `.env` que já existe, sem mexer nas outras);
-2. sobe Postgres, Valkey e o servidor de desenvolvimento do Temporal com `docker compose` e espera os três ficarem prontos (a interface do Temporal fica em `http://localhost:8233`);
-3. aplica as migrations no banco da API;
-4. sobe a API em `http://localhost:3000` e a web em `http://localhost:5173`, as duas recarregando a cada mudança, e o run worker, que executa os runs dos agents. O worker não recarrega sozinho (o SDK do Temporal cai com `node --watch`): depois de mudar o código dele, reinicie o `bun run dev`. Sem uma `OPENAI_API_KEY` de verdade no `.env`, todo run termina com erro na chamada ao modelo.
+Para entrar com Google ou Microsoft, configure os clientes OAuth no `.env`. Para testar as telas com dados de exemplo, use o login local de desenvolvimento. [Configuração](docs/DEVELOPMENT.md#configuração) · [Login local](docs/DEVELOPMENT.md#entrar-sem-oauth-só-na-sua-máquina).
 
-Abra `http://localhost:5173`: sem sessão aparece a página de entrada, com Google e Microsoft; depois do login, a criação do workspace no primeiro acesso ou a página inicial do workspace. Com os valores `set-me` do `.env.example` os botões levam à página de erro do provedor; para entrar de verdade, cadastre os clientes OAuth (veja [Configuração](docs/DEVELOPMENT.md#configuração)). Para conferir a API direto: `curl -i http://localhost:3000/health`.
-
-Entrar sem OAuth, subir com a Library, encerrar, trocar portas e usar um git worktree estão em [Como rodar em detalhe](docs/DEVELOPMENT.md#como-rodar-em-detalhe).
+Para trabalhar com Collections e importar conteúdo na sua máquina, use `bun run dev:library`. [Como rodar em detalhe](docs/DEVELOPMENT.md#como-rodar-em-detalhe).
 
 ## Estrutura de pastas
 
 ```
 apps/
-  api/            API em Hono: HTTP e SSE. Casca de transporte, sem regra de negócio.
-  web/            Web app em React + Vite + Tailwind + shadcn/ui.
-  run-worker/     Worker de execução durável (Temporal).
-  connectors/     Sincronização de fontes externas.
+  api/              API HTTP e SSE em Hono.
+  web/              Web app em React, Vite, Tailwind e shadcn/ui.
+  run-worker/       Execução dos runs dos agents com Temporal.
+  connectors/       Sincronização de fontes externas.
+  call-bridge/      Voz dos agents nas calls das Rooms.
+  meeting-gateway/  Integração de áudio com plataformas de reunião.
 packages/
-  contracts/      Formatos de requisição, resposta e evento em Zod, usados pela web e pela API.
-  domain/         Regras de negócio, casos de uso e acesso ao banco. Não conhece Hono.
-    migrations/   SQL das migrations, gerado pelo Drizzle Kit e revisado.
-rust/             Workspace Cargo: o Core (núcleo de dados, crates/core) e o cofre de credenciais (crates/credentials).
-tests/            Setup compartilhado dos testes de integração.
-e2e/              Jornadas de ponta a ponta no navegador (Playwright), o provedor de modelos simulado da demonstração e as fontes simuladas da Library.
-scripts/          Comando de desenvolvimento e checagens.
-docs/             Mapa da documentação, decisões de arquitetura (adr/) e glossário.
-architecture/     Modelo de arquitetura em LikeC4.
-docker/           Arquivos de apoio do compose.yaml.
-design/           Histórico do fluxo anterior de telas (ADR-0065).
-experiments/      Código de investigação, fora do workspace.
+  contracts/        Schemas Zod de requisições, respostas e eventos.
+  domain/           Regras de negócio, acesso ao banco e migrations.
+  telemetry/        Instrumentação compartilhada.
+rust/               Core de dados e cofre de credenciais.
+tests/              Setup compartilhado dos testes de integração.
+e2e/                Jornadas no navegador (Playwright) e serviços simulados da demo.
+scripts/            Comandos de desenvolvimento e checagens.
+docs/               Guias, decisões de arquitetura (ADRs) e glossário.
+architecture/       Modelo de arquitetura em LikeC4.
+docker/             Arquivos de apoio do Docker Compose.
+design/             Histórico do fluxo de telas (ADR-0065).
+experiments/        Código de investigação.
 ```
 
-Guias locais: [Run Worker](apps/run-worker/README.md), [Connectors](apps/connectors/README.md) e [Rust](rust/README.md). A estrutura do sistema está no [modelo de arquitetura](architecture/README.md).
-
-## Configuração
-
-Toda a configuração chega por variáveis de ambiente, e o `.env.example` lista todas. Quem usa cada uma e se ela é obrigatória estão em [Configuração](docs/DEVELOPMENT.md#configuração).
+[Run Worker](apps/run-worker/README.md) · [Connectors](apps/connectors/README.md) · [Rust](rust/README.md) · [Modelo de arquitetura](architecture/README.md)
 
 ## Onde achar o resto
 
 | Quero… | Fica em |
 | --- | --- |
-| Ver o produto funcionando, com dados de demonstração | [Demonstração do épico Room viva](docs/DEVELOPMENT.md#demonstração-do-épico-room-viva) |
+| Aprender a usar Rooms, Agents, Library e Tools | [Guia do produto](apps/run-worker/help/README.md) |
 | Testar, validar e conhecer os comandos e checks | [Como testar](docs/DEVELOPMENT.md#como-testar) |
 | Entender branches e destinos de pull request | [ADR-0016](docs/adr/0016-modelo-de-branches-development-e-main.md) |
 | Conhecer a stack, quem importa quem e os bancos | [Stack](docs/DEVELOPMENT.md#stack), [Quem importa quem](docs/DEVELOPMENT.md#quem-importa-quem) e [Um banco por serviço](docs/DEVELOPMENT.md#um-banco-por-serviço) |
 | Gerar e aplicar migrations | [Migrations](docs/DEVELOPMENT.md#migrations) |
 | Construir as imagens e observar a API | [Imagens de contêiner](docs/DEVELOPMENT.md#imagens-de-contêiner) e [Observabilidade](docs/DEVELOPMENT.md#observabilidade) |
 | Operar o staging | [Staging](docs/staging.md) |
-| Achar qualquer outro documento | [Mapa da documentação](docs/README.md) |
+| Consultar termos e decisões do projeto | [Glossário](docs/GLOSSARY.md) e [decisões de arquitetura](docs/adr/README.md) |
+
+O trabalho de desenvolvimento é organizado em Milestones, épicos e issues no GitHub. [Mapa da documentação](docs/README.md) · [Fluxo de issues](docs/agents/issue-tracker.md).
 
 ## Para agentes de código
 
-- [`AGENTS.md`](AGENTS.md) traz as instruções sempre válidas.
-- O [catálogo de skills](.agents/skills/README.md) traz os padrões de desenvolvimento, carregados sob demanda. `.claude/skills` é um link para a mesma pasta.
-- O [mapa da documentação](docs/README.md) leva às [decisões de arquitetura](docs/adr/README.md), ao [glossário](docs/GLOSSARY.md), ao [modelo de arquitetura](architecture/README.md) e ao modelo de pull request.
+- Convenções do repositório. [AGENTS.md](AGENTS.md).
+- Padrões de desenvolvimento usados sob demanda. [Catálogo de skills](.agents/skills/README.md).
