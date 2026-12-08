@@ -6,9 +6,9 @@ A Ágora é uma plataforma para criar **agentes colaborativos** de IA. Eles trab
 
 ## Como funciona
 
-- **Rooms** são conversas compartilhadas de trabalho. A equipe reúne pessoas e agentes na mesma conversa e chama um agente com `@nome` para que ele responda ali mesmo.
+- **Rooms** são conversas compartilhadas de trabalho. Nelas, a equipe troca mensagens, adiciona agents e pode chamá-los com `@nome` para que respondam na conversa.
 - **Agents** são criados na Library, onde recebem instruções e Skills reutilizáveis. Podem consultar fontes e usar Tools para agir em outros serviços, conforme as permissões e aprovações aplicáveis.
-- **Collections** reúnem conhecimento de arquivos e de serviços que a equipe conectou. Juntas, formam um segundo cérebro coletivo que dá contexto às contribuições dos agentes.
+- **Collections** reúnem conhecimento de arquivos e de serviços que a equipe conectou. Juntas, formam um segundo cérebro coletivo que dá contexto às contribuições dos agents.
 
 ## Demonstração
 
@@ -25,7 +25,7 @@ bun run dev
 
 O `bun run dev` prepara o `.env` a partir de `.env.example`, sobe Postgres, Valkey e Temporal, aplica as migrations e inicia a web, a API e o run worker. Abra `http://localhost:5173`. Para conferir a API, execute `curl -i http://localhost:3000/health`.
 
-Para entrar com Google ou Microsoft, configure os clientes OAuth no `.env`. Para testar as telas com dados de exemplo, use o login local de desenvolvimento. [Configuração](docs/DEVELOPMENT.md#configuração) · [Login local](docs/DEVELOPMENT.md#entrar-sem-oauth-só-na-sua-máquina).
+No `.env`, configure os clientes OAuth para entrar com Google ou Microsoft e `OPENAI_API_KEY` para executar agents com o provedor padrão. Para testar as telas com dados de exemplo, use o login local de desenvolvimento. [Configuração](docs/DEVELOPMENT.md#configuração) · [Login local](docs/DEVELOPMENT.md#entrar-sem-oauth-só-na-sua-máquina).
 
 Para trabalhar com Collections e importar conteúdo na sua máquina, use `bun run dev:library`. [Como rodar em detalhe](docs/DEVELOPMENT.md#como-rodar-em-detalhe).
 
