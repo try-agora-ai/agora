@@ -50,7 +50,7 @@ jobs:
           # The diff against development, and development's package.json files, which the plan compares.
           fetch-depth: 0
       # The plan reads files and git only: no `bun install`.
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
@@ -87,7 +87,7 @@ jobs:
           # #1085: on a miss the action saves Bun's binary from any event, a pull request included; Bun is downloaded
           # on every run instead.
           no-cache: true
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           # Bun is the package manager here; the action has no cache to prepare for it.
@@ -169,7 +169,7 @@ jobs:
           # #1085: on a miss the action saves Bun's binary from any event, a pull request included; Bun is downloaded
           # on every run instead.
           no-cache: true
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
@@ -287,7 +287,7 @@ jobs:
           # #1085: on a miss the action saves Bun's binary from any event, a pull request included; Bun is downloaded
           # on every run instead.
           no-cache: true
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
@@ -384,7 +384,7 @@ jobs:
           # #1085: on a miss the action saves Bun's binary from any event, a pull request included; Bun is downloaded
           # on every run instead.
           no-cache: true
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
